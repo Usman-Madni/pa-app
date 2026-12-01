@@ -1488,13 +1488,34 @@ const Hijri = {
     return { year: parseInt(p.year, 10), month: Number(p.month), day: Number(p.day) };
   },
   shift(hy, hm) { return Number((DB.hijriFix || []).find((f) => f.hyear === hy && f.month === hm)?.shift) || 0; },
+  // A month whose start here is known: a correction, or the moon question answered (shift 0 when as calculated).
+  known(hy, hm) { return (DB.hijriFix || []).some((f) => f.hyear === hy && f.month === hm); },
   step(hy, hm, n) { const i = hy * 12 + (hm - 1) + n; return { year: Math.floor(i / 12), month: (i % 12) + 1 }; },
-  // The day a month begins here: as calculated, moved by its correction.
-  start(hy, hm) { return toISO(addDays(parseISO(this.uqToISO(hy, hm, 1)), this.shift(hy, hm))); },
+  fresh() {
+    const key = JSON.stringify(DB.hijriFix || []);
+    if (key !== this.cacheKey) { this.cache.clear(); this.starts = new Map(); this.cacheKey = key; }
+  },
+  starts: new Map(),
+  // The day a month begins here: as calculated, moved by its correction. One not known itself, after a month that is,
+  // begins 29 or 30 days after it (a month here is never shorter or longer, whatever the calculation says).
+  start(hy, hm) {
+    this.fresh();
+    const k = `${hy}-${hm}`;
+    if (this.starts.has(k)) return this.starts.get(k);
+    let s = toISO(addDays(parseISO(this.uqToISO(hy, hm, 1)), this.shift(hy, hm)));
+    const prev = this.step(hy, hm, -1);
+    if (!this.known(hy, hm) && this.known(prev.year, prev.month)) {
+      const ps = parseISO(this.start(prev.year, prev.month));
+      const lo = toISO(addDays(ps, 29));
+      const hi = toISO(addDays(ps, 30));
+      if (s < lo) s = lo; else if (s > hi) s = hi;
+    }
+    this.starts.set(k, s);
+    return s;
+  },
   // The Islamic date of a day here: the latest month (of the three around it) that has begun by then.
   parts(iso) {
-    const key = JSON.stringify(DB.hijriFix || []);
-    if (key !== this.cacheKey) { this.cache.clear(); this.cacheKey = key; }
+    this.fresh();
     if (this.cache.has(iso)) return { ...this.cache.get(iso) };
     const u = this.uq(iso);
     let out = u;
@@ -1556,6 +1577,13 @@ const Hijri = {
     DB.hijriFix = (DB.hijriFix || []).filter((f) => f.id !== id);
     if (shift) DB.hijriFix.push({ id, hyear: hy, month: hm, shift });
   },
+  // The moon question answered: the month's start here, kept even when it's as calculated (shift 0), so it's known.
+  settle(hy, hm, startISO) {
+    const shift = Math.round((parseISO(startISO) - parseISO(this.uqToISO(hy, hm, 1))) / 864e5);
+    const id = `hf-${hy}-${hm}`;
+    DB.hijriFix = (DB.hijriFix || []).filter((f) => f.id !== id);
+    DB.hijriFix.push({ id, hyear: hy, month: hm, shift });
+  },
   // The normal date of an Islamic day by Umm al-Qura: start near it, then step until the calendar agrees.
   uqToISO(hy, hm, hd) {
     let t = Date.UTC(622, 6, 16, 12) + ((hy - 1) * 354.36667 + (hm - 1) * 29.5306 + (hd - 1)) * 864e5;
@@ -1570,6 +1598,70 @@ const Hijri = {
     return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
   },
   text(hy, hm, hd) { return `${ordinal(hd)} ${HIJRI_MONTHS[hm - 1]} ${hy}`; },
+};
+
+// ===================== The moon question =====================
+// (1 Dec) From 6 pm on the 29th of an Islamic month (as it is here) Butler asks whether the next month's moon was
+// sighted that evening: yes, it begins the next day; no, the day after (the 30th first). The answer is kept as that
+// month's correction (Hijri.settle: in hijriFix, shared by both devices, so it's asked once), and every Islamic date
+// follows it. Not known yet asks again in an hour (this device). Asked until two days after the 29th; a month already
+// corrected by hand isn't asked. The Android app also notifies that evening (Digest.forApp: moon).
+const Moon = {
+  EVENING: 18,
+  LATER_MS: 60 * 60000,
+  // The question due now, or null: {month, next: {year, month}, eve: the 29th's date, yes / no: the next month's start}.
+  pending(now = new Date()) {
+    const today = toISO(now);
+    for (const back of [0, 1, 2]) {
+      const day = toISO(addDays(parseISO(today), -back));
+      const p = Hijri.parts(day);
+      if (p.day !== 29) continue;
+      if (!back && now.getHours() < this.EVENING) return null;
+      const next = Hijri.step(p.year, p.month, 1);
+      if (Hijri.known(next.year, next.month)) return null;
+      return { month: { year: p.year, month: p.month }, next, eve: day, yes: toISO(addDays(parseISO(day), 1)), no: toISO(addDays(parseISO(day), 2)) };
+    }
+    return null;
+  },
+  // The 6 pm of the next 29th to come (for the Android app's notification), with its words; null if none soon.
+  nextEvening(now = new Date()) {
+    for (let i = 0; i < 32; i++) {
+      const day = toISO(addDays(parseISO(toISO(now)), i));
+      const p = Hijri.parts(day);
+      if (p.day !== 29) continue;
+      const next = Hijri.step(p.year, p.month, 1);
+      if (Hijri.known(next.year, next.month)) continue;
+      const at = parseISO(day);
+      at.setHours(this.EVENING, 0, 0, 0);
+      if (at.getTime() <= now.getTime()) continue;
+      return { at: at.getTime(), title: `29 ${HIJRI_MONTHS[p.month - 1]}: was the moon sighted?`, body: `Tell Butler whether ${HIJRI_MONTHS[next.month - 1]} begins tomorrow.` };
+    }
+    return null;
+  },
+  question(q) {
+    const name = HIJRI_MONTHS[q.next.month - 1];
+    return `Was the moon of ${name} sighted on the evening of ${fmtDay(q.eve)} (29 ${HIJRI_MONTHS[q.month.month - 1]})? Yes: ${name} begins ${fmtDay(q.yes)}. No: the 30th first, and ${name} begins ${fmtDay(q.no)}.`;
+  },
+  answer(q, sighted) {
+    Hijri.settle(q.next.year, q.next.month, sighted ? q.yes : q.no);
+    changed('hijriFix');
+    render();
+    return `${HIJRI_MONTHS[q.next.month - 1]} ${q.next.year} begins ${fmtDay(sighted ? q.yes : q.no)}${sighted ? '' : ` (the 30th of ${HIJRI_MONTHS[q.month.month - 1]} first)`}`;
+  },
+  asking: false,
+  // Asked when the app can change things and nothing else is open; Not known yet (or closing it) waits an hour here.
+  async check(now = new Date()) {
+    if (HIDDEN || state.readOnly || this.asking || asking || $('#modal').innerHTML.trim()) return;
+    if (Date.now() < device.get('moonLater', 0)) return;
+    const q = this.pending(now);
+    if (!q) return;
+    this.asking = true;
+    try {
+      // Yes / No / Not known yet; Esc or a click outside is "not known yet" too (never taken as No)
+      const pick = await ask(this.question(q), { yes: 'Yes, sighted', no: 'Not known yet', other: 'No' });
+      if (pick === true || pick === 'other') { if (!state.readOnly && !Hijri.known(q.next.year, q.next.month)) toast(this.answer(q, pick === true)); } else device.set('moonLater', Date.now() + this.LATER_MS);
+    } finally { this.asking = false; }
+  },
 };
 
 // ===================== Zakat =====================
@@ -2890,7 +2982,8 @@ const askText = (question, value = '', opts) => openAsk(question, opts, true, va
 // A choice from a list: [{value, label}]; answers the value chosen, or null.
 const askChoice = (question, choices, opts = {}) => openAsk(question, { ...opts, choices }, true, choices[0] ? choices[0].value : '');
 // keep: the pop-up under the question comes back as it was (what was typed in it too), not drawn afresh.
-function openAsk(question, { yes = 'OK', no = 'Cancel', danger = false, choices = null, keep = false } = {}, withText = false, value = '') {
+// other: a third button, answered as 'other' (the moon question's Not known yet).
+function openAsk(question, { yes = 'OK', no = 'Cancel', danger = false, choices = null, keep = false, other = '' } = {}, withText = false, value = '') {
   if (asking) answerAsk(false); // only one at a time
   return new Promise((resolve) => {
     asking = { resolve, withText, kept: keep ? [...$('#modal').childNodes] : null };
@@ -2901,6 +2994,7 @@ function openAsk(question, { yes = 'OK', no = 'Cancel', danger = false, choices 
         ${choices ? `<select class="input" name="answer" aria-label="${esc(question)}">${choices.map((c) => `<option value="${esc(c.value)}">${esc(c.label)}</option>`).join('')}</select>`
           : withText ? `<input class="input" name="answer" value="${esc(value)}" autocomplete="off" aria-label="${esc(question)}">` : ''}
         <div class="row" style="justify-content:flex-end">
+          ${other ? `<button type="button" class="btn" data-action="ask-other" style="margin-right:auto">${esc(other)}</button>` : ''}
           <button type="button" class="btn" data-action="ask-no">${esc(no)}</button>
           <button class="btn ${danger ? 'danger' : 'primary'}" data-ask-yes>${esc(yes)}</button>
         </div>
@@ -11299,14 +11393,20 @@ const Digest = {
   at(hm, now = new Date()) { const [h, m] = hm.split(':').map(Number); const d = new Date(now); d.setHours(h, m, 0, 0); return d.getTime(); },
   // For the Android app: whether it's on, the next few times as instants (Android never works out dates), and what
   // each says today.
+  // The moon question's evening (1 Dec) comes the same way: which 'moon', its words in `moon`, even with the summary off.
   forApp(now = new Date()) {
     const s = this.settings();
     const times = [];
-    for (let i = 0; i < 3; i++) {
-      const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
-      for (const which of ['am', 'pm']) { const at = this.at(s[which], day); if (at > now.getTime()) times.push({ which, at }); }
+    if (s.on) {
+      for (let i = 0; i < 3; i++) {
+        const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+        for (const which of ['am', 'pm']) { const at = this.at(s[which], day); if (at > now.getTime()) times.push({ which, at }); }
+      }
     }
-    return { on: s.on, day: toISO(now), times: times.sort((a, b) => a.at - b.at).slice(0, 4), am: this.text('am', now), pm: this.text('pm', now) };
+    const next = times.sort((a, b) => a.at - b.at).slice(0, 4);
+    const moon = Moon.nextEvening(now);
+    if (moon) next.push({ which: 'moon', at: moon.at });
+    return { on: s.on || !!moon, day: toISO(now), times: next.sort((a, b) => a.at - b.at), am: this.text('am', now), pm: this.text('pm', now), moon: moon ? { title: moon.title, body: moon.body } : null };
   },
   // The laptop, while Butler is open (each check): the morning's or evening's, once a day each. Within an hour of its
   // time it pops up too; later it only waits in Notifications. A morning not shown by the evening is skipped.
@@ -11478,6 +11578,7 @@ document.addEventListener('click', (e) => {
     }
     case 'done-cancel': closeDonePrompt(); render(); renderDrawer(); break;
     case 'ask-no': answerAsk(false); break;
+    case 'ask-other': answerAsk('other'); break;
     case 'done-quick': {
       // Today (no time), or on the due date (with its time, if it has one) — which counts as on time.
       const t = DB.tasks.find((x) => x.id === state.donePrompt);
@@ -12645,7 +12746,7 @@ else {
   // To Do waits until the data file has loaded, so it never works from an out-of-date copy.
   Promise.resolve(DF.init()).finally(() => TD.sync());
   AT.init();
-  if (!HIDDEN) { checkReminders(); setInterval(checkReminders, 20000); setTimeout(() => Digest.check(), 3000); setInterval(() => Digest.check(), 60000); } // (no screen: nothing to remind on)
+  if (!HIDDEN) { checkReminders(); setInterval(checkReminders, 20000); setTimeout(() => { Digest.check(); Moon.check(); }, 3000); setInterval(() => { Digest.check(); Moon.check(); }, 60000); } // (no screen: nothing to remind on)
   setInterval(() => { zakatTasks(); vaultTasks(); upkeepTasks(); rentalTasks(); autoRates(); }, 15 * 60000); // a zakat day coming into range, or a phone that could only look at first
   setInterval(() => { if (DF.status === 'ok' && !document.hidden && !DF.saving) DF.check(); }, DF.POLL_MS);
   setInterval(() => { if (state.view === 'today' && !document.querySelector(':focus')) render(); }, 60000);

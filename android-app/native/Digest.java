@@ -74,10 +74,13 @@ public class Digest extends BroadcastReceiver {
 
     // Butler's words for today; if Butler hasn't been able to work today's out (offline since yesterday), the morning
     // only says to look, and the evening says nothing.
+    // Round 8: "moon" is the moon question's evening (the 29th of an Islamic month), with Butler's words for it.
     static void show(Context c, String which) {
-        boolean morning = !"pm".equals(which);
+        boolean moon = "moon".equals(which);
+        boolean morning = !moon && !"pm".equals(which);
         JSONObject d = sent(c);
-        JSONObject m = d != null && Widgets.today().equals(d.optString("day")) ? d.optJSONObject(morning ? "am" : "pm") : null;
+        JSONObject m = moon ? (d == null ? null : d.optJSONObject("moon"))
+            : d != null && Widgets.today().equals(d.optString("day")) ? d.optJSONObject(morning ? "am" : "pm") : null;
         String title;
         String body;
         if (m != null) { title = m.optString("title", "My Day"); body = m.optString("body", ""); }
@@ -95,7 +98,7 @@ public class Digest extends BroadcastReceiver {
             .setContentText(body)
             .setStyle(new Notification.BigTextStyle().bigText(body))
             .setAutoCancel(true)
-            .setContentIntent(Widgets.open(c, "view=today", morning ? 7201 : 7202));
-        try { nm.notify(morning ? 7001 : 7002, b.build()); } catch (SecurityException e) { /* notifications turned off */ }
+            .setContentIntent(Widgets.open(c, "view=today", moon ? 7203 : morning ? 7201 : 7202));
+        try { nm.notify(moon ? 7003 : morning ? 7001 : 7002, b.build()); } catch (SecurityException e) { /* notifications turned off */ }
     }
 }

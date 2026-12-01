@@ -82,10 +82,11 @@ const { loadApp, tick, check, done } = require('./helpers');
   // --- For the Android app ---
   const now = at(9);
   const f = D.forApp(now);
+  f.times = f.times.filter((x) => x.which !== 'moon'); // the moon question's evening may be among them (test-moon)
   check(f.on && f.day === today && f.am.title.startsWith('Today:') && f.pm.title.startsWith('Still to do'), 'the app gets whether it\'s on, today\'s date and both summaries');
   check(f.times.length === 4 && f.times.every((x, i) => x.at > now.getTime() && (!i || x.at > f.times[i - 1].at)) && f.times[0].which === 'pm' && f.times[0].at === at(20).getTime() && f.times[1].which === 'am', 'and the next times as instants, soonest first (this evening, then tomorrow morning…)');
   const sent = JSON.parse(win.eval('Native').widgetData());
-  check(sent.digest && sent.digest.times.length === 4, 'it goes with the widgets\' rows');
+  check(sent.digest && sent.digest.times.filter((x) => x.which !== 'moon').length === 4, 'it goes with the widgets\' rows');
   app.close();
 
   // A phone in the browser: nothing here, and Settings says the app does it
