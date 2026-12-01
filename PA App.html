@@ -2932,7 +2932,8 @@ const device = {
     try { const v = localStorage.getItem('dev_' + key); return v == null ? fallback : JSON.parse(v); } catch { return fallback; }
   },
   set(key, value) {
-    if (HIDDEN && !/Auth$/.test(key)) return;
+    // the widgets' hidden page keeps nothing but sign-ins, and while ticking (Hidden.writes) the save bookkeeping
+    if (HIDDEN && !/Auth$/.test(key) && !(window.Hidden && window.Hidden.writes && /^(odUnsaved|roData|roInfo)$/.test(key))) return;
     try { localStorage.setItem('dev_' + key, JSON.stringify(value)); } catch { /* private mode: settings just won't stick */ }
   },
   remove(key) { if (HIDDEN) return; try { localStorage.removeItem('dev_' + key); } catch { /* ignore */ } },
@@ -5891,15 +5892,22 @@ function finishDonePrompt(data) {
   const renewed = t.id.match(/^doc-renew-(.+)-\d{4}-\d{2}-\d{2}$/);
   if (renewed && DB.docs.some((d) => d.id === renewed[1])) { closeTaskDrawer(); openAssetForm('doc', { id: renewed[1], renewed: true }); }
   if (ButlerTasks.is(t)) { zakatTasks(); vaultTasks(); upkeepTasks(); rentalTasks(); render(); } // the next one comes at once, like any repeating task
-  // An upkeep job's task: Add entry, filled in, so the next round counts from it.
-  const job = Upkeep.jobOfTask(t);
-  if (job) { closeTaskDrawer(); openAssetForm('upkeep', Upkeep.logFor(t)); }
-  // Rent: how much came in; a renewal: the new term and rent.
-  if (t.rental && t.rentKind === 'collect' && DB.rentals.some((r) => r.id === t.rental)) { closeTaskDrawer(); closeAssetForm(true); openAssetForm('rent-pay', { id: t.rental, month: ymOf(t.due || data.date), date: data.date }); }
+  const ask = tickAsks(t);
+  if (ask) { closeTaskDrawer(); closeAssetForm(true); openAssetForm(ask.form, ask.opts(data.date)); }
+}
+// What ticking a task goes on to ask, or null: a document's renew task the new expiry date (the next reminder follows
+// from it), an upkeep job's task its log entry (the next round counts from it), rent what came in, a renewal the new
+// term and rent, a utility's bill task what the bill came to (dated the day it was done). The widgets (28 Nov) send
+// such a task to Butler to tick instead of ticking it unseen (Native.widgetRows: ask).
+function tickAsks(t) {
+  const renewed = t.id.match(/^doc-renew-(.+)-\d{4}-\d{2}-\d{2}$/);
+  if (renewed && DB.docs.some((d) => d.id === renewed[1])) return { form: 'doc', opts: () => ({ id: renewed[1], renewed: true }) };
+  if (Upkeep.jobOfTask(t)) return { form: 'upkeep', opts: () => Upkeep.logFor(t) };
+  if (t.rental && t.rentKind === 'collect' && DB.rentals.some((r) => r.id === t.rental)) return { form: 'rent-pay', opts: (date) => ({ id: t.rental, month: ymOf(t.due || date), date }) };
   const rentRenew = t.id.match(/^rent-renew-(.+)-\d{4}-\d{2}-\d{2}$/);
-  if (rentRenew && DB.rentals.some((r) => r.id === rentRenew[1])) { closeTaskDrawer(); openAssetForm('rent-renew', { id: rentRenew[1] }); }
-  // A utility's bill: what did it come to (dated the day it was paid)?
-  if (t.utility && DB.utilities.some((c) => c.id === t.utility)) { closeTaskDrawer(); closeAssetForm(true); openAssetForm('bill', { utility: t.utility, task: t.id, date: data.date }); } // dated the day it was done, as chosen in "Done on"
+  if (rentRenew && DB.rentals.some((r) => r.id === rentRenew[1])) return { form: 'rent-renew', opts: () => ({ id: rentRenew[1] }) };
+  if (t.utility && DB.utilities.some((c) => c.id === t.utility)) return { form: 'bill', opts: (date) => ({ utility: t.utility, task: t.id, date }) };
+  return null;
 }
 
 
@@ -10098,12 +10106,14 @@ const Native = {
   // Home-screen widgets (shell 5): My Day and One list. Android only draws the rows Butler sends here: the My Day
   // widget's come from todayPlan, the My Day page's own code, so the two never drift apart (CLAUDE.md). Sent after a
   // change or redraw, and when Butler goes to the background, only when something in them changed.
-  // Rows: {h: heading} or {t: title, s: the line under it, id: task id ('' for an event), late}.
+  // Rows: {h: heading} or {t: title, s: the line under it, id: task id ('' for an event), late, ask}. A task row has
+  // a tick circle (28 Nov): ticked there quietly (Hidden.tick), or, when ticking it asks something (ask: tickAsks),
+  // in Butler (openLink ?tick=).
   widgetRows(now = new Date()) {
     const p = todayPlan(now);
     const rows = [];
     const section = (h, items) => { if (items.length) rows.push({ h }, ...items); };
-    const task = (t, s = '', late = false) => ({ t: fullTitle(t), s, id: t.id, late });
+    const task = (t, s = '', late = false) => ({ t: fullTitle(t), s, id: t.id, late, ask: !!tickAsks(t) });
     const event = (e, s = '') => ({ t: e.title, s, id: '', late: false });
     const at = (x) => (x.time ? fmtTime(x.time) : '');
     const row = (x, s) => (x.kind === 'task' ? task(x.t, s) : event(x.e, s));
@@ -10119,7 +10129,7 @@ const Native = {
     const due = (t) => (t.due ? `${taskDate(t) === todayISO() ? 'Today' : fmtDay(taskDate(t))}${taskTime(t) ? ` ${fmtTime(taskTime(t))}` : ''}` : '');
     for (const b of DB.buckets) {
       const open = DB.tasks.filter((t) => !t.done && t.bucket === b.id && !hiddenTask(t));
-      out[b.id] = { name: b.name, rows: sortTasks(open, 'due').slice(0, 60).map((t) => ({ t: fullTitle(t), s: due(t), id: t.id, late: isOverdue(t) })) };
+      out[b.id] = { name: b.name, rows: sortTasks(open, 'due').slice(0, 60).map((t) => ({ t: fullTitle(t), s: due(t), id: t.id, late: isOverdue(t), ask: !!tickAsks(t) })) };
     }
     return out;
   },
@@ -10138,10 +10148,27 @@ const Native = {
     if (json === this.widgetsSent) return;
     try { await W.update({ data: json }); this.widgetsSent = json; } catch { /* sent again next time */ }
   },
-  // A widget pressed: app.butler.home://open?task=… opens that task, ?view=today My Day.
+  // A widget pressed: app.butler.home://open?task=… opens that task, ?view=today My Day, ?tick=… ticks it here (one
+  // that asks something when ticked, or one the hidden page couldn't tick): "Mark done", then what it asks.
   openLink(url) {
     if (!url || !String(url).startsWith('app.butler.home://open')) return;
     const q = new URLSearchParams(String(url).split('?')[1] || '');
+    const tick = q.get('tick');
+    const tt = tick && DB.tasks.find((t) => t.id === tick);
+    if (tt) {
+      setView('tasks');
+      openTaskDrawer(tt.id);
+      // just opened: the latest is still being read (up to 20 seconds) before anything can change
+      const go = (n = 0) => {
+        const t = DB.tasks.find((x) => x.id === tick);
+        if (!t || t.done) return;
+        if (!state.readOnly) { openDonePrompt(t); return; }
+        if (n < 40 && state.phone && (OD.reading || !OD.lastRead)) { setTimeout(() => go(n + 1), 500); return; }
+        toast('Butler can\'t change anything yet: sign in to OneDrive (and be online), then tick it');
+      };
+      go();
+      return;
+    }
     const id = q.get('task');
     if (id && DB.tasks.some((t) => t.id === id)) { setView('tasks'); openTaskDrawer(id); return; }
     setView(q.get('view') === 'tasks' ? 'tasks' : 'today');
@@ -10272,10 +10299,44 @@ const Native = {
 const Hidden = {
   async run() {
     const B = window.ButlerHidden;
+    this.writes = this.ticks.length > 0;
     try {
       if (OD.connected() && !OD.needsSignIn()) await OD.open();
+      if (this.ticks.length) await this.tick(B);
       if (OD.item) B.update(Native.widgetData()); // only the latest: a failed read leaves the widgets as they were
     } catch { /* the widgets keep what they had */ } finally { B.done(); }
+  },
+  // Ticked on a widget (28 Nov): HiddenRefresh opens this page with &tick=<ids> (not read-only). With the latest read
+  // and editing allowed (signed in, online), each is ticked as done today, just as in the app (Series.tick, the next
+  // copy of a repeating one, Butler's own tasks following) and saved to OneDrive before the widgets get their rows.
+  // Android hears which were ticked (ticked) and which couldn't be (failed: it says so and opens Butler on a tap). One
+  // that asks something when ticked (tickAsks) never comes here: the widget opens Butler for it.
+  ticks: (params.get('tick') || '').split(',').filter(Boolean),
+  writes: false, // while ticking, the phone's save bookkeeping is kept (device.set), so a save that fails is done by the app
+  async tick(B) {
+    const done = [];
+    const failed = [];
+    if (!OD.canEdit()) failed.push(...this.ticks);
+    else {
+      const now = new Date();
+      for (const id of this.ticks) {
+        const t = DB.tasks.find((x) => x.id === id);
+        if (!t || t.done) { done.push(id); continue; } // already done (or gone): nothing to do, the row goes
+        if (tickAsks(t)) { failed.push(id); continue; }
+        Series.tick(t, now, true);
+        if (ButlerTasks.is(t)) { zakatTasks(); vaultTasks(); upkeepTasks(); rentalTasks(); }
+        done.push(id);
+      }
+      if (done.length) {
+        changed('tasks');
+        clearTimeout(OD.saveTimer);
+        await OD.save();
+        for (let i = 0; i < 150 && OD.saving; i++) await new Promise((r) => setTimeout(r, 200)); // one already saving goes again with this
+        // not saved (the connection dropped): kept on the phone, and saved by the next refresh or when Butler opens
+      }
+    }
+    if (done.length && B.ticked) B.ticked(done.join(','));
+    if (failed.length && B.failed) B.failed(failed.map((id) => { const t = DB.tasks.find((x) => x.id === id); return `${id}\t${t ? fullTitle(t) : ''}`; }).join('\n'));
   },
   calls: {},
   n: 0,
@@ -10649,7 +10710,7 @@ const TD = {
   },
   saveOwn() { this.ownSave = true; try { changed('tasks'); } finally { this.ownSave = false; } },
   // Both devices sync. The laptop once connected; the phone while it can edit, its OneDrive sign-in including To Do.
-  ready() { return state.phone ? OD.canEdit() && OD.hasTasks() && !OD.reading : this.connected(); },
+  ready() { return HIDDEN ? false : state.phone ? OD.canEdit() && OD.hasTasks() && !OD.reading : this.connected(); },
   soon() {
     if (!this.ready()) return;
     clearTimeout(this.timer);

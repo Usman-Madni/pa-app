@@ -27,14 +27,14 @@ import org.json.JSONObject;
 
 public class HiddenRefresh extends JobService {
     static final String PAGE = "https://usman-madni.github.io/pa-app/PA%20App.html?readonly&widgets";
-    static final String AGENT = " ButlerAndroid/7 ButlerHidden";
+    static final String AGENT = " ButlerAndroid/8 ButlerHidden";
     // Far above the numbers WorkManager (the background check) gives its own jobs, which count up from 0.
     static final int NOW = 1112866817;
     static final int EVERY = 1112866818;
     static final long LIMIT_MS = 60000;
     static final long EVERY_MS = 15 * 60 * 1000L;
 
-    private final Handler main = new Handler(Looper.getMainLooper());
+    protected final Handler main = new Handler(Looper.getMainLooper());
     private WebView web;
     private JobParameters job;
 
@@ -66,7 +66,7 @@ public class HiddenRefresh extends JobService {
 
     @Override
     public boolean onStartJob(JobParameters params) {
-        if (MainActivity.onScreen) { Widgets.idle(this); Widgets.refreshAll(this); return false; }
+        if (skipOnScreen() && MainActivity.onScreen) { Widgets.idle(this); Widgets.refreshAll(this); return false; }
         job = params;
         main.post(this::open);
         main.postDelayed(() -> finish(), LIMIT_MS); // never longer than this
@@ -75,6 +75,8 @@ public class HiddenRefresh extends JobService {
 
     @Override
     public boolean onStopJob(JobParameters params) {
+        main.removeCallbacksAndMessages(null); // its time limit (and anything still to come back) ends with it
+        job = null;
         main.post(this::close);
         return false;
     }
@@ -87,7 +89,7 @@ public class HiddenRefresh extends JobService {
         ws.setUserAgentString(ws.getUserAgentString() + AGENT);
         web.setWebViewClient(new WebViewClient());
         web.addJavascriptInterface(new Link(), "ButlerHidden");
-        web.loadUrl(PAGE);
+        web.loadUrl(page());
     }
 
     private void close() {
@@ -106,8 +108,17 @@ public class HiddenRefresh extends JobService {
         Widgets.refreshAll(this);
         JobParameters j = job;
         job = null;
+        after();
         jobFinished(j, false);
     }
+
+    // What HiddenTick (round 8) changes: its page can edit, it runs while Butler is on screen too, and it hears back
+    // which tasks were ticked.
+    protected String page() { return PAGE; }
+    protected boolean skipOnScreen() { return true; }
+    protected void ticked(String ids) {}
+    protected void failed(String lines) {}
+    protected void after() {}
 
     // What Butler's page calls (window.ButlerHidden in PA App.html).
     private class Link {
@@ -120,6 +131,13 @@ public class HiddenRefresh extends JobService {
 
         @JavascriptInterface
         public void done() { main.post(() -> finish()); }
+
+        // Round 8 (HiddenTick): the tasks Butler ticked, and those it couldn't ("id<tab>title" a line each).
+        @JavascriptInterface
+        public void ticked(String ids) { main.post(() -> HiddenRefresh.this.ticked(ids)); }
+
+        @JavascriptInterface
+        public void failed(String lines) { main.post(() -> HiddenRefresh.this.failed(lines)); }
 
         // A form POST through Android's networking (Microsoft refuses an app sign-in's tokens to a web page's request);
         // the answer goes back to Hidden.posted(id, status, body).

@@ -105,6 +105,6 @@ const { loadApp, tick, check, done } = require('./helpers');
   check(/optJSONArray\("times"\)/.test(java) && /optJSONObject\(morning \? "am" : "pm"\)/.test(java), 'it uses the times and the words Butler sent');
   check(/android:name="\.Digest"/.test(fs.readFileSync(path.join(dir, 'native', 'manifest-widgets.xml'), 'utf8')), 'its alarms are in the app\'s manifest');
   check(/RECEIVE_BOOT_COMPLETED/.test(fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'android.yml'), 'utf8')), 'and it sets them again after the phone restarts');
-  check(/ButlerAndroid\/7"/.test(fs.readFileSync(path.join(dir, 'capacitor.config.json'), 'utf8')), 'the app says it\'s version 7');
+  check(Number((fs.readFileSync(path.join(dir, 'capacitor.config.json'), 'utf8').match(/ButlerAndroid\/(\d+)"/) || [])[1]) >= 7, 'the app says it\'s version 7 or newer');
   done();
 })();

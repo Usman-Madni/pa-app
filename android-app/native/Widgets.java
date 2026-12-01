@@ -56,6 +56,22 @@ public final class Widgets {
             && m.getAppWidgetIds(new ComponentName(c, ListWidget.class)).length == 0 && !Digest.on(c)) HiddenRefresh.stop(c);
     }
 
+    // Round 8: tasks ticked on a widget and not yet saved by Butler ({task id: title}). HiddenRefresh hands them to
+    // Butler's page, which ticks them with its own code; until it answers their rows show a filled tick.
+    static JSONObject ticking(Context c) {
+        try { return new JSONObject(prefs(c).getString("ticks", "{}")); } catch (Exception e) { return new JSONObject(); }
+    }
+    static synchronized void addTick(Context c, String id, String title) {
+        JSONObject t = ticking(c);
+        try { t.put(id, title == null ? "" : title); } catch (Exception e) { return; }
+        prefs(c).edit().putString("ticks", t.toString()).commit();
+    }
+    static synchronized void dropTicks(Context c, Iterable<String> ids) {
+        JSONObject t = ticking(c);
+        for (String id : ids) t.remove(id);
+        prefs(c).edit().putString("ticks", t.toString()).commit();
+    }
+
     static JSONObject data(Context c) {
         try { return new JSONObject(prefs(c).getString("data", "{}")); } catch (Exception e) { return new JSONObject(); }
     }

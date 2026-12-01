@@ -66,6 +66,18 @@ public class WidgetService extends RemoteViewsService {
             Intent fill = new Intent();
             fill.setData(Uri.parse("app.butler.home://open?" + (id.isEmpty() ? "view=today" : "task=" + Uri.encode(id))));
             v.setOnClickFillInIntent(R.id.row_root, fill);
+            // Round 8: a task's tick circle (TickActivity); filled while a tick is being saved. Events have none.
+            if (id.isEmpty()) v.setViewVisibility(R.id.row_tick, View.INVISIBLE);
+            else {
+                boolean ticking = Widgets.ticking(c).has(id);
+                v.setViewVisibility(R.id.row_tick, View.VISIBLE);
+                v.setImageViewResource(R.id.row_tick, ticking ? R.drawable.ic_widget_ticked : R.drawable.ic_widget_tick);
+                v.setTextColor(R.id.row_title, c.getColor(ticking ? R.color.widget_muted : R.color.widget_text));
+                Intent tick = new Intent();
+                tick.setData(Uri.parse("app.butler.home://tick?id=" + Uri.encode(id) + (r.optBoolean("ask") ? "&ask=1" : "")));
+                tick.putExtra("title", r.optString("t"));
+                v.setOnClickFillInIntent(R.id.row_tick, tick);
+            }
             return v;
         }
     }

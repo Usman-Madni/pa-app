@@ -15,7 +15,7 @@
   },
   "android": {
     "allowMixedContent": false,
-    "appendUserAgent": "ButlerAndroid/7"
+    "appendUserAgent": "ButlerAndroid/8"
   },
   "plugins": {
     "BackgroundRunner": {
