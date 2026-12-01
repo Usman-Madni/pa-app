@@ -9,19 +9,19 @@
 /* Butler's colours (DESIGN.md); follows its theme setting (dev_theme) when opened from it. */
 :root {
   --bg: #f7f3ec; --panel: #fdfbf7; --panel-2: #efe9de; --text: #26231e; --muted: #6b6457; --border: #e2dbcd;
-  --accent: #0f5c57; --accent-soft: #e0ebe7; --danger: #b3452f; --ok: #3f6f3a; --warn: #9a6a12; --late: #b8661c; --event: #8a5a3c; --up: #44637f;
+  --accent: #0f5c57; --accent-soft: #e0ebe7; --danger: #b3452f; --ok: #3f6f3a; --warn: #9a6a12; --late: #b8661c; --event: #8a5a3c; --up: #44637f; --cal-event: #44627e; --cal-bday: #7a4f74; --cal-hol: #4b7445; --cal-ram: #9a5d12;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #1b1a17; --panel: #23211d; --panel-2: #2c2a25; --text: #ece6da; --muted: #a39c8e; --border: #37342e;
-    --accent: #6cc3ba; --accent-soft: #233f3b; --danger: #e8866f; --ok: #8fc38a; --warn: #e0b45e; --late: #e39a55; --event: #d6a07c; --up: #9db8d3;
+    --accent: #6cc3ba; --accent-soft: #233f3b; --danger: #e8866f; --ok: #8fc38a; --warn: #e0b45e; --late: #e39a55; --event: #d6a07c; --up: #9db8d3; --cal-event: #a3bad0; --cal-bday: #cfa3c6; --cal-hol: #9cc795; --cal-ram: #deae5f;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #1b1a17; --panel: #23211d; --panel-2: #2c2a25; --text: #ece6da; --muted: #a39c8e; --border: #37342e;
-  --accent: #6cc3ba; --accent-soft: #233f3b; --danger: #e8866f; --ok: #8fc38a; --warn: #e0b45e; --late: #e39a55; --event: #d6a07c; --up: #9db8d3;
+  --accent: #6cc3ba; --accent-soft: #233f3b; --danger: #e8866f; --ok: #8fc38a; --warn: #e0b45e; --late: #e39a55; --event: #d6a07c; --up: #9db8d3; --cal-event: #a3bad0; --cal-bday: #cfa3c6; --cal-hol: #9cc795; --cal-ram: #deae5f;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -107,7 +107,10 @@ ol.key li { margin: 4px 0; }
 .c-today { background: var(--accent-soft); color: var(--accent); }
 .c-up { background: var(--panel-2); color: var(--text); }
 .c-done { background: transparent; color: var(--muted); text-decoration: line-through; }
-.c-event { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--border); }
+.c-event { background: color-mix(in srgb, var(--cal-event) 16%, transparent); color: var(--cal-event); }
+.c-bday { background: color-mix(in srgb, var(--cal-bday) 18%, transparent); color: var(--cal-bday); }
+.c-hol { background: color-mix(in srgb, var(--cal-hol) 18%, transparent); color: var(--cal-hol); }
+.c-ram { background: var(--cal-ram); color: var(--panel); }
 .c-late { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--danger); }
 .c-rep { border: 1.5px dashed var(--muted); color: var(--muted); }
 .qa { font-family: ui-monospace, Consolas, monospace; font-size: 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; margin: 8px 0; }
@@ -729,10 +732,11 @@ ol.key li { margin: 4px 0; }
         </section>
         <section id="calendar" data-title="Calendar colours">
           <h3>Calendar colours</h3>
-          <p><span class="chip c-over">Overdue</span> <span class="chip c-today">Today</span> <span class="chip c-up">Coming up</span> <span class="chip c-done">Done</span> <span class="chip c-event">Event</span> <span class="chip c-late">Done late</span> <span class="chip c-rep">Coming repeat</span></p>
-          <p>Only three things have a colour: <b>late</b> (overdue, or missed and done later) is red, <b>today</b> is teal, and everything else is plain ink: coming up on a light fill, done faded and struck through, events outlined, repeats dashed.</p>
+          <p><span class="chip c-over">Overdue</span> <span class="chip c-today">Today</span> <span class="chip c-up">Coming up</span> <span class="chip c-done">Done</span> <span class="chip c-event">Event</span> <span class="chip c-bday">Birthday</span> <span class="chip c-hol">Holiday</span> <span class="chip c-ram">Ramadan</span> <span class="chip c-late">Done late</span> <span class="chip c-rep">Coming repeat</span></p>
+          <p>For tasks only three things have a colour: <b>late</b> (overdue, or missed and done later) is red, <b>today</b> is teal, and everything else is plain ink: coming up on a light fill, done faded and struck through, repeats dashed. <b>Events</b> are coloured by kind: events blue, <b>birthdays</b> purple, <b>holidays</b> green (the whole day is tinted green too).</p>
+          <p>The month starts on <b>Monday</b>, with Sundays in red. Under each date is its <b>Islamic date</b> (day/month), as your moon answers have it. Butler marks the Islamic days itself, in holiday green: Islamic New Year, 9th and 10th Muharram (Ashura), 12 Rabi ul-Awwal, Giarhwin Sharif, Shab-e-Miraj and Shab-e-Barat (on the evening they begin), Shab-e-Qadr, Eid ul-Fitr (three days), the Day of Arafah and Eid ul-Adha (three days). <b>Ramadan</b> is an orange band across each week it covers, its days tinted. They move with your moon answers. Opening a day shows its Islamic date and day too, and My Day says when today is one.</p>
           <p>Coming repeats are previews, not tasks yet; "again after I finish it" ones are estimates (≈). Click a task on the calendar to open it. A label on the calendar shows the name first; point at it (or open the day) for its time.</p>
-          <p><b>On the phone</b> each day shows how many things it holds instead of names, in red when something there is late. Tap a day and it opens as a sheet from the bottom of the screen; tap outside it or × to close.</p>
+          <p><b>On the phone</b> each day shows its first two things (names wrap onto two lines) and, when there are more, how many in the corner, in red when something there is late. Tap a day and it opens as a sheet from the bottom of the screen; tap outside it or × to close.</p>
           <p><b>Events.</b> Open a day and type a name to add one quickly, or press <b>With details…</b> for the rest: its <b>kind</b> (event, birthday or holiday), <b>all day</b> or a time, when it <b>ends</b> (a later day, or a time), a <b>place</b>, <b>notes</b>, a <b>repeat</b> (every so many days, weeks, months or years, until a date if you like) and as many <b>alerts</b> as you want (at the time, 10 minutes, an hour, a day or a week before, or any number of minutes, hours or days). An all-day event's alerts count from 9 am. A new event stays open after saving so you can add its files. Click an event anywhere (My Day, the calendar, a day) to change or delete it; deleting puts it in the Bin. A monthly event on the 31st falls on the last day of shorter months, and a 29 February birthday on the 28th. Alerts go off on the laptop while Butler is open, and on the phone through the Butler app, even when To Do rings your task reminders.</p>
           <p>In a day's list, a done task is simply crossed out, and a late one has a small line under its name: how late it was, and the other day.</p>
         </section>

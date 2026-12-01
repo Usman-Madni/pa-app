@@ -51,7 +51,8 @@ const inMonth = (n) => iso(new Date(firstOfMonth.getFullYear(), firstOfMonth.get
   const phone = doc.querySelector('.cal-legend.phone-only');
   check(desk && phone && phone.querySelector('.cal-mark.late') && /Something late/.test(phone.textContent), 'the phone gets its own short legend for the marks');
   check(/max-width:\s*680px[\s\S]*\.cal-legend\.desk-only\s*\{\s*display:\s*none/.test(css) && /\.cal-legend\.phone-only\s*\{\s*display:\s*none/.test(css), 'each legend shows only where it fits');
-  check(desk.querySelectorAll('span > .chip').length <= 5, 'the computer legend has five swatches, the rest in one sentence');
+  // tasks' four, then (1 Dec) events by kind: event, birthday, holiday and Ramadan
+  check(desk.querySelectorAll('span > .chip').length <= 8, 'the computer legend has the tasks\' swatches and the events\' kinds, the rest in one sentence');
   check(!/·/.test(doc.querySelector('.cal-legend').textContent), 'no middle dots in the legend');
   check(app.errors.length === 0, 'no script errors' + (app.errors[0] ? ': ' + app.errors[0] : ''));
   app.close();

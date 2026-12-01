@@ -780,7 +780,9 @@ button.label-pill.on { opacity: 1; border-color: var(--lc); }
 .chip.repeat.est { border-style: dotted; font-style: italic; opacity: .8; } /* "after I finish it": an estimate */
 /* Calendar colours: three meanings only. Late (overdue, or missed and done later) = danger; today = accent; everything
    else is ink: coming up on a quiet fill, done struck through and faded, events outlined, repeats dashed. */
-:root { --c-overdue: var(--danger); --c-today: var(--accent); --c-late: var(--danger); --c-event: var(--muted); }
+:root { --c-overdue: var(--danger); --c-today: var(--accent); --c-late: var(--danger); --c-event: var(--muted);
+  /* Events by kind (1 Dec, as on the phone's calendar): label shades, so they follow light and dark */
+  --cal-event: var(--lab-blue); --cal-birthday: var(--lab-purple); --cal-holiday: var(--lab-green); --cal-ramadan: var(--lab-orange); }
 .chip.t-overdue, .pill.t-overdue { background: color-mix(in srgb, var(--c-overdue) 14%, transparent); color: var(--c-overdue); }
 .chip.t-today, .pill.t-today { background: color-mix(in srgb, var(--c-today) 16%, transparent); color: var(--c-today); font-weight: 600; }
 .chip.t-upcoming, .pill.t-upcoming { background: var(--panel-2); color: var(--text); }
@@ -797,6 +799,30 @@ button.label-pill.on { opacity: 1; border-color: var(--lc); }
 .cal-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 14px; font-size: var(--t-xs); color: var(--muted); }
 .cal-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .cal-legend .chip { font-style: normal; }
+/* Events by kind: a tinted label in its colour; a holiday's day and Ramadan's days are tinted too */
+.chip.ev-event, .pill.ev-event { background: color-mix(in srgb, var(--cal-event) 16%, transparent); color: var(--cal-event); box-shadow: none; }
+.chip.ev-birthday, .pill.ev-birthday { background: color-mix(in srgb, var(--cal-birthday) 18%, transparent); color: var(--cal-birthday); box-shadow: none; }
+.chip.ev-holiday, .pill.ev-holiday { background: color-mix(in srgb, var(--cal-holiday) 18%, transparent); color: var(--cal-holiday); box-shadow: none; font-weight: 600; }
+.ev-holiday-t { color: var(--cal-holiday); font-weight: 600; }
+.tl-event.ev-birthday .tl-mark { color: var(--cal-birthday); }
+.tl-event.ev-holiday .tl-mark { color: var(--cal-holiday); }
+.tl-event.ev-event .tl-mark { color: var(--cal-event); }
+.cal-day.holiday { background: color-mix(in srgb, var(--cal-holiday) 8%, var(--panel)); }
+.cal-day.in-ramadan { background: color-mix(in srgb, var(--cal-ramadan) 10%, var(--panel)); }
+.ram-band, .chip.ram-key { background: var(--cal-ramadan); color: var(--panel); font-size: var(--t-xs); font-weight: 600; }
+.ram-band { display: block; min-height: 18px; line-height: 18px; margin: 0 -9px; padding: 0 9px; white-space: nowrap; }
+.ram-band.first { position: relative; z-index: 1; } /* its name runs on across the next days' band */
+.ram-band.first { margin-left: 0; border-radius: var(--r-sm) 0 0 var(--r-sm); }
+.ram-band.last { margin-right: 0; border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+.ram-band.first.last { border-radius: var(--r-sm); }
+.cal-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; } /* the Islamic date goes under the date when the day is narrow */
+.cal-day .hj { font-size: var(--t-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.cal-day .hj::before { content: "("; }
+.cal-day .hj::after { content: ")"; }
+.ram-band.short { overflow: hidden; text-overflow: ellipsis; }
+.cal-dow.sun, .cal-day.sun .num { color: var(--danger); }
+.cal-day.today .num { color: var(--accent-ink); }
+.day-hijri { margin: -6px 0 8px; }
 /* The phone shows a mark per day instead of names: late days get the late colour */
 .cal-legend.phone-only { display: none; }
 .cal-mark { display: inline-block; min-width: 1.4em; font-style: normal; font-weight: 600; text-align: center; color: var(--accent); font-variant-numeric: tabular-nums; }
@@ -969,12 +995,21 @@ body.drawer-over .drawer-backdrop { z-index: 69; }
   .tl-now { padding-left: 32px; }
   .editor { padding: 16px; }
   .settings-grid { grid-template-columns: 1fr; }
-  .cal-day .chip, .cal-day .more { display: none; }
-  .cal-day { min-height: 46px; align-items: center; }
+  /* A phone shows each day like its own calendar: the date, its Islamic date under it, the first two things (names
+     wrap to two lines), the Ramadan band; the count sits in the corner */
+  .cal-day .chip.c-extra, .cal-day .more { display: none; }
+  .cal-day { min-height: 46px; align-items: stretch; }
+  .cal-top { flex-direction: column; gap: 0; }
+  .cal-day .chip { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; padding: 1px 2px; line-height: 1.25; word-break: break-word; }
+  .cal-day .chip .chip-t { white-space: normal; overflow: visible; }
+  .cal-day .chip .i { display: none; }
+  .ram-band { margin: 0 -8px; padding: 0 2px; }
+  .cal-day .hj::before, .cal-day .hj::after { content: none; } /* no room for the brackets */
+  .cal-day:not(.many) .cal-count { display: none; } /* the count only when more than the two shown */
   /* A taller month: each day shows how many things it holds, in the late colour when something's late */
   .cal-grid { gap: 5px; }
-  .cal-day { min-height: 68px; justify-content: space-between; padding: 6px 4px; }
-  .cal-day .cal-count { display: block; font-size: var(--t-sm); font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .cal-day { min-height: 92px; justify-content: flex-start; gap: 2px; padding: 4px 3px; }
+  .cal-day .cal-count { display: block; position: absolute; top: 2px; right: 4px; font-size: var(--t-xs); font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
   .cal-day.has-late .cal-count { color: var(--c-late); }
   /* Tapping a day opens it as a sheet from the bottom; tap outside, ×, or Esc closes it */
   .day-panel {
@@ -1600,6 +1635,22 @@ const Hijri = {
     return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
   },
   text(hy, hm, hd) { return `${ordinal(hd)} ${HIJRI_MONTHS[hm - 1]} ${hy}`; },
+};
+
+// ===================== Islamic days =====================
+// (1 Dec) The days the calendar marks itself, from Butler's own Islamic dates (so they follow the moon question and
+// any correction): [Islamic month, day, name]. A night (Shab-e-…) is marked on the evening it begins.
+const ISLAMIC_DAYS = [
+  [1, 1, 'Islamic New Year'], [1, 9, 'Ashura (9th Muharram)'], [1, 10, 'Ashura'],
+  [3, 12, '12 Rabi ul-Awwal (Eid Milad-un-Nabi)'], [4, 11, 'Giarhwin Sharif'],
+  [7, 26, 'Shab-e-Miraj (tonight)'], [8, 14, 'Shab-e-Barat (tonight)'],
+  [9, 26, 'Shab-e-Qadr (tonight)'], // (Ramadan itself is the band across its days)
+  [10, 1, 'Eid ul-Fitr'], [10, 2, 'Eid ul-Fitr (2nd day)'], [10, 3, 'Eid ul-Fitr (3rd day)'],
+  [12, 9, 'Day of Arafah'], [12, 10, 'Eid ul-Adha'], [12, 11, 'Eid ul-Adha (2nd day)'], [12, 12, 'Eid ul-Adha (3rd day)'],
+];
+const IslamicDays = {
+  on(iso) { const p = Hijri.parts(iso); return ISLAMIC_DAYS.filter(([m, d]) => m === p.month && d === p.day).map(([, , name]) => name); },
+  ramadan(iso) { return Hijri.parts(iso).month === 9; },
 };
 
 // ===================== The moon question =====================
@@ -4353,7 +4404,7 @@ const taskStatus = (t) => (t.done ? 'done' : isOverdue(t) ? 'overdue' : taskDate
 // A task done late shows twice: on its due day as "missed" (orange, t-latedue) and on the day it was done
 // as done with an orange outline (doneon).
 const chipClass = (it) => (it.kind === 'task' ? (it.late ? 't-latedue' : `t-${it.status}`)
-  : it.kind === 'repeat' ? `repeat${it.est ? ' est' : ''}` : it.kind === 'doneon' ? 'doneon' : 'event');
+  : it.kind === 'repeat' ? `repeat${it.est ? ' est' : ''}` : it.kind === 'doneon' ? 'doneon' : `event ev-${it.ekind || 'event'}`);
 const chipPrefix = (it) => (it.kind === 'repeat' ? (it.est ? `${ic('repeat')}≈ ` : `${ic('repeat')} `)
   : it.kind === 'doneon' || (it.kind === 'task' && it.done && !it.late) ? `${ic('check')} ` : '');
 
@@ -5342,7 +5393,7 @@ function renderToday() {
   const nothing = !p.late.length && !p.timed.length && !p.anyTime.length && !p.doneToday.length;
   return `
     <div class="page-head">
-      <div><h1>My Day</h1><p class="sub">${greet}. ${now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}, <button type="button" class="link-btn hijri-today" data-action="hijri-today" title="Moon sighted on a different day here? Correct this month">${esc(Hijri.textOf(toISO(now)))}</button>. ${summary}${lateNote}.</p></div>
+      <div><h1>My Day</h1><p class="sub">${greet}. ${now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}, <button type="button" class="link-btn hijri-today" data-action="hijri-today" title="Moon sighted on a different day here? Correct this month">${esc(Hijri.textOf(toISO(now)))}</button>${IslamicDays.on(toISO(now)).map((h) => `, <span class="ev-holiday-t">${esc(h)}</span>`).join('')}. ${summary}${lateNote}.</p></div>
       <div class="row page-actions"><button class="btn primary edit-only" data-action="new-task" title="Add a task and fill in its details" aria-label="Add a task">${ic('plus', 'sm')}Task</button></div>
     </div>
     ${unloggedBanners(Upkeep.unlogged(Assets.list(People.viewing())))}
@@ -6650,7 +6701,8 @@ function addStep(text) {
 
 function renderCalendar() {
   const m = state.calMonth;
-  const start = new Date(m.getFullYear(), m.getMonth(), 1 - m.getDay());
+  // Monday first, Sunday last in the late colour (1 Dec, as on the phone's calendar)
+  const start = new Date(m.getFullYear(), m.getMonth(), 1 - ((m.getDay() + 6) % 7));
   const gridFrom = toISO(start);
   const gridTo = toISO(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 41));
   const previews = repeatPreviews(gridFrom, gridTo);
@@ -6675,14 +6727,29 @@ function renderCalendar() {
       const opensT = opens.replace(/ title="Open ([^"]*)"/, (m, t) => ` title="${it.time ? fmtTime(it.time) + ' ' : ''}${t}${note ? `, ${note}` : ''}"`);
       return `<span class="chip ${chipClass(it)}"${lateId}${opensT}><span class="chip-t">${chipPrefix(it)}${esc(it.title)}</span></span>`;
     }).join('');
+    // The Islamic date under the day, its Islamic days (holiday green) and Ramadan as a band across each week
+    const hp = Hijri.parts(k);
+    const holy = IslamicDays.on(k);
+    const ramadan = hp.month === 9;
+    const col = i % 7;
+    const holiday = holy.length || items.some((it) => it.ekind === 'holiday');
+    // the band's name where it starts in each week, cut short when the band ends within two days
+    const starts = ramadan && (col === 0 || hp.day === 1);
+    let run = 1;
+    while (starts && col + run < 7 && run < 3 && Hijri.parts(toISO(addDays(d, run))).month === 9) run++;
+    const band = ramadan ? `<span class="ram-band ${starts ? 'first' : ''} ${starts && run < 3 ? 'short' : ''} ${col === 6 || Hijri.parts(toISO(addDays(d, 1))).month !== 9 ? 'last' : ''}" aria-hidden="true">${starts ? 'Ramadan' : ''}</span>` : '';
+    // Islamic days first, then the day's things; a phone shows only the first two (c-extra marks the rest)
+    let seen = 0;
+    const allChips = (holy.map((h) => `<span class="chip event ev-holiday islamic"><span class="chip-t">${esc(h)}</span></span>`).join('') + chips)
+      .replace(/<span class="chip /g, () => (seen++ >= 2 ? '<span class="chip c-extra ' : '<span class="chip '));
     cells.push(`
-      <button class="cal-day ${d.getMonth() !== m.getMonth() ? 'other' : ''} ${k === todayISO() ? 'today' : ''} ${k === state.selectedDay ? 'selected' : ''} ${items.length ? 'has-items' : ''} ${hasLate ? 'has-late' : ''}" data-day="${k}" aria-label="${esc(fmtDay(k))}${items.length ? `, ${plural(items.length, 'item')}${hasLate ? ', something late' : ''}` : ''}">
-        <span class="num">${d.getDate()}</span>${items.length ? `<span class="cal-count" aria-hidden="true">${items.length}</span>` : ''}${chips}${items.length > 3 ? `<span class="more">+${items.length - 3} more</span>` : ''}
+      <button class="cal-day ${d.getMonth() !== m.getMonth() ? 'other' : ''} ${k === todayISO() ? 'today' : ''} ${k === state.selectedDay ? 'selected' : ''} ${items.length ? 'has-items' : ''} ${hasLate ? 'has-late' : ''} ${items.length + holy.length > 2 ? 'many' : ''} ${col === 6 ? 'sun' : ''} ${ramadan ? 'in-ramadan' : ''} ${holiday ? 'holiday' : ''}" data-day="${k}" aria-label="${esc(fmtDay(k))}, ${esc(Hijri.textOf(k))}${holy.length ? `, ${esc(holy.join(', '))}` : ''}${items.length ? `, ${plural(items.length, 'item')}${hasLate ? ', something late' : ''}` : ''}">
+        <span class="cal-top"><span class="num">${d.getDate()}</span><span class="hj" title="${esc(Hijri.textOf(k))}">${hp.day}/${hp.month}</span></span>${items.length ? `<span class="cal-count" aria-hidden="true">${items.length}</span>` : ''}${band}${allChips}${items.length > 3 ? `<span class="more">+${items.length - 3} more</span>` : ''}
       </button>`);
     // Drop the 6th row when it would only hold next month's days.
     if (i === 34 && new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getMonth() !== m.getMonth()) break;
   }
-  const dows = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => `<div class="cal-dow">${d}</div>`).join('');
+  const dows = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<div class="cal-dow ${d === 'Sun' ? 'sun' : ''}">${d}</div>`).join('');
   const sel = state.selectedDay;
   return `
     <div class="page-head"><div><h1>Calendar</h1><p class="sub">Events and task due dates</p></div></div>
@@ -6697,17 +6764,18 @@ function renderCalendar() {
         <div class="cal-legend desk-only">
           <span><i class="chip t-overdue">Task</i>Late</span><span><i class="chip t-today">Task</i>Due today</span>
           <span><i class="chip t-upcoming">Task</i>Coming up</span><span><i class="chip t-done"><span class="chip-t">${ic('check')} Task</span></i>Done</span>
-          <span><i class="chip event">Event</i>Event</span>
-          <p class="cal-legend-note">Dashed: the next repeat (≈ an estimate). A task done late shows twice: in red on its due day, and crossed out with an outline on the day you did it. Point at one, or open the day, for how late.</p>
+          <span><i class="chip event ev-event">Event</i>Event</span><span><i class="chip event ev-birthday">Birthday</i>Birthday</span><span><i class="chip event ev-holiday">Holiday</i>Holiday or Islamic day</span><span><i class="chip ram-key">Ramadan</i>Ramadan</span>
+          <p class="cal-legend-note">Under each date: its Islamic date (day/month), as your moon answers have it.Dashed: the next repeat (≈ an estimate). A task done late shows twice: in red on its due day, and crossed out with an outline on the day you did it. Point at one, or open the day, for how late.</p>
         </div>
         <div class="cal-legend phone-only">
-          <span><i class="cal-mark">2</i>How many things that day</span><span><i class="cal-mark late">1</i>Something late</span><span>Tap a day to open it</span>
+          <span><i class="cal-mark">3</i>How many, when more than two</span><span><i class="cal-mark late">1</i>Something late</span><span>Tap a day to open it</span>
         </div>
       </div>
       <div class="day-sheet-back" data-action="close-day" aria-hidden="true"></div>
       <div class="card day-panel ${state.daySheet ? 'open' : ''}" role="region" aria-label="${esc(fmtDay(sel))}">
         <div class="sheet-grip" aria-hidden="true"></div>
         <h2>${fmtDay(sel)} <button class="icon-btn sheet-close" data-action="close-day" aria-label="Close">${ic('x')}</button></h2>
+        <p class="meta day-hijri">${esc(Hijri.textOf(sel))}${IslamicDays.on(sel).map((h) => ` · <span class="ev-holiday-t">${esc(h)}</span>`).join('')}${IslamicDays.ramadan(sel) && !IslamicDays.on(sel).length ? ' · Ramadan' : ''}</p>
         <ul class="list">${itemsForDay(sel, previews).map(dayItem).join('') || '<li class="empty">Nothing scheduled</li>'}</ul>
         <form class="edit-only" data-form="add-event" style="margin-top:12px;display:flex;flex-direction:column;gap:8px">
           <input class="input" name="title" placeholder="New event…" required autocomplete="off">
