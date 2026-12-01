@@ -1042,6 +1042,8 @@ body.drawer-over .drawer-backdrop { z-index: 69; }
 <symbol id="i-alarm" viewBox="0 0 24 24"><path d="M12 13m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"/><path d="M12 10l0 3l2 0"/><path d="M7 4l-2.75 2"/><path d="M17 4l2.75 2"/></symbol>
 <symbol id="i-arrow-up-right" viewBox="0 0 24 24"><path d="M17 7l-10 10"/><path d="M8 7l9 0l0 9"/></symbol>
 <symbol id="i-bell" viewBox="0 0 24 24"><path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6"/><path d="M9 17v1a3 3 0 0 0 6 0v-1"/></symbol>
+<symbol id="i-cake" viewBox="0 0 24 24"><path d="M3 20h18v-8a3 3 0 0 0 -3 -3h-12a3 3 0 0 0 -3 3v8z"/><path d="M3 14.803c.312 .135 .654 .204 1 .197a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1c.35 .007 .692 -.062 1 -.197"/><path d="M12 4l1.465 1.638a2 2 0 1 1 -3.015 .099l1.55 -1.737z"/></symbol>
+<symbol id="i-map-pin" viewBox="0 0 24 24"><path d="M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M17.657 16.657l-4.243 4.243a2 2 0 0 1 -2.827 0l-4.244 -4.243a8 8 0 1 1 11.314 0z"/></symbol>
 <symbol id="i-calendar-event" viewBox="0 0 24 24"><path d="M4 5m0 2a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z"/><path d="M16 3l0 4"/><path d="M8 3l0 4"/><path d="M4 11l16 0"/><path d="M8 15h2v2h-2z"/></symbol>
 <symbol id="i-calendar" viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12z"/><path d="M16 3v4"/><path d="M8 3v4"/><path d="M4 11h16"/><path d="M11 15h1"/><path d="M12 15v3"/></symbol>
 <symbol id="i-camera" viewBox="0 0 24 24"><path d="M5 7h1a2 2 0 0 0 2 -2a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2"/><path d="M9 13a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/></symbol>
@@ -2890,6 +2892,7 @@ const TRASH_KINDS = {
   docs: { name: 'Document', icon: 'id' }, rates: { name: 'Rates', icon: 'coins' }, zakat: { name: 'Zakat record', icon: 'calendar-event' },
   zakatPay: { name: 'Zakat payment', icon: 'coins' }, upkeep: { name: 'Upkeep entry', icon: 'tool' }, musings: { name: 'Musing', icon: 'pencil' },
   utilities: { name: 'Utility', icon: 'bolt' }, bills: { name: 'Bill', icon: 'receipt' }, rentals: { name: 'Rental agreement', icon: 'home' },
+  events: { name: 'Event', icon: 'calendar-event' },
 };
 const Trash = {
   KEEP_MS: 30 * 864e5,
@@ -3087,7 +3090,8 @@ const SCHEMA = {
     ['myDay', 'My Day', 'date', false], ['completedAllDay', 'Done on a day', 'bool', false], ['seriesId', 'Series', 'text', false], ['seriesIndex', 'Copy', 'num', false], ['spawnedNext', 'Next copy', 'text', false],
     ['todo', 'To Do', 'obj', false], ['fileTo', 'Files go to', 'text', false], ['utility', 'Connection', 'ref:utilities', false], ['rental', 'Agreement', 'ref:rentals', false], ['rentKind', 'Rent task', 'text', false],
     ['spawnSig', 'Next copy as made', 'obj', false], ['created', 'Added', 'ms', false]] },
-  events: { label: 'Events', kind: 'entry', fields: [['title', 'Title', 'text'], ['date', 'Date', 'date'], ['time', 'Time', 'text'], ['people', 'Whose', 'people']] },
+  events: { label: 'Events', kind: 'entry', fields: [['title', 'Title', 'text'], ['kind', 'Kind', 'text'], ['date', 'Date', 'date'], ['time', 'Time', 'text'], ['end', 'Ends', 'date', false], ['endTime', 'End time', 'text', false],
+    ['place', 'Place', 'text'], ['repeat', 'Repeats', 'obj', false], ['alerts', 'Alerts', 'list', false], ['notes', 'Notes', 'text', false], ['attachments', 'Files', 'list'], ['uid', 'Imported as', 'text', false], ['people', 'Whose', 'people']] },
   notes: { label: 'Notes', kind: 'entry', fields: [['title', 'Title', 'text'], ['body', 'Text', 'text', false], ['people', 'Whose', 'people']] },
   bills: { label: 'Bills', kind: 'entry', open: 'bill', fields: [
     ['month', 'Month', 'month'], ['utility', 'Connection', 'ref:utilities'], ['units', 'Units', 'num'], ['amount', 'Amount', 'money'], ['credit', 'Credit', 'money'], ['date', 'Paid on', 'date'],
@@ -3295,7 +3299,7 @@ const Undo = {
     const step = this.steps.pop();
     if (!step) { toast('Nothing to undo'); return false; }
     // A file this step took away (and nothing uses now) is gone from the folder: that can't come back.
-    const used = new Set([...['tasks', 'docs', 'assets', 'upkeep', 'musings'].flatMap((k) => DB[k]), ...DB.trash.map((e) => e.item || {})].flatMap((r) => (r.attachments || []).map((a) => a.file)));
+    const used = new Set([...['tasks', 'docs', 'assets', 'upkeep', 'musings', 'events'].flatMap((k) => DB[k]), ...DB.trash.map((e) => e.item || {})].flatMap((r) => (r.attachments || []).map((a) => a.file)));
     const lost = step.changes.some((c) => c.before && this.files(c.before).some((f) => !(c.after && this.files(c.after).includes(f)) && !used.has(f)));
     if (lost) { toast(`Can't undo ${this.says(step)}: a file was removed with it`); return false; }
     const keys = [...new Set(step.changes.map((c) => c.key))];
@@ -3369,13 +3373,14 @@ function changed(...keys) {
   if (Stamps.touch(keys) && !keys.includes('deleted')) keys = [...keys, 'deleted'];
   keys.forEach((k) => DB.persist(k));
   if (state.phone) OD.markDirty(); else DF.markDirty();
-  if (keys.includes('tasks')) { TD.tasksChanged(); Native.later(); } // To Do's copy, and the Android app's reminders, follow
+  if (keys.includes('tasks')) { TD.tasksChanged(); Native.later(); }
+  else if (keys.includes('events')) Native.later(); // an event's alerts ring through the Android app too // To Do's copy, and the Android app's reminders, follow
   if (keys.some((k) => FILE_KEYS.has(k))) AT.later(); // a person, owner or name changed: files follow to their folder
 }
 // A path in someone's Vault ('Me/Vault/…'): those files show in the Vault's own view.
 // A path in one of Butler's own folders (Assets, Tasks, Upkeep, Musings) of a person's folder; the rest are documents'.
 const inAreaPath = (p) => ['Tasks', 'Assets', 'Upkeep', 'Musings'].includes(String(p).split('/')[1]);
-const FILE_KEYS = new Set(['tasks', 'docs', 'assets', 'upkeep', 'musings', 'people', 'folders']);
+const FILE_KEYS = new Set(['tasks', 'docs', 'assets', 'upkeep', 'musings', 'events', 'people', 'folders']);
 
 // ===================== Notifications =====================
 // Every message PA App shows is kept with its time for 30 days, so one that came and went unseen can be read later
@@ -3639,7 +3644,7 @@ const DF = {
       savedAt: new Date().toISOString(), // instant, not a calendar date
       savedFrom: deviceName(),
       data: DB.exportAll(),
-      ring: Reminders.ringList(DB.tasks), // the coming reminders, for the Android app's background check
+      ring: Reminders.ringAll(), // the coming reminders, for the Android app's background check
     };
     const w = await this.handle.createWritable(); // writes to a temp copy, swapped in on close
     if (gen != null && gen !== this.saveGen) { try { await w.abort(); } catch { /* the temp copy is dropped anyway */ } return; } // this save gave up meanwhile
@@ -3817,8 +3822,8 @@ function safeFileName(n) {
 // them. A file several records share goes with the first in KEYS order, so a file linked from the Vault stays there.
 // Nothing here touches a file: AT (the laptop) and OD (the phone) do the moving.
 const Files = {
-  AREAS: { tasks: 'Tasks', docs: '', assets: 'Assets', upkeep: 'Upkeep', musings: 'Musings' },
-  KEYS: ['docs', 'assets', 'upkeep', 'musings', 'tasks'],
+  AREAS: { tasks: 'Tasks', docs: '', assets: 'Assets', upkeep: 'Upkeep', musings: 'Musings', events: 'Events' },
+  KEYS: ['docs', 'assets', 'upkeep', 'musings', 'events', 'tasks'],
   dirName(s) { return shortName(s, 60).replace(/[. ]+$/, '') || 'Unnamed'; },
   base(p) { return String(p).split('/').pop(); },
   dir(p) { const i = String(p).lastIndexOf('/'); return i < 0 ? '' : String(p).slice(0, i); },
@@ -3863,7 +3868,7 @@ const Files = {
   recordDirs(top) {
     const want = this.topDir(top);
     const out = [];
-    for (const key of ['tasks', 'assets', 'upkeep', 'musings']) for (const rec of DB[key] || []) {
+    for (const key of ['tasks', 'assets', 'upkeep', 'musings', 'events']) for (const rec of DB[key] || []) {
       if (key === 'tasks' && (rec.done || !this.seriesOf(rec))) continue; // one-off and finished tasks add no folder of their own
       const f = this.folderOf(rec, key);
       if (f.startsWith(`${want}/`)) out.push(f.slice(want.length + 1));
@@ -3892,7 +3897,7 @@ const Files = {
   owners(top, path) {
     const full = this.join(this.topDir(top), path);
     const out = [];
-    for (const key of ['tasks', 'assets', 'upkeep', 'musings']) for (const rec of DB[key] || []) {
+    for (const key of ['tasks', 'assets', 'upkeep', 'musings', 'events']) for (const rec of DB[key] || []) {
       if (this.folderOf(rec, key) === full && (key === 'assets' || key === 'upkeep' || People.shows(rec))) out.push({ rec, key });
     }
     return out.sort((a, b) => (a.rec.done ? 1 : 0) - (b.rec.done ? 1 : 0) || String(b.rec.due || b.rec.date || '').localeCompare(String(a.rec.due || a.rec.date || '')));
@@ -4230,12 +4235,12 @@ const AT = {
     const att = task && (task.attachments || []).find((a) => a.id === attId);
     if (!att || state.readOnly) return;
     const inVault = key !== 'docs' && DB.docs.some((d) => (d.attachments || []).some((a) => a.file === att.file));
-    if (!(await ask(`Remove "${att.name}" from this ${{ tasks: 'task', docs: 'document', assets: 'asset', upkeep: 'entry', musings: 'piece' }[key]}?${inVault ? ' It stays in the Vault.' : ''}`, { yes: 'Remove', danger: true }))) return;
+    if (!(await ask(`Remove "${att.name}" from this ${{ tasks: 'task', docs: 'document', assets: 'asset', upkeep: 'entry', musings: 'piece', events: 'event' }[key]}?${inVault ? ' It stays in the Vault.' : ''}`, { yes: 'Remove', danger: true }))) return;
     task.attachments = task.attachments.filter((a) => a !== att);
     changed(key);
     if (state.assetForm) renderAssetForm();
     // Delete the file only when nothing else (another copy of a repeating task, a document, an asset) still uses it.
-    const stillUsed = ['tasks', 'docs', 'assets', 'upkeep', 'musings'].some((k) => DB[k].some((t) => (t.attachments || []).some((a) => a.file === att.file)));
+    const stillUsed = ['tasks', 'docs', 'assets', 'upkeep', 'musings', 'events'].some((k) => DB[k].some((t) => (t.attachments || []).some((a) => a.file === att.file)));
     if (!stillUsed && state.phone) { try { await OD.graph('DELETE', OD.filePath(att.file)); } catch { /* already gone, or no signal: the file stays */ } } // to the OneDrive recycle bin
     else if (!stillUsed && this.status === 'ok') { try { await (await this.folder(Files.dir(att.file))).removeEntry(Files.base(att.file)); await this.dropEmpty(Files.dir(att.file)); } catch { /* already gone */ } }
     render();
@@ -4354,7 +4359,8 @@ const chipPrefix = (it) => (it.kind === 'repeat' ? (it.est ? `${ic('repeat')}≈
 
 // previews: optional {date: [upcoming repeats]} from repeatPreviews()
 function itemsForDay(key, previews) {
-  const events = DB.events.filter((e) => e.date === key && People.shows(e)).map((e) => ({ ...e, kind: 'event' }));
+  // events showing that day (repeats and ones over several days too); one that began earlier shows with no time
+  const events = Events.on(key).map((o) => ({ id: o.e.id, title: o.e.title, time: o.date === key ? o.time : '', kind: 'event', ekind: o.kind, from: o.date, to: o.end, occ: o }));
   const tasks = DB.tasks.filter((t) => taskDate(t) === key && !hiddenTask(t)).map((t) => ({ id: t.id, title: fullTitle(t), time: taskTime(t), done: t.done, kind: 'task', status: taskStatus(t), late: lateDays(t) > 0, lateBy: lateDays(t), doneDay: t.done && t.completedAt ? toISO(new Date(t.completedAt)) : '' }));
   // A task done late also shows (faded, ✓) on the day it was actually done.
   const doneHere = DB.tasks.filter((t) => lateDays(t) >= 1 && toISO(new Date(t.completedAt)) === key && !hiddenTask(t)).map((t) => ({
@@ -4947,6 +4953,10 @@ const Reminders = {
     }
     return out.sort((a, b) => a.at - b.at).slice(0, this.RING_MAX);
   },
+  // Tasks' reminders and calendar events' alerts together (1 Dec): what the Android app rings and the data file's ring list.
+  ringAll(now = Date.now(), skip = new Set()) {
+    return [...this.ringList(DB.tasks, now, skip), ...Events.ringList(now, skip)].sort((a, b) => a.at - b.at).slice(0, this.RING_MAX);
+  },
   // [{t, r, at}] whose time has come (not gone off yet, not in `shown`: the keys a read-only device has shown).
   due(tasks, now = Date.now(), shown = new Set()) {
     const out = [];
@@ -5019,7 +5029,8 @@ function dayItem(i) {
     : i.kind === 'doneon' ? `<span>${esc(howLate(i.lateBy))}, was due ${esc(fmtDay(i.dueDay))}</span>`
     : i.kind === 'repeat' ? `<span>${ic('repeat', 'sm')}${i.est ? 'Estimated repeat (after I finish it)' : 'Next repeat'}</span>` : '';
   const del = i.kind === 'event' ? `<button class="icon-btn edit-only" data-action="delete-event" data-id="${esc(i.id)}" title="Delete" aria-label="Delete event">${ic('x')}</button>` : '';
-  const open = i.kind === 'task' || i.kind === 'doneon' ? ` clickable" data-action="open-task" data-id="${esc(i.id)}` : '';
+  const open = i.kind === 'task' || i.kind === 'doneon' ? ` clickable" data-action="open-task" data-id="${esc(i.id)}`
+    : i.kind === 'event' ? ` clickable" data-action="open-event" data-id="${esc(i.id)}` : '';
   // Tasks get a tick box right here (it opens the usual "Done on…" pop-up); events and previews don't.
   const tick = i.kind === 'task' || i.kind === 'doneon'
     ? `<input type="checkbox" class="check" data-action="toggle-task" data-id="${esc(i.id)}" ${i.done ? 'checked' : ''} ${state.readOnly ? 'disabled' : ''} aria-label="${i.done ? 'Mark not done' : 'Mark done'}">`
@@ -5269,8 +5280,9 @@ function todayPlan(now = new Date()) {
   const late = sortTasks(open.filter((t) => isOverdue(t) && taskDate(t) < tk));
   const lateIds = new Set(late.map((t) => t.id));
   const today = all.filter((t) => !lateIds.has(t.id) && ((!t.done && taskDate(t) === tk) || inMyDay(t)));
-  const shownEvents = DB.events.filter((e) => People.shows(e));
-  const events = shownEvents.filter((e) => e.date === tk);
+  // today's events (a repeat's showing, or one over several days, as it is today) and the week's starting after today
+  const asEvent = (o, day) => ({ ...o.e, date: o.date, time: o.date === day ? o.time : '', ekind: o.kind, occ: o });
+  const events = Events.on(tk).map((o) => asEvent(o, tk));
   const timed = [
     ...today.filter((t) => !t.done && taskTime(t) && taskDate(t) === tk).map((t) => ({ kind: 'task', time: taskTime(t), t })),
     ...events.filter((e) => e.time).map((e) => ({ kind: 'event', time: e.time, e })),
@@ -5285,7 +5297,7 @@ function todayPlan(now = new Date()) {
   const week = toISO(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7));
   const coming = [
     ...open.filter((t) => taskDate(t) > tk && taskDate(t) <= week).map((t) => ({ kind: 'task', date: taskDate(t), time: taskTime(t), t })),
-    ...shownEvents.filter((e) => e.date > tk && e.date <= week).map((e) => ({ kind: 'event', date: e.date, time: e.time || '', e })),
+    ...Events.occurrences(toISO(addDays(parseISO(tk), 1)), week).filter((o) => o.date > tk).map((o) => ({ kind: 'event', date: o.date, time: o.time, e: asEvent(o, o.date) })),
   ].sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99').localeCompare(b.time || '99')).slice(0, 6);
   return { late, timed, anyTime, doneToday, noDate, coming, taskCount: timed.filter((x) => x.kind === 'task').length + anyTime.filter((x) => x.kind === 'task').length, eventCount: events.length };
 }
@@ -5296,10 +5308,10 @@ function timelineRow(x, { time = true, date = false, noDue = time || date } = {}
   if (x.kind === 'event') {
     const e = x.e;
     return `
-    <li class="item tl-row tl-event">
-      <span class="tl-mark" title="Event">${ic('calendar-event')}</span>
+    <li class="item tl-row tl-event ev-${esc(Events.kind(e))}">
+      <span class="tl-mark" title="${esc(EVENT_KINDS[Events.kind(e)].name)}">${ic(EVENT_KINDS[Events.kind(e)].icon)}</span>
       ${when}
-      <div class="body"><div class="title">${esc(e.title)}</div>${!time && e.time ? `<div class="meta"><span>${fmtTime(e.time)}</span></div>` : ''}</div>
+      <div class="body clickable" data-action="open-event" data-id="${esc(e.id)}"><div class="title">${esc(e.title)}</div>${(!time && e.time) || e.place || Events.repeats(e) ? `<div class="meta">${!time && e.time ? `<span>${fmtTime(e.time)}</span>` : ''}${e.place ? `<span>${esc(e.place)}</span>` : ''}${Events.repeats(e) ? `<span>${ic('repeat', 'sm')}</span>` : ''}</div>` : ''}</div>
       <button class="icon-btn edit-only" data-action="delete-event" data-id="${esc(e.id)}" title="Delete" aria-label="Delete event">${ic('x')}</button>
     </li>`;
   }
@@ -6703,7 +6715,7 @@ function renderCalendar() {
             <input class="input grow" type="date" name="date" value="${sel}" required>
             <input class="input" type="time" name="time" aria-label="Time">
           </div>
-          <button class="btn primary">Add event</button>
+          <div class="row"><button class="btn primary">Add event</button><button type="button" class="btn" data-action="asset-form" data-form-type="event" data-date="${esc(sel)}">${ic('pencil', 'sm')}With details…</button></div>
         </form>
       </div>
     </div>`;
@@ -8516,7 +8528,7 @@ async function areaAddFiles(top, path, files) {
   const owners = Files.owners(top, path);
   let pick = owners.length === 1 ? owners[0] : null;
   if (owners.length > 1) {
-    const label = (o) => `${{ tasks: 'Task', assets: 'Asset', upkeep: 'Upkeep', musings: 'Piece' }[o.key]}: ${o.key === 'tasks' ? fullTitle(o.rec) : o.rec.title || o.rec.name || o.rec.item || 'Untitled'}${o.rec.done ? ' (done)' : ''}`;
+    const label = (o) => `${{ tasks: 'Task', assets: 'Asset', upkeep: 'Upkeep', musings: 'Piece', events: 'Event' }[o.key]}: ${o.key === 'tasks' ? fullTitle(o.rec) : o.rec.title || o.rec.name || o.rec.item || 'Untitled'}${o.rec.done ? ' (done)' : ''}`;
     const v = await askChoice(`Attach ${plural(files.length, 'file')} to which?`, [...owners.map((o, i) => ({ value: String(i), label: label(o) })), { value: 'keep', label: 'Just keep it here' }], { yes: 'Add' });
     if (v == null) return;
     pick = v === 'keep' ? null : owners[Number(v)];
@@ -8770,6 +8782,45 @@ function drawAssetForm() {
       <div class="row" style="justify-content:flex-end">${foot || ''}<button type="button" class="btn" data-action="asset-cancel">${ro || !save || f.type === 'zakat-record' ? 'Close' : 'Cancel'}</button>${ro || !save ? '' : `<button class="btn primary">${esc(save)}</button>`}</div>
     </form>`;
   let html = '';
+  if (f.type === 'event') {
+    const e = f.id ? DB.events.find((x) => x.id === f.id) : null;
+    const v = e || { title: '', kind: f.kind || 'event', date: f.date || state.selectedDay || todayISO(), time: f.time || '', end: '', endTime: '', place: '', notes: '', repeat: null, alerts: [{ min: 0 }], people: People.forNew() }; // a new one alerts at its time (9 am if all day)
+    const allDay = !v.time;
+    const rp = v.repeat || {};
+    const have = new Set((v.alerts || []).map((a) => Number(a.min) || 0));
+    const presets = [[0, 'At the time (9:00 am on the day if all day)'], [10, '10 min before'], [60, '1 hour before'], [1440, '1 day before'], [10080, '1 week before']];
+    const customs = [...have].filter((m) => !presets.some(([p]) => p === m));
+    const on = People.of(v);
+    $('#modal').innerHTML = box(e ? e.title || 'Event' : 'New event', `
+      <div class="row">
+        <label class="field grow">Title<input class="input" name="title" value="${esc(v.title)}" maxlength="120" required></label>
+        <label class="field">Kind<select class="input" name="kind">${Object.entries(EVENT_KINDS).map(([k, x]) => `<option value="${k}" ${Events.kind(v) === k ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+      </div>
+      <label class="check-line"><input type="checkbox" name="allDay" data-event-allday ${allDay ? 'checked' : ''}> All day</label>
+      <div class="row">
+        <label class="field">Starts<input class="input" type="date" name="date" value="${esc(v.date)}" required></label>
+        <label class="field" data-event-time ${allDay ? 'hidden' : ''}>At<input class="input" type="time" name="time" value="${esc(v.time)}"></label>
+        <label class="field">Ends <span class="meta">(optional)</span><input class="input" type="date" name="end" value="${esc(v.end && v.end > v.date ? v.end : '')}"></label>
+        <label class="field" data-event-time ${allDay ? 'hidden' : ''}>At<input class="input" type="time" name="endTime" value="${esc(v.endTime || '')}"></label>
+      </div>
+      <label class="field">Place<input class="input" name="place" value="${esc(v.place || '')}" maxlength="120"></label>
+      <div class="row">
+        <label class="field">Repeats<select class="input" name="freq">${EVENT_REPEATS.map(([k, l]) => `<option value="${k}" ${(rp.freq || '') === k ? 'selected' : ''}>${k ? `Every ${l}` : l}</option>`).join('')}</select></label>
+        <label class="field">Every<input class="input" type="number" name="interval" min="1" max="99" value="${esc(rp.interval || 1)}" aria-label="Every how many"></label>
+        <label class="field">Until <span class="meta">(optional)</span><input class="input" type="date" name="until" value="${esc(rp.until || '')}"></label>
+      </div>
+      <fieldset class="owner-box"><legend>Alerts <span class="meta">(as many as you like)</span></legend><div class="check-row">
+        ${presets.map(([m, l]) => `<label><input type="checkbox" name="al-${m}" ${have.has(m) ? 'checked' : ''}> ${esc(l)}</label>`).join('')}
+        ${customs.map((m) => `<label><input type="checkbox" name="al-${m}" checked> ${esc(Events.alertText({ min: m }, false))}</label>`).join('')}
+      </div>
+      <div class="row"><label class="field">Another <span class="meta">(optional)</span><input class="input" type="number" name="alN" min="1" max="999" placeholder="e.g. 3"></label><label class="field">&nbsp;<select class="input" name="alUnit" aria-label="Minutes, hours or days"><option value="1">minutes before</option><option value="60">hours before</option><option value="1440" selected>days before</option></select></label></div></fieldset>
+      <label class="field">Notes<textarea class="input" name="notes" rows="3">${esc(v.notes || '')}</textarea></label>
+      ${People.several() ? `<fieldset class="owner-box"><legend>Whose</legend><div class="check-row">${People.list().map((p) => `<label><input type="checkbox" name="ev-p-${esc(p.id)}" ${on.includes(p.id) ? 'checked' : ''}> ${avatar(p.id)}${esc(p.name)}</label>`).join('')}</div></fieldset>` : ''}`,
+    e ? `<button type="button" class="btn danger edit-only" data-action="delete-event" data-id="${esc(e.id)}" style="margin-right:auto">Delete</button>` : '', 'Save', ro,
+    filesBlock(e, 'events'));
+    $('#modal input[name="title"]')?.focus();
+    return;
+  }
   if (f.type === 'rental') {
     const r = f.id ? DB.rentals.find((x) => x.id === f.id) : null;
     const props = DB.assets.filter((a) => a.kind === 'property' && (!a.closed || (r && r.properties.includes(a.id)))).sort((a, b) => a.name.localeCompare(b.name));
@@ -9481,10 +9532,46 @@ async function shareSave(f, data) {
   else if (r && { assets: 'asset', utilities: 'utility', bills: 'bill', upkeep: 'upkeep', rentals: 'rental', vault: 'doc' }[target.kind]) openAssetForm({ assets: 'asset', utilities: 'utility', bills: 'bill', upkeep: 'upkeep', rentals: 'rental', vault: 'doc' }[target.kind], { id: r.id });
 }
 
+// The event pop-up saved: its fields from what was typed (an empty one is left off, so an event keeps only what it has).
+function eventSave(f, data) {
+  const title = String(data.title || '').trim();
+  if (!title) return formError('Give it a title.');
+  if (!data.date) return formError('When does it start?');
+  const allDay = data.allDay === 'on';
+  const end = data.end && data.end > data.date ? data.end : '';
+  const time = allDay ? '' : data.time || '';
+  if (!allDay && !end && time && data.endTime && data.endTime < time) return formError('It can\'t end before it starts.');
+  const people = People.several() ? People.list().filter((p) => data[`ev-p-${p.id}`] === 'on').map((p) => p.id) : null;
+  if (people && !people.length) return formError('Pick whose it is.');
+  const mins = Object.keys(data).filter((k) => /^al-\d+$/.test(k) && data[k] === 'on').map((k) => Number(k.slice(3)));
+  if (Number(data.alN) > 0) mins.push(Math.round(Number(data.alN) * (Number(data.alUnit) || 1)));
+  const fields = {
+    title, kind: data.kind && data.kind !== 'event' && EVENT_KINDS[data.kind] ? data.kind : '', date: data.date, time, end,
+    endTime: allDay ? '' : data.endTime || '', place: String(data.place || '').trim(), notes: String(data.notes || '').trim(),
+    repeat: data.freq ? { freq: data.freq, interval: Math.max(1, Math.min(99, Number(data.interval) || 1)), until: data.until && data.until >= data.date ? data.until : '' } : null,
+    alerts: [...new Set(mins)].sort((a, b) => a - b).map((min) => ({ min })),
+  };
+  let e = f.id ? DB.events.find((x) => x.id === f.id) : null;
+  if (!e) e = Events.add({});
+  Object.assign(e, fields);
+  if (people) e.people = people;
+  for (const k of ['kind', 'end', 'endTime', 'place', 'notes', 'repeat', 'uid']) if (e[k] === '' || e[k] == null || (k === 'repeat' && !e.repeat)) delete e[k];
+  if (!e.alerts.length) delete e.alerts;
+  changed('events');
+  if (e.alerts && !f.id) askNotifications();
+  state.selectedDay = e.date;
+  const d = parseISO(e.date);
+  if (state.calMonth && (d.getMonth() !== state.calMonth.getMonth() || d.getFullYear() !== state.calMonth.getFullYear())) state.calMonth = monthStart(d);
+  toast(`${f.id ? 'Saved' : 'Added'} "${title}" on ${fmtDay(e.date)}${e.repeat ? `, every ${e.repeat.interval > 1 ? `${e.repeat.interval} ` : ''}${EVENT_REPEATS.find(([k]) => k === e.repeat.freq)[1]}${e.repeat.interval > 1 ? 's' : ''}` : ''}`);
+  if (f.id) closeAssetForm(); else { state.assetForm = { type: 'event', id: e.id }; renderAssetForm(); } // a new one stays open for its files
+  render();
+}
+
 function submitAssetForm(type, data) {
   const f = state.assetForm;
   if (!f || state.readOnly) return;
   if (type === 'share') return shareSave(f, data);
+  if (type === 'event') return eventSave(f, data);
   if (type === 'asset') {
     const a = f.id ? DB.assets.find((x) => x.id === f.id) : null;
     const kind = a ? a.kind : data.kind;
@@ -10285,7 +10372,7 @@ const Native = {
   // The reminders to hand Android, soonest first: [{key, id, at (ms), title, body, task}]. One the background check
   // has already given Android for the same time is left to it (Butler can't take those back, so it never doubles them).
   plan(now = Date.now()) {
-    return Reminders.ringList(DB.tasks, now, state.remindedHere)
+    return Reminders.ringAll(now, state.remindedHere)
       .filter((n) => this.runnerGave[n.key] !== n.at)
       .slice(0, this.RING_MAX)
       .map((n) => ({ ...n, id: this.numId(n.key) }));
@@ -10300,7 +10387,7 @@ const Native = {
   async replan() {
     const LN = this.plugin();
     if (!this.on || !LN) return;
-    const list = this.ring() === 'app' ? this.plan() : [];
+    const list = this.plan().filter((n) => this.ring() === 'app' || n.event); // To Do can't hold events: their alerts ring here either way
     const sig = JSON.stringify(list.map((n) => [n.id, n.at, n.title, n.body]));
     if (sig === this.planned) return;
     try {
@@ -11082,7 +11169,7 @@ const OD = Object.assign(Object.create(TD), {
       for (let tries = 0; tries < 3; tries++) {
         const edits = this.edits;
         Stamps.touch(RECORD_KEYS);
-        const payload = { app: 'PA App', version: 2, saveToken: uid(), savedAt: new Date().toISOString(), savedFrom: deviceName(), data: DB.exportAll(), ring: Reminders.ringList(DB.tasks) };
+        const payload = { app: 'PA App', version: 2, saveToken: uid(), savedAt: new Date().toISOString(), savedFrom: deviceName(), data: DB.exportAll(), ring: Reminders.ringAll() };
         try {
           const saved = await this.graph('PUT', `/me/drive/items/${this.item.id}/content`, payload, { 'If-Match': this.item.eTag });
           this.item = { ...this.item, eTag: saved.eTag };
@@ -11445,7 +11532,128 @@ function digestCard() {
 const MISSED_MS = 10 * 60000;
 // The line under a reminder's title: when the task is due.
 const reminderWhen = (t) => (t.due ? `Due ${taskDate(t) === todayISO() ? 'today' : fmtDay(taskDate(t))}${taskTime(t) ? ' at ' + fmtTime(taskTime(t)) : ''}` : 'Reminder');
+// ===================== Calendar events =====================
+// (1 Dec, the calendar's own events) An event: {id, title, date (its first day), time ('' all day), end (last day, ''
+// the same day), endTime, place, notes, attachments, kind ('event', 'birthday' or 'holiday'; none is an event),
+// repeat ({freq: daily|weekly|monthly|yearly, interval, until: '' or its last date}), alerts ([{min}]: minutes
+// before it starts; an all-day one starts at 9 am), uid (where it was imported from), people}. Every field but id,
+// title and date may be missing (events from before). Repeats are worked out, never stored: occurrences(from, to)
+// lists each showing in those days; a monthly or yearly one on a day a month doesn't have falls on its last day.
+// Alerts ring like reminders: on the laptop and a phone in the browser while Butler is open (this device remembers
+// which went off, dev_eventAlerted), and through the Android app (Reminders.ringAll, whichever rings reminders).
+const EVENT_KINDS = { event: { name: 'Event', icon: 'calendar-event' }, birthday: { name: 'Birthday', icon: 'cake' }, holiday: { name: 'Holiday', icon: 'flag' } };
+const EVENT_REPEATS = [['', "Doesn't repeat"], ['daily', 'day'], ['weekly', 'week'], ['monthly', 'month'], ['yearly', 'year']];
+const Events = {
+  kind(e) { return EVENT_KINDS[e.kind] ? e.kind : 'event'; },
+  last(e) { return e.end && e.end > e.date ? e.end : e.date; },
+  span(e) { return Math.round((parseISO(this.last(e)) - parseISO(e.date)) / 864e5); },
+  repeats(e) { return !!(e.repeat && EVENT_REPEATS.some(([k]) => k && k === e.repeat.freq)); },
+  // The start of its nth showing (0: the first).
+  nth(e, n) {
+    const d = parseISO(e.date);
+    const k = n * Math.max(1, Number(e.repeat.interval) || 1);
+    const f = e.repeat.freq;
+    if (f === 'daily') return toISO(addDays(d, k));
+    if (f === 'weekly') return toISO(addDays(d, 7 * k));
+    const y = d.getFullYear() + (f === 'yearly' ? k : 0);
+    const m = d.getMonth() + (f === 'monthly' ? k : 0);
+    const lastDay = new Date(y, m + 1, 0).getDate();
+    return toISO(new Date(y, m, Math.min(d.getDate(), lastDay)));
+  },
+  // Each showing of these events between two days (both included), in no order: {e, date, end, time, endTime, kind}.
+  occurrences(from, to, list = DB.events.filter((e) => People.shows(e))) {
+    const out = [];
+    const put = (e, date) => out.push({ e, date, end: toISO(addDays(parseISO(date), this.span(e))), time: e.time || '', endTime: e.endTime || '', kind: this.kind(e) });
+    for (const e of list) {
+      if (!e || !e.date) continue;
+      const len = this.span(e);
+      if (!this.repeats(e)) { if (e.date <= to && this.last(e) >= from) put(e, e.date); continue; }
+      const iv = Math.max(1, Number(e.repeat.interval) || 1);
+      const f = e.repeat.freq;
+      const d0 = parseISO(e.date);
+      const back = toISO(addDays(parseISO(from), -len)); // a showing starting this early still reaches `from`
+      let n = 0;
+      if (back > e.date) {
+        const b = parseISO(back);
+        if (f === 'daily' || f === 'weekly') n = Math.floor(Math.round((b - d0) / 864e5) / ((f === 'weekly' ? 7 : 1) * iv));
+        else { const months = (b.getFullYear() - d0.getFullYear()) * 12 + b.getMonth() - d0.getMonth(); n = Math.max(0, Math.floor((months - 1) / (f === 'yearly' ? 12 * iv : iv))); }
+      }
+      for (let i = 0; i < 1000; i++, n++) {
+        const s = this.nth(e, n);
+        if (s > to || (e.repeat.until && s > e.repeat.until)) break;
+        if (toISO(addDays(parseISO(s), len)) >= from) put(e, s);
+      }
+    }
+    return out;
+  },
+  // What shows on a day, all-day ones first then by time.
+  on(day, list) { return this.occurrences(day, day, list).sort((a, b) => (a.date === day ? a.time : '').localeCompare(b.date === day ? b.time : '') || a.e.title.localeCompare(b.e.title)); },
+  // When a showing starts (ms; an all-day one at 9 am) and when one of its alerts goes off.
+  startsAt(o) { const [h, m] = (o.time || '09:00').split(':').map(Number); const d = parseISO(o.date); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime(); },
+  alertAt(o, a) { return this.startsAt(o) - (Number(a.min) || 0) * 60000; },
+  alertText(a, allDay) {
+    const m = Number(a.min) || 0;
+    if (!m) return allDay ? '9:00 am on the day' : 'At the time';
+    const n = (x, w) => `${x} ${w}${x === 1 ? '' : 's'} before`;
+    const t = m % 1440 === 0 ? n(m / 1440, 'day') : m % 60 === 0 ? n(m / 60, 'hour') : `${m} min before`;
+    return allDay && m % 1440 === 0 ? `${t}, 9:00 am` : t;
+  },
+  // The words under an alert: when it is.
+  whenText(o) {
+    const multi = o.end > o.date;
+    return `${fmtDay(o.date)}${o.time ? ` ${fmtTime(o.time)}` : ''}${o.endTime && !multi ? `–${fmtTime(o.endTime)}` : ''}${multi ? ` to ${fmtDay(o.end)}` : ''}${o.e.place ? `, ${o.e.place}` : ''}`;
+  },
+  // Each alert still to come in the next `days` on events you're on: [{key 'ev:<id>:<date>:<i>', at, title, body, task: '', event}].
+  ringList(now = Date.now(), skip = new Set(), days = Reminders.RING_DAYS) {
+    const out = [];
+    const from = toISO(new Date(now));
+    const to = toISO(new Date(now + (days + 2) * 864e5));
+    for (const o of this.occurrences(toISO(addDays(parseISO(from), -1)), to, DB.events.filter((e) => People.mine(e) && (e.alerts || []).length))) {
+      (o.e.alerts || []).forEach((a, i) => {
+        const key = `ev:${o.e.id}:${o.date}:${i}`;
+        const at = this.alertAt(o, a);
+        if (!skip.has(key) && at > now && at <= now + days * 864e5) out.push({ key, at, title: o.e.title, body: this.whenText(o), task: '', event: o.e.id });
+      });
+    }
+    return out.sort((a, b) => a.at - b.at);
+  },
+  // Alerts whose time has come and haven't gone off on this device (within the last day).
+  due(now = Date.now()) {
+    const seen = device.get('eventAlerted', {});
+    const out = [];
+    for (const o of this.occurrences(toISO(new Date(now - 864e5 * 2)), toISO(new Date(now + 864e5)), DB.events.filter((e) => People.mine(e) && (e.alerts || []).length))) {
+      (o.e.alerts || []).forEach((a, i) => {
+        const key = `ev:${o.e.id}:${o.date}:${i}`;
+        const at = this.alertAt(o, a);
+        if (at <= now && at > now - 864e5 && !seen[key]) out.push({ key, at, o });
+      });
+    }
+    return out;
+  },
+  alerted(keys, now = Date.now()) {
+    const seen = device.get('eventAlerted', {});
+    for (const k of keys) seen[k] = now;
+    for (const [k, t] of Object.entries(seen)) if (t < now - 3 * 864e5) delete seen[k];
+    device.set('eventAlerted', seen);
+  },
+  // A new event from what was typed; the caller saves with changed('events').
+  add(fields) {
+    const e = { id: uid(), title: '', date: todayISO(), time: '', people: People.forNew(), ...fields };
+    DB.events.push(e);
+    return e;
+  },
+};
+
+function checkEventAlerts() {
+  const now = Date.now();
+  const due = Events.due(now);
+  if (!due.length) return;
+  for (const { at, o } of due) if (at >= now - MISSED_MS) notify(o.e.title, Events.whenText(o));
+  Events.alerted(due.map((d) => d.key), now);
+}
+
 function checkReminders() {
+  checkEventAlerts();
   const now = Date.now();
   let changedAny = false;
   const due = Reminders.due(DB.tasks.filter((t) => People.mine(t)), now, state.remindedHere); // only tasks you're on
@@ -12013,7 +12221,8 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'clear-done': PendingDelete.start(DB.tasks.filter((x) => x.done && !hiddenTask(x))); break; // Undo, then the Bin
-    case 'delete-event': DB.events = DB.events.filter((x) => x.id !== id); changed('events'); render(); break;
+    case 'delete-event': { const ev = DB.events.find((x) => x.id === id); if (ev) { closeAssetForm(true); Trash.discard([['events', ev]], `"${ev.title}"`); } render(); break; } // to the Bin, with Undo (every showing of a repeating one)
+    case 'open-event': openAssetForm('event', { id }); break;
     case 'cal-prev': state.calMonth = new Date(state.calMonth.getFullYear(), state.calMonth.getMonth() - 1, 1); render(); break;
     case 'cal-next': state.calMonth = new Date(state.calMonth.getFullYear(), state.calMonth.getMonth() + 1, 1); render(); break;
     case 'cal-today': state.calMonth = monthStart(new Date()); state.selectedDay = todayISO(); render(); break;
@@ -12025,7 +12234,7 @@ document.addEventListener('click', (e) => {
     }
     case 'trash-restore': {
       const e = Trash.restore(id);
-      if (e) toast(`Restored "${Trash.title(e)}" to ${{ notes: 'Notes', tasks: 'Tasks', docs: 'the Vault', zakat: 'Zakat', zakatPay: 'Zakat', musings: 'Musings' }[e.kind] || 'Assets'}`);
+      if (e) toast(`Restored "${Trash.title(e)}" to ${{ notes: 'Notes', tasks: 'Tasks', docs: 'the Vault', zakat: 'Zakat', zakatPay: 'Zakat', musings: 'Musings', events: 'the Calendar' }[e.kind] || 'Assets'}`);
       afterRestore([e]);
       render();
       break;
@@ -12575,6 +12784,7 @@ document.addEventListener('change', (e) => {
     if (d) { d.assets = [...new Set([...(d.assets || []), state.assetForm.id])]; changed('docs'); vaultTasks(); renderAssetForm(); render(); }
     return;
   }
+  if (e.target.matches?.('[data-event-allday]')) { $('#modal [data-event-time]').forEach((x) => { x.hidden = e.target.checked; }); return; }
   if (e.target.matches?.('[data-doc-track]')) { $('#modal').querySelectorAll('.doc-full').forEach((x) => { x.style.display = e.target.checked ? '' : 'none'; }); return; }
   if (e.target.matches?.('[data-export-key]')) { const set = new Set(DataView.picked()); if (e.target.checked) set.add(e.target.dataset.exportKey); else set.delete(e.target.dataset.exportKey); device.set('dataExport', [...set]); render(); return; }
   if (e.target.matches?.('[data-util-prop]')) { device.set('utilProp', e.target.value); render(); return; }

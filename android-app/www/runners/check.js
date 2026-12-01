@@ -110,7 +110,7 @@ addEventListener('sync', function (resolve, reject, args) {
 // Every ~15 minutes.
 addEventListener('check', async function (resolve, reject) {
   try {
-    if (kvGet('ring') !== 'app') return resolve();
+    var mode = kvGet('ring'); // 'todo': To Do rings reminders, but calendar events' alerts (event) still ring here
     var now = Date.now();
     var auth = await signIn(now);
     if (!auth) return resolve();
@@ -120,7 +120,7 @@ addEventListener('check', async function (resolve, reject) {
     var gave = prune(kvGet('gave') || {}, now);
     var channel = kvGet('channel') || 'butler-ring';
     var due = ring.filter(function (e) {
-      return e && e.key && typeof e.at === 'number' && e.at > now && e.at <= now + WINDOW_MS && pageGave[e.key] !== e.at && gave[e.key] !== e.at;
+      return e && e.key && (mode === 'app' || e.event) && typeof e.at === 'number' && e.at > now && e.at <= now + WINDOW_MS && pageGave[e.key] !== e.at && gave[e.key] !== e.at;
     });
     if (due.length) {
       CapacitorNotifications.schedule(due.map(function (e) {
