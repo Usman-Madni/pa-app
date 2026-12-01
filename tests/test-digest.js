@@ -102,7 +102,7 @@ const { loadApp, tick, check, done } = require('./helpers');
   // --- The Android side only shows Butler's words ---
   const dir = path.join(__dirname, '..', 'android-app');
   const java = fs.readFileSync(path.join(dir, 'native', 'Digest.java'), 'utf8').replace(/\/\/.*$/gm, '');
-  check(!/\bsort|Comparator|compareTo|Calendar|getTime\(|overdue|isLate|todayPlan/.test(java), 'Digest.java never sorts, compares or dates tasks (only Butler\'s instants and words)');
+  check(!/\bsort|Comparator|compareTo|java\.util\.Calendar|\bCalendar\.|GregorianCalendar|getTime\(|overdue|isLate|todayPlan/.test(java), 'Digest.java never sorts, compares or dates tasks (only Butler\'s instants and words)');
   check(/optJSONArray\("times"\)/.test(java) && /optJSONObject\(morning \? "am" : "pm"\)/.test(java), 'it uses the times and the words Butler sent');
   check(/android:name="\.Digest"/.test(fs.readFileSync(path.join(dir, 'native', 'manifest-widgets.xml'), 'utf8')), 'its alarms are in the app\'s manifest');
   check(/RECEIVE_BOOT_COMPLETED/.test(fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'android.yml'), 'utf8')), 'and it sets them again after the phone restarts');

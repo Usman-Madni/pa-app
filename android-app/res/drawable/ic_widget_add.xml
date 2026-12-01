@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The calendar widget's + (round 8): add an event, in Butler's accent. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <path android:pathData="M16,1a15,15 0,1 0,0.01 0z" android:fillColor="@color/widget_accent" />
+    <path android:pathData="M16,9v14M9,16h14" android:strokeColor="@color/widget_bg" android:strokeWidth="2.4" android:strokeLineCap="round" />
+</vector>

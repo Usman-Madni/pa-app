@@ -2,4 +2,5 @@
 <resources>
     <string name="widget_myday_desc">Late, today and coming up, as on Butler\'s My Day</string>
     <string name="widget_list_desc">The open tasks in one bucket</string>
+    <string name="widget_calendar_desc">This month and today\'s events, as on Butler\'s Calendar</string>
 </resources>

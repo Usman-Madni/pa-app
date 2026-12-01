@@ -6,4 +6,9 @@
     <color name="widget_muted">#6B6457</color>
     <color name="widget_accent">#0F5C57</color>
     <color name="widget_late">#B3452F</color>
+    <!-- Calendar (round 8): holidays, birthdays, events, and Ramadan's tint (Butler's label shades) -->
+    <color name="cal_holiday">#4B7445</color>
+    <color name="cal_birthday">#7A4F74</color>
+    <color name="cal_event">#44627E</color>
+    <color name="cal_ramadan">#F6E9D4</color>
 </resources>

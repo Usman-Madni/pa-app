@@ -10341,7 +10341,8 @@ const Native = {
     const given = {};
     for (const n of this.lastPlan) given[n.key] = n.at;
     try {
-      const details = { auth: OD.auth(), ring: this.ring(), given, channel: this.CHANNEL };
+      // eventAlerts: whether any event has alerts coming (with To Do ringing reminders, the check only goes online for those)
+      const details = { auth: OD.auth(), ring: this.ring(), given, channel: this.CHANNEL, eventAlerts: Events.ringList(Date.now(), new Set(), 30).length > 0 };
       const r = await Promise.race([BR.dispatchEvent({ label: this.RUNNER, event: 'sync', details }), new Promise((ok) => setTimeout(() => ok(null), 3000))]);
       if (!r || typeof r !== 'object') return;
       const mine = OD.auth();
@@ -10414,9 +10415,35 @@ const Native = {
     }
     return out;
   },
+  // The calendar widget (round 8, 1 Dec), like the phone's own: this month from Monday as 42 days ({n, iso, other
+  // (another month), today, sun, hol (a holiday or Islamic day), ev (an event), task (something due), ram (Ramadan)})
+  // and today's things beside it (rows as above; k: the event's kind for its colour). Android only draws them.
+  calendarData(now = new Date()) {
+    const today = toISO(now);
+    const first = new Date(now.getFullYear(), now.getMonth(), 1);
+    const start = new Date(first.getFullYear(), first.getMonth(), 1 - ((first.getDay() + 6) % 7));
+    const days = [];
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+      const iso = toISO(d);
+      const items = itemsForDay(iso);
+      days.push({ n: d.getDate(), iso, other: d.getMonth() !== first.getMonth(), today: iso === today, sun: i % 7 === 6,
+        hol: IslamicDays.on(iso).length > 0 || items.some((x) => x.ekind === 'holiday'), ev: items.some((x) => x.kind === 'event'),
+        task: items.some((x) => x.kind === 'task' && !x.done), ram: IslamicDays.ramadan(iso) });
+    }
+    const p = todayPlan(now);
+    const rows = [
+      ...IslamicDays.on(today).map((h) => ({ t: h, s: '', id: '', late: false, k: 'holiday' })),
+      ...p.late.map((t) => ({ t: fullTitle(t), s: fmtDay(taskDate(t)), id: t.id, late: true, ask: !!tickAsks(t) })),
+      ...[...p.timed, ...p.anyTime].map((x) => (x.kind === 'task'
+        ? { t: fullTitle(x.t), s: x.time ? fmtTime(x.time) : '', id: x.t.id, late: false, ask: !!tickAsks(x.t) }
+        : { t: x.e.title, s: x.e.time ? fmtTime(x.e.time) : 'All day', id: '', late: false, k: x.e.ekind || 'event' })),
+    ];
+    return { month: first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }), title: now.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).toUpperCase(), hijri: Hijri.textOf(today), days, rows };
+  },
   widgetData() {
     return JSON.stringify({
-      day: toISO(new Date()), myDay: this.widgetRows(), lists: this.listRows(), digest: Digest.forApp(),
+      day: toISO(new Date()), myDay: this.widgetRows(), lists: this.listRows(), digest: Digest.forApp(), calendar: this.calendarData(),
       buckets: [...DB.buckets].sort((a, b) => a.order - b.order).map((b) => ({ id: b.id, name: b.name })),
     });
   },
@@ -10450,9 +10477,13 @@ const Native = {
       go();
       return;
     }
+    // the calendar widget: a day opens it in the Calendar; + adds an event (today)
+    const day = q.get('day');
+    if (day && /^\d{4}-\d{2}-\d{2}$/.test(day)) { state.selectedDay = day; state.calMonth = monthStart(parseISO(day)); state.daySheet = true; setView('calendar'); state.daySheet = true; render(); return; }
+    if (q.get('event') === 'new') { setView('calendar'); openAssetForm('event', { date: todayISO() }); return; }
     const id = q.get('task');
     if (id && DB.tasks.some((t) => t.id === id)) { setView('tasks'); openTaskDrawer(id); return; }
-    setView(q.get('view') === 'tasks' ? 'tasks' : 'today');
+    setView(['tasks', 'calendar'].includes(q.get('view')) ? q.get('view') : 'today');
   },
 
   leave() { const App = this.plug('App'); Promise.resolve(App && App.minimizeApp && App.minimizeApp()).catch(() => {}); },

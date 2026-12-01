@@ -30,6 +30,7 @@ public class WidgetService extends RemoteViewsService {
             JSONObject d = Widgets.data(c);
             JSONArray r = null;
             if (Widgets.MY_DAY.equals(kind)) r = d.optJSONArray("myDay");
+            else if (Widgets.CALENDAR.equals(kind)) { JSONObject cal = d.optJSONObject("calendar"); r = cal == null ? null : cal.optJSONArray("rows"); }
             else {
                 JSONObject lists = d.optJSONObject("lists");
                 JSONObject b = lists == null ? null : lists.optJSONObject(Widgets.bucketOf(c, widgetId));
@@ -58,6 +59,9 @@ public class WidgetService extends RemoteViewsService {
             }
             RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_row);
             v.setTextViewText(R.id.row_title, r.optString("t"));
+            // an event's kind colours its name (round 8: holidays green, birthdays purple), as Butler sent it
+            String k = r.optString("k", "");
+            v.setTextColor(R.id.row_title, c.getColor("holiday".equals(k) ? R.color.cal_holiday : "birthday".equals(k) ? R.color.cal_birthday : R.color.widget_text));
             String sub = r.optString("s", "");
             v.setTextViewText(R.id.row_sub, sub);
             v.setViewVisibility(R.id.row_sub, sub.isEmpty() ? View.GONE : View.VISIBLE);

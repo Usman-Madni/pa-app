@@ -108,7 +108,7 @@ const bridge = (w, log) => {
   const dir = path.join(__dirname, '..', 'android-app');
   const rd = (...p) => fs.readFileSync(path.join(dir, ...p), 'utf8');
   const javaAll = ['TickActivity.java', 'HiddenTick.java', 'WidgetService.java', 'Widgets.java'].map((f) => rd('native', f).replace(/\/\/.*$/gm, '')).join('\n');
-  check(!/\bsort|Comparator|compareTo|Calendar|getTime\(|overdue|isLate|todayPlan|done\s*=\s*true/.test(javaAll), 'the Java never decides anything about a task (no sorting, dates or ticking of its own)');
+  check(!/\bsort|Comparator|compareTo|java\.util\.Calendar|\bCalendar\.|GregorianCalendar|getTime\(|overdue|isLate|todayPlan|done\s*=\s*true/.test(javaAll), 'the Java never decides anything about a task (no sorting, dates or ticking of its own)');
   check(/optBoolean\("ask"\)/.test(rd('native', 'WidgetService.java')) && /"ask"/.test(rd('native', 'TickActivity.java')) && /open\?tick=/.test(rd('native', 'TickActivity.java')), 'a row marked ask opens Butler to tick it there');
   check(/PA%20App\.html\?widgets"/.test(rd('native', 'HiddenTick.java')) && /"&tick="/.test(rd('native', 'HiddenTick.java')) && /extends HiddenRefresh/.test(rd('native', 'HiddenTick.java')), 'other ticks go to Butler\'s page able to edit (?widgets&tick=)');
   check(/public void ticked\(String ids\)/.test(rd('native', 'HiddenRefresh.java')) && /public void failed\(String lines\)/.test(rd('native', 'HiddenRefresh.java')), 'and it listens for ticked and failed');

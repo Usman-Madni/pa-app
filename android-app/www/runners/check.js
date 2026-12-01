@@ -5,7 +5,8 @@
 // so it never looks further ahead than that, and Butler leaves the ones it gave alone (see Native in PA App.html).
 // Its storage (CapacitorKV) is its own; Butler fills it through the 'sync' event:
 //   auth     — the OneDrive sign-in ({access, exp, refresh, scope, got}); whichever side renewed it last wins
-//   ring     — this phone's choice: 'app' (Butler rings reminders) or 'todo' (To Do does; nothing to do here)
+//   ring     — this phone's choice: 'app' (Butler rings reminders) or 'todo' (To Do does; only events' alerts here)
+//   eventAlerts — whether any calendar event has alerts coming (Butler says; with 'todo', none means nothing to do)
 //   channel  — the Android channel reminders ring on (Butler makes it; this can't)
 //   pageGave — {key: at} the reminders Butler itself gave Android
 //   gave     — {key: at} the reminders this check gave Android
@@ -99,6 +100,7 @@ addEventListener('sync', function (resolve, reject, args) {
     else if (d.auth && d.auth.refresh && (!auth || (d.auth.got || 0) >= (auth.got || 0))) auth = d.auth;
     kvSet('auth', auth);
     if (d.ring) kvSet('ring', d.ring);
+    if ('eventAlerts' in d) kvSet('eventAlerts', !!d.eventAlerts);
     if (d.channel) kvSet('channel', d.channel);
     if (d.given && typeof d.given === 'object') kvSet('pageGave', d.given);
     var gave = prune(kvGet('gave') || {}, now);
@@ -111,6 +113,7 @@ addEventListener('sync', function (resolve, reject, args) {
 addEventListener('check', async function (resolve, reject) {
   try {
     var mode = kvGet('ring'); // 'todo': To Do rings reminders, but calendar events' alerts (event) still ring here
+    if (mode !== 'app' && !kvGet('eventAlerts')) return resolve(); // nothing for it to ring: not even a network call
     var now = Date.now();
     var auth = await signIn(now);
     if (!auth) return resolve();
