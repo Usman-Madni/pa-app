@@ -153,23 +153,27 @@ const { loadApp, fakeFile, fakeFolder, submitForm, confirmDone, tick, check, don
   submitForm(win, 'asset-utility', { type: 'Phone', name: 'Mobile', day: '1', billFor: 'after' });
   const ph = PA.DB.utilities.find((x) => x.name === 'Mobile');
   const pt = U.openTask(ph);
+  // due on the 1st: next month's 1st, or today's on the 1st itself; the bill is for the month before it's due
+  const dueYm = Number(today.slice(8, 10)) === 1 ? ymNow : ymNext;
+  const forYm = dueYm === ymNow ? ymPrev : ymNow;
+  const afterYm = dueYm;
   const mon = (ym) => `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(ym.slice(5)) - 1]} ${ym.slice(2, 4)}`;
-  check(pt.due.slice(0, 7) === ymNext && pt.period === mon(ymNow) && PA.fullTitle(pt) === `Mobile (${mon(ymNow)})`, 'due the month after: the task is the connection\'s name and the month the bill is for ("Mobile (this month)", due next month)');
+  check(pt.due.slice(0, 7) === dueYm && pt.period === mon(forYm) && PA.fullTitle(pt) === `Mobile (${mon(forYm)})`, 'due the month after: the task is the connection\'s name and the month the bill is for ("Mobile (this month)", due next month)');
   doc.querySelector('[data-view="tasks"]').click();
   doc.querySelector(`#main [data-action="toggle-task"][data-id="${pt.id}"]`).click();
   confirmDone(win);
   await tick(10);
-  check(doc.querySelector('#modal form').elements.month.value === ymNow, 'ticking it: the bill is for that month');
+  check(doc.querySelector('#modal form').elements.month.value === forYm, 'ticking it: the bill is for that month');
   submitForm(win, 'asset-bill', { amount: '1200' });
   const pb = PA.DB.bills.find((b) => b.utility === ph.id);
-  check(pb.month === ymNow && U.months([ph], new Date().getFullYear())[new Date().getMonth()] === 1200, 'and it counts in the month it\'s for');
+  check(pb.month === forYm && U.months([ph], Number(forYm.slice(0, 4)))[Number(forYm.slice(5)) - 1] === 1200, 'and it counts in the month it\'s for');
   const pnext = U.openTask(ph);
-  check(pnext.period === mon(ymNext), 'the next copy is for the month after');
+  check(pnext.period === mon(afterYm), 'the next copy is for the month after');
   win.eval('openAssetForm')('utility', { id: ph.id });
   submitForm(win, 'asset-utility', { day: '10' });
   check(Number(pnext.due.slice(8, 10)) === 10 && pnext.repeat.anchorDay === 10, 'a new bill day moves its next bill task');
   U.addBill({ utility: ph.id, date: `${ymNow}-03`, amount: 500, month: ymPrev });
-  check(U.months([ph], new Date().getFullYear())[new Date().getMonth()] === 1200 || ymPrev.slice(0, 4) !== ymNow.slice(0, 4), 'a bill paid this month for last month counts in last month');
+  check(U.months([ph], new Date().getFullYear())[new Date().getMonth()] === (forYm === ymNow ? 1200 : 0) || ymPrev.slice(0, 4) !== ymNow.slice(0, 4), 'a bill paid this month for last month counts in last month');
 
   // --- Units, a credit, and what it worked out at ---
   win.eval('openAssetForm')('utility', {});
