@@ -7,6 +7,14 @@ const { loadApp, fakeFile, submitForm, tick, check, done, APP_FILE } = require('
 
 const SRC = fs.readFileSync(path.join(path.dirname(APP_FILE), 'android-app', 'www', 'runners', 'check.js'), 'utf8');
 
+// The test phone is 5 hours ahead of UTC (getTimezoneOffset -300), whatever zone the tests run in.
+const PHONE_TZ = -300;
+function phoneTime(s) {
+  const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)\.(\d{3})Z$/.exec(String(s));
+  if (!m) throw new Error(`Unparseable date: "${s}"`);
+  return Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6], +m[7]) + PHONE_TZ * 60000;
+}
+
 // A fresh runner: its storage, the network, and what it hands Android.
 function runner({ file, renew = true, offline = false } = {}) {
   const r = { kv: {}, shown: [], calls: [], handlers: {} };
@@ -16,7 +24,9 @@ function runner({ file, renew = true, offline = false } = {}) {
       set: (k, v) => { r.kv[k] = v; },
       remove: (k) => { delete r.kv[k]; },
     },
-    CapacitorNotifications: { schedule: (list) => { if (!Array.isArray(list)) throw new Error('options must be an array'); r.shown.push(...list); } },
+    // As Android does: the list goes over as JSON, and scheduleAt is read as wall-clock time in the phone's zone
+    // (the Z is only a letter); `rings` is the instant it then rings.
+    CapacitorNotifications: { schedule: (list) => { if (!Array.isArray(list)) throw new Error('options must be an array'); r.shown.push(...JSON.parse(JSON.stringify(list)).map((x) => ({ ...x, rings: phoneTime(x.scheduleAt) }))); } },
     fetch: async (url, opts = {}) => {
       r.calls.push({ url, opts });
       // Android's fetch here has no default method (4 Dec: every run stopped with "Expected one of [OPTIONS, GET, …]
@@ -53,12 +63,13 @@ function runner({ file, renew = true, offline = false } = {}) {
 
   // --- Butler tells it the sign-in and its choice; it answers what it knows ---
   const r = runner({ file: { app: 'PA App', data: {}, ring } });
-  let ans = await r.run('sync', { auth, ring: 'app', channel: 'butler-ring', given: { 't2:r1': now + 12 * min } });
+  let ans = await r.run('sync', { auth, ring: 'app', channel: 'butler-ring', tz: PHONE_TZ, given: { 't2:r1': now + 12 * min } });
   check(ans.auth.refresh === 'ref' && JSON.parse(r.kv.ring) === 'app' && JSON.parse(r.kv.channel) === 'butler-ring', '"sync" keeps the sign-in, this phone\'s choice and the channel');
+  check(JSON.parse(r.kv.tz) === PHONE_TZ, 'and the phone\'s offset from UTC, so Android rings at the right time (4 Dec: it reads the time as local)');
 
   // --- A check: hands Android what's due within the window, and not what Butler already gave ---
   await r.run('check');
-  check(r.shown.length === 1 && r.shown[0].title === 'Pay the bill' && r.shown[0].channelId === 'butler-ring' && r.shown[0].scheduleAt.getTime() === now + 5 * min, 'a check hands Android the reminder due in the next 20 minutes (not one Butler gave, not later ones, not past ones)');
+  check(r.shown.length === 1 && r.shown[0].title === 'Pay the bill' && r.shown[0].channelId === 'butler-ring' && r.shown[0].rings === now + 5 * min, 'a check hands Android the reminder due in the next 20 minutes (not one Butler gave, not later ones, not past ones)');
   check(r.shown[0].extra.task === 't1' && r.shown[0].smallIcon === 'ic_stat_butler', 'with its task and Butler\'s bell');
   check(r.calls.some((c) => c.url === 'https://download.example/f1' && !(c.opts.headers || {}).Authorization), 'the file is read through its download link (no redirect to follow, no sign-in sent there)');
   const app = loadApp({ fsa: false });
@@ -77,7 +88,7 @@ function runner({ file, renew = true, offline = false } = {}) {
   // --- The time moved on the laptop: the new time is given (the old one can't be taken back) ---
   r.file = { ...r.file, ring: [{ ...ring[0], at: now + 8 * min }] };
   await r.run('check');
-  check(r.shown.length === 2 && r.shown[1].scheduleAt.getTime() === now + 8 * min, 'a reminder moved to a new time is given again at that time');
+  check(r.shown.length === 2 && r.shown[1].rings === now + 8 * min, 'a reminder moved to a new time is given again at that time');
 
   // --- The sign-in's access has run out: renewed, and the renewed one kept for Butler ---
   const r2 = runner({ file: { ring } });

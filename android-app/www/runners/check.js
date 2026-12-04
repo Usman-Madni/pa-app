@@ -7,6 +7,7 @@
 //   auth     — the OneDrive sign-in ({access, exp, refresh, scope, got}); whichever side renewed it last wins
 //   ring     — this phone's choice: 'app' (Butler rings reminders) or 'todo' (To Do does; only events' alerts here)
 //   eventAlerts — whether any calendar event has alerts coming (Butler says; with 'todo', none means nothing to do)
+//   tz       — this phone's offset from UTC in minutes (Date.getTimezoneOffset), from Butler; see ringAt
 //   channel  — the Android channel reminders ring on (Butler makes it; this can't)
 //   pageGave — {key: at} the reminders Butler itself gave Android
 //   gave     — {key: at} the reminders this check gave Android
@@ -52,6 +53,14 @@ function numId(key) {
   var h = 0;
   for (var i = 0; i < key.length; i++) h = (Math.imul(h, 31) + key.charCodeAt(i)) | 0;
   return (h & 0x7fffffff) || 1;
+}
+// When Android should ring, as it wants it: it reads scheduleAt as "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'" in the phone's own
+// time, the Z only a letter (4 Dec: a plain Date goes over as UTC and would ring 5 hours late here). So it gets the
+// phone's wall-clock time, from the offset Butler sends (this engine may not know the phone's zone).
+function ringAt(at) {
+  var tz = kvGet('tz');
+  if (typeof tz !== 'number') tz = new Date(at).getTimezoneOffset();
+  return new Date(at - tz * 60000).toISOString();
 }
 function prune(map, now) {
   var out = {};
@@ -118,6 +127,7 @@ addEventListener('sync', function (resolve, reject, args) {
     if (d.ring) kvSet('ring', d.ring);
     if ('eventAlerts' in d) kvSet('eventAlerts', !!d.eventAlerts);
     if (d.channel) kvSet('channel', d.channel);
+    if (typeof d.tz === 'number') kvSet('tz', d.tz);
     if (d.given && typeof d.given === 'object') kvSet('pageGave', d.given);
     var gave = prune(kvGet('gave') || {}, now);
     kvSet('gave', gave);
@@ -145,7 +155,7 @@ addEventListener('check', async function (resolve, reject) {
     });
     if (due.length) {
       CapacitorNotifications.schedule(due.map(function (e) {
-        return { id: numId(e.key), title: e.title || 'Reminder', body: e.body || '', scheduleAt: new Date(e.at), channelId: channel, smallIcon: 'ic_stat_butler', extra: { task: e.task } };
+        return { id: numId(e.key), title: e.title || 'Reminder', body: e.body || '', scheduleAt: ringAt(e.at), channelId: channel, smallIcon: 'ic_stat_butler', extra: { task: e.task } };
       }));
       due.forEach(function (e) { gave[e.key] = e.at; });
     }

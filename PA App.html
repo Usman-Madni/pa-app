@@ -10522,7 +10522,7 @@ const Native = {
     for (const n of this.lastPlan) given[n.key] = n.at;
     try {
       // eventAlerts: whether any event has alerts coming (with To Do ringing reminders, the check only goes online for those)
-      const details = { auth: OD.auth(), ring: this.ring(), given, channel: this.CHANNEL, eventAlerts: Events.ringList(Date.now(), new Set(), 30).length > 0 };
+      const details = { auth: OD.auth(), ring: this.ring(), given, channel: this.CHANNEL, tz: new Date().getTimezoneOffset(), eventAlerts: Events.ringList(Date.now(), new Set(), 30).length > 0 };
       const r = await Promise.race([BR.dispatchEvent({ label: this.RUNNER, event: 'sync', details }), new Promise((ok) => setTimeout(() => ok('slow'), 8000))]);
       this.runnerAt = Date.now();
       if (r === 'slow') { this.runnerNote = 'slow'; return; }
