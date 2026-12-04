@@ -44,35 +44,22 @@ const { loadApp, submitForm, tick, check, done } = require('./helpers');
   doc.querySelector(`#main [data-action="open-task"][data-id="${car.id}"]`).click();
   check(!drawer().textContent.includes('any time that day'), 'no subtext under Due time when there is no time');
 
-  // --- Editing reminders ---
-  const pick = (v) => { const s = drawer().querySelector('[data-rem-add]'); s.value = v; s.dispatchEvent(new win.Event('change', { bubbles: true })); };
-  pick('b60');
-  pick('d1-21:00');
-  const [r1, r2] = car.reminders;
-  drawer().querySelector(`[data-action="edit-reminder"][data-rem="${r1.id}"]`).click();
-  const f = drawer().querySelector('form[data-form="add-reminder"]');
-  check(f && f.dataset.kind === 'before' && f.elements.n.value === '1' && f.elements.unit.value === '60' && f.textContent.includes('Save'), 'editing "1 hour before" opens its form filled in (1 hours)');
-  f.elements.n.value = '2';
-  f.dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
-  check(car.reminders.length === 2 && car.reminders[0].id === r1.id && car.reminders[0].minutes === 120, 'saving changes that reminder in place (now 2 hours before)');
-  check(drawer().textContent.includes('2 hours before') && !drawer().querySelector('form[data-form="add-reminder"]'), 'the list shows the change and the form closes');
-  drawer().querySelector(`[data-action="edit-reminder"][data-rem="${r2.id}"]`).click();
-  const g = drawer().querySelector('form[data-form="add-reminder"]');
-  check(g.dataset.kind === 'dayof' && g.elements.days.value === '1' && g.elements.time.value === '21:00', 'editing "evening before" shows 1 day before, 21:00');
-  submitForm(win, 'add-reminder', { days: '2', time: '20:00' });
-  check(car.reminders[1].daysBefore === 2 && car.reminders[1].time === '20:00' && car.reminders[1].fired === false, 'changed to 2 days before at 8 pm, ready to go off again');
-  // Exact time
-  pick('custom-at');
-  submitForm(win, 'add-reminder', { at: '2030-02-20T08:00' });
-  const r3 = car.reminders[2];
-  drawer().querySelector(`[data-action="edit-reminder"][data-rem="${r3.id}"]`).click();
-  check(drawer().querySelector('form[data-form="add-reminder"]').elements.at.value === '2030-02-20T08:00', 'editing an exact-time reminder shows its date and time');
-  submitForm(win, 'add-reminder', { at: '2030-02-21T09:30' });
-  check(car.reminders[2].at === '2030-02-21T09:30' && car.reminders.length === 3, 'exact time changed');
-  // Cancel leaves it alone
-  drawer().querySelector(`[data-action="edit-reminder"][data-rem="${r1.id}"]`).click();
-  drawer().querySelector('[data-action="cancel-reminder"]').click();
-  check(car.reminders[0].minutes === 120 && !drawer().querySelector('form[data-form="add-reminder"]'), 'cancel leaves the reminder as it was');
+  // --- Reminders: the bell row slides the Reminders panel over the task panel (4 Dec) ---
+  drawer().querySelector('[data-action="rem-panel"]').click();
+  check(drawer().querySelector('.rem-panel [data-rem-preset="b60"]') && !drawer().querySelector('[data-field="progress"]'), 'the bell row opens the Reminders panel over the task');
+  const preset = drawer().querySelector('[data-rem-preset="b60"]');
+  preset.checked = true;
+  preset.dispatchEvent(new win.Event('change', { bubbles: true }));
+  check(car.reminders.length === 1 && car.reminders[0].minutes === 60, 'ticking "1 hour before" adds it');
+  drawer().querySelector('[data-action="rem-panel-close"]').click();
+  check(/1 hour before/.test(drawer().querySelector('[data-rem-row]').textContent) && drawer().querySelector('[data-field="progress"]'), 'the back link returns to the task, the bell row saying what is set');
+  const pick = (v) => {
+    drawer().querySelector('[data-action="rem-panel"]').click();
+    const b = drawer().querySelector(`[data-rem-preset="${v}"]`);
+    b.checked = true;
+    b.dispatchEvent(new win.Event('change', { bubbles: true }));
+    drawer().querySelector('[data-action="rem-panel-close"]').click();
+  };
 
   // --- The panel keeps its scroll position after a change ---
   const body = drawer().querySelector('.drawer-body');

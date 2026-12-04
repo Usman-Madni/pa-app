@@ -57,10 +57,15 @@ const at = (y, m, d, h = 0, min = 0) => new Date(y, m - 1, d, h, min).getTime();
   form.elements['al-5'].checked = true;
   form.elements['al-60'].checked = true;
   form.elements['al-1440'].checked = true;
+  // Several customs (4 Dec): Add turns the typed one into a ticked row, ready for another
+  form.elements.alN.value = '2';
+  form.elements.alUnit.value = '10080';
+  form.querySelector('[data-action="ev-custom-add"][data-kind="timed"]').click();
+  check(form.elements['al-20160'] && form.elements['al-20160'].checked && form.elements.alN.value === '', 'Add: "2 weeks before" becomes a ticked row, and Custom is empty again');
   form.elements.alN.value = '3';
   form.elements.alUnit.value = '60';
   form.querySelector('[data-ev-panel="alerts"] [data-action="ev-panel"]').click();
-  check(shown('main') && form.querySelector('[data-ev-alerts-text]').textContent === '5 min, 10 min, 1 hour, 3 hours, 1 day before', `back: the row says them all (${form.querySelector('[data-ev-alerts-text]').textContent})`);
+  check(shown('main') && form.querySelector('[data-ev-alerts-text]').textContent === '5 min, 10 min, 1 hour, 3 hours, 1 day, 2 weeks before', `back: the row says them all (${form.querySelector('[data-ev-alerts-text]').textContent})`);
   form.elements.time.value = '16:30';
   form.elements.time.dispatchEvent(new win.Event('change', { bubbles: true }));
   check(form.elements.endTime.value === '17:30', 'moving the start moves the end, keeping the hour');
@@ -75,7 +80,7 @@ const at = (y, m, d, h = 0, min = 0) => new Date(y, m - 1, d, h, min).getTime();
   submitForm(win, 'asset-event', { title: 'Dentist', endTime: '17:15', place: 'Clinic', notes: 'Bring the card' });
   const den = PA.DB.events.find((x) => x.title === 'Dentist');
   check(den && den.time === '16:30' && den.endTime === '17:15' && den.place === 'Clinic' && den.notes === 'Bring the card' && den.repeat.freq === 'monthly' && den.repeat.interval === 6, 'saved with its time, end, place, notes and repeat');
-  check(JSON.stringify(den.alerts) === JSON.stringify([{ min: 5 }, { min: 10 }, { min: 60 }, { min: 180 }, { min: 1440 }]), 'several alerts: the ticked ones and the custom one (3 hours)');
+  check(JSON.stringify(den.alerts) === JSON.stringify([{ min: 5 }, { min: 10 }, { min: 60 }, { min: 180 }, { min: 1440 }, { min: 20160 }]), 'several alerts: the ticked ones and both customs (2 weeks, 3 hours)');
   check(!('kind' in den) && !('end' in den) && !('uid' in den), 'nothing kept for what wasn\'t filled in (the same day is no end)');
   check(!doc.querySelector('#modal form[data-form="asset-event"]'), 'Save closes it');
 

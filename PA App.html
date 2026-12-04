@@ -871,6 +871,9 @@ button.label-pill.on { opacity: 1; border-color: var(--lc); }
 .ev-custom { color: var(--ok); cursor: default; }
 .ev-custom .input { color: var(--text); }
 .ev-custom input[type="number"] { width: 72px; }
+.rem-panel { padding: 12px 16px; }
+.rem-panel .rem-back { font-weight: 600; flex: none; align-self: flex-start; }
+.rem-nodue { margin: 8px 0; }
 .ev-file { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; cursor: pointer; }
 .ev-file input { font-size: var(--t-sm); }
 /* Cancel and Save stay in reach while the form scrolls (on a phone above all) */
@@ -3555,8 +3558,7 @@ const state = {
   taskBucket: '',          // Tasks filter: '' all, '-' no bucket, or a bucket id
   taskLabel: '',           // Tasks filter: '' all, or a label id
   boardAdd: null,          // bucket id whose "+ Add task" card is open on the board ('' = No bucket)
-  remCustom: null,         // which custom reminder form is open in the drawer: 'before' | 'dayof' | 'at'
-  remEdit: null,           // id of the reminder being changed in that form (null = adding a new one)
+  remPanel: false,         // the task panel's Reminders panel is open (over the task panel)
   donePrompt: null,        // id of the task whose "Done on…" pop-up is open
   labelManage: false,      // the panel's label list is open for renaming / recolouring / deleting
   selecting: false,        // Tasks is in "select several" mode (Selection)
@@ -4989,7 +4991,7 @@ const Reminders = {
     const m = r.minutes || 0;
     if (!m) return taskTime(t) ? 'At due time' : '9:00 am on the day';
     const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'} before`;
-    return m % 1440 === 0 ? plural(m / 1440, 'day') : m % 60 === 0 ? plural(m / 60, 'hour') : `${m} min before`;
+    return m % 10080 === 0 ? plural(m / 10080, 'week') : m % 1440 === 0 ? plural(m / 1440, 'day') : m % 60 === 0 ? plural(m / 60, 'hour') : `${m} min before`;
   },
   // A new reminder ({kind, …}); one counting from the due date needs a due date.
   add(t, r) {
@@ -5793,13 +5795,15 @@ function drawDrawer() {
   const doneSteps = t.checklist.filter((s) => s.done).length;
   el.dataset.task = t.id;
   queueMicrotask(() => { const b = el.querySelector('.drawer-body'); if (b && keepScroll) b.scrollTop = keepScroll; });
-  el.innerHTML = `
+  const head = `
     <div class="drawer-head">
       <input type="checkbox" class="check" data-action="toggle-task" data-id="${esc(t.id)}" ${t.done ? 'checked' : ''} ${ro} aria-label="Mark done">
       <input class="drawer-title" data-field="title" value="${esc(t.title)}" ${ro} aria-label="Task title" placeholder="Task name">
 
       <button class="icon-btn" data-action="close-task" title="Close (Esc)" aria-label="Close (Esc)"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
-    </div>
+    </div>`;
+  if (state.remPanel) { el.innerHTML = `${head}<fieldset class="drawer-body rem-panel" ${ro}>${reminderPanel(t)}</fieldset>`; return; }
+  el.innerHTML = `${head}
     <fieldset class="drawer-body" ${ro}>
       <section class="p-card">
         ${t.checklist.length ? `<div class="p-head">Steps <span>${doneSteps}/${t.checklist.length}</span></div>` : ''}
@@ -5878,49 +5882,37 @@ const fmtSize = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : b >= 1
 const fileMark = (a, key, rec) => (isImage(a) && rec ? `<span class="file-mark">${fileIcon(a)}<img class="file-thumb" data-thumb="${key}:${esc(rec.id)}:${esc(a.id)}" alt=""></span>` : fileIcon(a));
 const fileIcon = (a) => ic(/^image\//.test(a.type) ? 'photo' : /pdf/.test(a.type) || /\.pdf$/i.test(a.name) ? 'file-type-pdf' : 'file-text');
 
+// The task panel's reminders (4 Dec, like the event pop-up's Alerts): one bell row saying what's set, which slides the
+// Reminders panel over the task panel. There each preset is a tick box, every other reminder the task has is a ticked
+// one (unticking removes it), and the Custom rows add as many more as you like. Changes save at once, like the rest of
+// the panel.
 function reminderBlock(t) {
-  const list = t.reminders.map((r) => `
-    <div class="p-row">
-      <span class="p-ico"><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg></span><span class="p-text">${esc(Reminders.text(t, r))}</span>
-      ${r.fired ? '<span class="meta">done</span>' : ''}
-      <button class="icon-btn edit-only" data-action="edit-reminder" data-rem="${esc(r.id)}" title="Change reminder" aria-label="Change reminder"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg></button>
-      <button class="icon-btn edit-only" data-action="delete-reminder" data-rem="${esc(r.id)}" title="Remove reminder" aria-label="Remove reminder"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
-    </div>`).join('');
-  const c = state.remCustom;
-  // Editing fills the form with the reminder's current values; adding starts from sensible ones.
-  const editing = state.remEdit && t.reminders.find((r) => r.id === state.remEdit);
-  const v = { n: 30, unit: 1, days: 1, time: '21:00', at: '' };
-  if (editing) {
-    const m = editing.minutes || 0;
-    if (editing.kind === 'before') Object.assign(v, m && m % 1440 === 0 ? { n: m / 1440, unit: 1440 } : m && m % 60 === 0 ? { n: m / 60, unit: 60 } : { n: m, unit: 1 });
-    if (editing.kind === 'dayof') Object.assign(v, { days: editing.daysBefore || 0, time: editing.time || '09:00' });
-    if (editing.kind === 'at') v.at = editing.at || '';
-  }
-  const unitOpt = (val, label) => `<option value="${val}" ${v.unit === val ? 'selected' : ''}>${label}</option>`;
-  const custom = !c ? '' : `
-    <form class="p-sub row edit-only" data-form="add-reminder" data-kind="${c}">
-      ${editing ? '<span class="meta">Change:</span>' : ''}
-      ${c === 'before' ? `<input class="num-box" type="number" name="n" min="0" max="999" value="${v.n}" aria-label="How many">
-        <select class="input" name="unit" aria-label="Unit">${unitOpt(1, 'minutes')}${unitOpt(60, 'hours')}${unitOpt(1440, 'days')}</select> before`
-        : c === 'dayof' ? `<input class="num-box" type="number" name="days" min="0" max="60" value="${v.days}" aria-label="Days before"> day(s) before, at
-        <input class="input" type="time" name="time" value="${esc(v.time)}" required aria-label="Time">`
-        : `<input class="input" type="datetime-local" name="at" value="${esc(v.at)}" required aria-label="Date and time">`}
-      <button class="btn small primary">${editing ? 'Save' : 'Add'}</button>
-      <button type="button" class="icon-btn" data-action="cancel-reminder" title="Cancel" aria-label="Cancel"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
-    </form>`;
+  const live = t.reminders.filter((r) => !r.fired);
+  const text = live.length ? live.map((r) => Reminders.text(t, r)).join(', ') : t.reminders.length ? 'Reminders gone off' : 'Remind me';
+  if (state.readOnly) return `<div class="p-row${live.length ? ' on' : ''}" data-rem-row><span class="p-ico">${ic('bell')}</span><span class="p-text">${esc(live.length || !t.reminders.length ? text.replace(/^Remind me$/, 'No reminders') : text)}</span></div>`; // read-only: what's set, nothing to open
+  return `<button type="button" class="p-row p-click${live.length ? ' on' : ''}" data-action="rem-panel" data-rem-row>
+      <span class="p-ico">${ic('bell')}</span><span class="p-text">${esc(text)}</span>${ic('chevron-right', 'sm')}</button>`;
+}
+// The same reminder (a preset's settings against one the task has).
+const sameReminder = (a, b) => a.kind === b.kind && (a.kind === 'before' ? Number(a.minutes) === Number(b.minutes) : a.kind === 'dayof' ? Number(a.daysBefore) === Number(b.daysBefore) && a.time === b.time : a.at === b.at);
+function reminderPanel(t) {
+  const due = !!t.due;
+  const presets = REMINDER_PRESETS.map(([k, label, r]) => ({ k, label, r, have: t.reminders.find((x) => sameReminder(x, r)) }));
+  const others = t.reminders.filter((x) => !presets.some((p) => p.have === x));
+  const fired = (r) => (r && r.fired ? ' <span class="meta">gone off</span>' : '');
   return `
-    ${list}
-    <div class="p-row edit-only">
-      <span class="p-ico"><svg class="i" aria-hidden="true"><use href="#i-alarm"/></svg></span>
-      <select class="p-select" data-rem-add aria-label="Add a reminder">
-        <option value="">${t.reminders.length ? 'Add another reminder' : 'Remind me'}</option>
-        ${REMINDER_PRESETS.map(([k, label]) => `<option value="${k}">${esc(label)}</option>`).join('')}
-        <option value="custom-before">Custom: some time before…</option>
-        <option value="custom-dayof">Custom: days before, at a time…</option>
-        <option value="custom-at">On a date and time…</option>
-      </select>
-    </div>
-    ${custom}`;
+    <button type="button" class="link-btn rem-back" data-action="rem-panel-close">${ic('chevron-left', 'sm')}Reminders</button>
+    <div class="ev-list rem-list">
+      ${due ? presets.map((p) => `<label class="ev-pick"><input type="checkbox" data-rem-preset="${esc(p.k)}" ${p.have ? 'checked' : ''}> ${esc(p.label)}${fired(p.have)}</label>`).join('')
+    : '<p class="meta rem-nodue">Give it a due date for reminders that count from it. One at a date and time works without.</p>'}
+      ${others.map((r) => `<label class="ev-pick"><input type="checkbox" data-rem-id="${esc(r.id)}" checked> ${esc(Reminders.text(t, r))}${fired(r)}</label>`).join('')}
+      ${due ? `<form class="ev-pick ev-custom edit-only" data-form="rem-before">${ic('plus', 'sm')} Custom <input class="input" type="number" name="n" min="0" max="999" placeholder="30" aria-label="How many" required>
+        <select class="input" name="unit" aria-label="Minutes, hours, days or weeks"><option value="1">minutes before</option><option value="60">hours before</option><option value="1440">days before</option><option value="10080">weeks before</option></select>
+        <button class="btn small">Add</button></form>
+      <form class="ev-pick ev-custom edit-only" data-form="rem-dayof">${ic('plus', 'sm')} <input class="input" type="number" name="days" min="0" max="60" placeholder="2" aria-label="Days before" required> days before at
+        <input class="input" type="time" name="time" value="09:00" required aria-label="Time"><button class="btn small">Add</button></form>` : ''}
+      <form class="ev-pick ev-custom edit-only" data-form="rem-at">${ic('plus', 'sm')} On <input class="input" type="datetime-local" name="at" required aria-label="Date and time"><button class="btn small">Add</button></form>
+    </div>`;
 }
 
 // "From Vault": a file already in the Vault, attached by pointing to it (the same file; nothing is copied), so renaming
@@ -6025,16 +6017,21 @@ function historyBlock(t) {
 function openTaskDrawer(id) {
   if (state.openTask && state.openTask !== id) dropEmptyDraft();
   state.openTask = id;
-  state.remCustom = null;
-  state.remEdit = null;
+  state.remPanel = false;
   renderDrawer();
   if (!state.readOnly && !currentTask()?.title) $('#drawer .drawer-title')?.focus();
+}
+// Back from the Reminders panel to the task, where it was scrolled to.
+function closeRemPanel() {
+  state.remPanel = false;
+  renderDrawer();
+  const b = $('#drawer .drawer-body');
+  if (b) b.scrollTop = state.remScroll || 0;
 }
 function closeTaskDrawer() {
   dropEmptyDraft();
   state.openTask = null;
-  state.remCustom = null;
-  state.remEdit = null;
+  state.remPanel = false;
   renderDrawer();
 }
 
@@ -8961,13 +8958,13 @@ function drawAssetForm() {
         <button type="button" class="link-btn" data-action="ev-panel" data-panel="main">${ic('chevron-left', 'sm')}Alerts</button>
         <div class="ev-list" data-ev-timed ${allDay ? 'hidden' : ''}>
           ${[...Events.TIMED_ALERTS, ...timedCustom].map((m) => `<label class="ev-pick"><input type="checkbox" name="al-${m}" ${timedHave.has(m) ? 'checked' : ''}> ${esc(timedLabel(m))}</label>`).join('')}
-          <div class="ev-pick ev-custom">${ic('plus', 'sm')} Custom <input class="input" type="number" name="alN" min="1" max="999" placeholder="15" aria-label="How many"><select class="input" name="alUnit" aria-label="Minutes, hours, days or weeks"><option value="1">minutes before</option><option value="60">hours before</option><option value="1440">days before</option><option value="10080">weeks before</option></select></div>
+          <div class="ev-pick ev-custom">${ic('plus', 'sm')} Custom <input class="input" type="number" name="alN" min="1" max="999" placeholder="15" aria-label="How many"><select class="input" name="alUnit" aria-label="Minutes, hours, days or weeks"><option value="1">minutes before</option><option value="60">hours before</option><option value="1440">days before</option><option value="10080">weeks before</option></select><button type="button" class="btn small" data-action="ev-custom-add" data-kind="timed">Add</button></div>
         </div>
         <div class="ev-list" data-ev-allday ${allDay ? '' : 'hidden'}>
           ${Events.ALL_DAY_ALERTS.map((d) => `<label class="ev-pick"><input type="checkbox" name="ad-${d}" ${allDay && dayHave.some((p) => p.days === d && p.time === dayTime) ? 'checked' : ''}> ${d === 0 ? 'On the day' : d === 1 ? 'Day before' : d === 7 ? '1 week before' : `${d} days before`}</label>`).join('')}
           ${dayCustom.map((m) => `<label class="ev-pick"><input type="checkbox" name="am-${m}" checked> ${esc(Events.alertText({ min: m }, true))}</label>`).join('')}
           <label class="ev-pick">At <input class="input" type="time" name="alTime" value="${esc(dayTime)}" aria-label="At what time"></label>
-          <div class="ev-pick ev-custom">${ic('plus', 'sm')} Custom <input class="input" type="number" name="adN" min="1" max="365" placeholder="3" aria-label="How many days"> days before</div>
+          <div class="ev-pick ev-custom">${ic('plus', 'sm')} Custom <input class="input" type="number" name="adN" min="1" max="365" placeholder="3" aria-label="How many days"> days before <button type="button" class="btn small" data-action="ev-custom-add" data-kind="allday">Add</button></div>
         </div>
       </div>
       <div class="ev-panel" data-ev-panel="repeat" hidden>
@@ -11787,8 +11784,8 @@ const EDIT_ACTIONS = new Set([
   'toggle-task', 'delete-task', 'undo-delete', 'select-mode', 'select-cancel', 'select-task', 'select-all', 'bulk-done', 'bulk-delete', 'trash-restore', 'trash-forget', 'trash-empty', 'clear-done', 'delete-event', 'new-note', 'delete-note',
   'toggle-myday', 'task-add-bill', 'toggle-step', 'delete-step', 'promote-step',
   'toggle-label', 'rename-bucket', 'delete-bucket', 'bucket-left', 'bucket-right', 'rename-label', 'delete-label',
-  'repeat-day', 'at-folder', 'at-reconnect', 'at-tidy', 'remove-attach', 'board-add', 'delete-reminder', 'clear-time',
-  'rename-attach', 'toggle-keep', 'edit-reminder', 'new-task', 'duplicate-task', 'clear-due', 'clear-repeat', 'clear-done-time',
+  'repeat-day', 'at-folder', 'at-reconnect', 'at-tidy', 'remove-attach', 'board-add', 'clear-time',
+  'rename-attach', 'toggle-keep', 'new-task', 'duplicate-task', 'clear-due', 'clear-repeat', 'clear-done-time',
   'clear-notices', 'person-off', 'rename-person', 'remove-person',
   'asset-form', 'delete-asset', 'asset-value-off', 'delete-rates', 'zakat-delete', 'zakat-reopen', 'zpay-delete', 'zakat-adopt', 'zakat-skip', 'zakat-unskip', 'trash-undo', 'upkeep-delete', 'plan-delete', 'not-a-car', 'upkeep-log-ticked', 'upkeep-skip', 'musing-new', 'musing-edit', 'musing-delete', 'musing-cover-off',
   'delete-doc', 'unlink-doc', 'rec-file-remove', 'utility-task', 'utility-delete', 'bill-delete', 'plain-remove', 'rental-delete', 'rent-pay-remove', 'rental-collect', 'rent-term-delete', 'rental-renew-task', 'vault-folder-new', 'vault-folder-rename', 'vault-folder-delete',
@@ -11978,23 +11975,22 @@ document.addEventListener('click', (e) => {
       $(`#main form[data-key="col-${CSS.escape(state.boardAdd)}"] [name="title"]`)?.focus();
       break;
     case 'board-add-cancel': state.boardAdd = null; render(); break;
-    case 'delete-reminder': {
-      const t = currentTask();
-      if (t) { t.reminders = t.reminders.filter((r) => r.id !== btn.dataset.rem); changed('tasks'); render(); renderDrawer(); }
+    case 'rem-panel': state.remScroll = $('#drawer .drawer-body')?.scrollTop || 0; state.remPanel = true; renderDrawer(); break;
+    case 'ev-custom-add': { // (4 Dec) the event pop-up's Custom: added as a ticked row, so several can be added before saving
+      const form = btn.closest('form');
+      const allDay = btn.dataset.kind === 'allday';
+      const n = Math.round(Number(form.elements[allDay ? 'adN' : 'alN'].value));
+      if (!(n > 0)) { form.elements[allDay ? 'adN' : 'alN'].focus(); break; }
+      const m = allDay ? Events.allDayMin(n, form.elements.alTime.value || '09:00') : n * (Number(form.elements.alUnit.value) || 1);
+      const name = allDay ? `am-${m}` : `al-${m}`;
+      if (!form.elements[name]) btn.closest('.ev-custom').insertAdjacentHTML('beforebegin', `<label class="ev-pick"><input type="checkbox" name="${name}"> ${esc(Events.alertText({ min: m }, allDay))}</label>`);
+      form.elements[name].checked = true;
+      form.elements[allDay ? 'adN' : 'alN'].value = '';
+      eventSummaries(form);
       break;
     }
-    case 'cancel-reminder': state.remCustom = null; state.remEdit = null; renderDrawer(); break;
+    case 'rem-panel-close': closeRemPanel(); break;
     case 'new-task': newTaskInPanel(); break;
-    case 'edit-reminder': {
-      const t = currentTask();
-      const r = t && t.reminders.find((x) => x.id === btn.dataset.rem);
-      if (!r) break;
-      state.remEdit = r.id;
-      state.remCustom = r.kind; // 'before' | 'dayof' | 'at' — the matching form, filled in
-      renderDrawer();
-      $('#drawer form[data-form="add-reminder"] input')?.focus();
-      break;
-    }
     case 'clear-time': {
       const t = currentTask();
       if (t && t.due) { say(TaskEdit.setDue(t, taskDate(t), '')); changed('tasks'); render(); renderDrawer(); }
@@ -12419,19 +12415,15 @@ document.addEventListener('submit', (e) => {
   const data = formValues(form);
   if (form.dataset.form === 'done-date') { finishDonePrompt(data); return; }
   if (form.dataset.form.startsWith('asset-')) { submitAssetForm(form.dataset.form.slice(6), data); return; }
-  if (form.dataset.form === 'add-reminder') {
+  if (/^rem-(before|dayof|at)$/.test(form.dataset.form)) { // a custom one in the Reminders panel: added, and the panel stays for more
     const t = currentTask();
-    const k = form.dataset.kind;
-    const r = k === 'before' ? { kind: 'before', minutes: Math.max(0, Number(data.n) || 0) * Number(data.unit || 1) }
-      : k === 'dayof' ? { kind: 'dayof', daysBefore: Math.max(0, Number(data.days) || 0), time: data.time || '09:00' }
+    const k = form.dataset.form.slice(4);
+    const r = k === 'before' ? { kind: 'before', minutes: Math.round(Math.max(0, Number(data.n) || 0) * Number(data.unit || 1)) }
+      : k === 'dayof' ? { kind: 'dayof', daysBefore: Math.max(0, Math.round(Number(data.days) || 0)), time: data.time || '09:00' }
       : { kind: 'at', at: data.at };
     if (k === 'at' && !data.at) return;
-    if (t && state.remEdit && Reminders.replace(t, state.remEdit, r).ok) {
-      state.remCustom = null;
-      state.remEdit = null;
-      changed('tasks');
-      render();
-    } else if (t && say(Reminders.add(t, r)).ok) { askNotifications(); state.remCustom = null; changed('tasks'); render(); }
+    if (t && t.reminders.some((x) => sameReminder(x, r))) { toast('It has that reminder already'); return; }
+    if (t && say(Reminders.add(t, r)).ok) { askNotifications(); changed('tasks'); render(); }
     renderDrawer();
     return;
   }
@@ -12538,6 +12530,7 @@ function stepBack(from = null) {
   if (state.boardAdd !== null && (!from || from.closest?.('.add-card'))) { state.boardAdd = null; render(); return true; }
   if (Selection.on() && !state.openTask) { Selection.stop(); return true; }
   if (state.daySheet && !state.openTask && state.view === 'calendar') { state.daySheet = false; render(); return true; }
+  if (state.openTask && state.remPanel) { closeRemPanel(); return true; } // the Reminders panel: back to the task
   if (state.openTask) { closeTaskDrawer(); return true; }
   if (PARENT_OF[state.view] && !from?.closest?.('input, textarea, select')) { setView(PARENT_OF[state.view]); return true; } // a sub-page: back to its parent
   return false;
@@ -12851,12 +12844,14 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', (e) => {
   if (e.target.dataset?.field && e.target.closest('#drawer')) return setTaskField(e.target.dataset.field, e.target.value);
   if (e.target.dataset?.repeat && e.target.closest('#drawer')) return setRepeat(e.target.dataset.repeat, e.target.type === 'checkbox' ? e.target.checked : e.target.value);
-  if (e.target.matches?.('[data-rem-add]') && !state.readOnly) {
+  if (e.target.matches?.('[data-rem-preset], [data-rem-id]') && e.target.closest('#drawer') && !state.readOnly) {
     const t = currentTask();
-    const v = e.target.value;
-    if (!t || !v) return;
-    if (v.startsWith('custom-')) { state.remCustom = v.slice(7); state.remEdit = null; renderDrawer(); return; }
-    if (say(Reminders.add(t, presetReminder(v))).ok) { askNotifications(); changed('tasks'); render(); }
+    if (!t) return;
+    const p = e.target.dataset.remPreset && REMINDER_PRESETS.find(([k]) => k === e.target.dataset.remPreset);
+    if (e.target.checked && p) { if (say(Reminders.add(t, presetReminder(p[0]))).ok) askNotifications(); }
+    else if (!e.target.checked) t.reminders = t.reminders.filter((r) => (p ? !sameReminder(r, p[2]) : r.id !== e.target.dataset.remId));
+    changed('tasks');
+    render();
     renderDrawer();
     return;
   }

@@ -102,35 +102,45 @@ const day = (d) => local(d).slice(0, 10);
   dd.dispatchEvent(new win.Event('change', { bubbles: true }));
   check(u.reminders[0].fired === false && u.reminders[1].fired === true, 'a new due date re-arms its reminders; exact-time ones stay as they were');
 
-  // Drawer controls: presets, custom, remove
-  const pick = (v) => { const s = doc.querySelector('#drawer [data-rem-add]'); s.value = v; s.dispatchEvent(new win.Event('change', { bubbles: true })); };
+  // The Reminders panel (4 Dec): presets ticked, several customs, unticking removes
+  const panel = () => doc.querySelector('#drawer .rem-panel');
+  const tickP = (k, on = true) => { const b = panel().querySelector(`[data-rem-preset="${k}"]`); b.checked = on; b.dispatchEvent(new win.Event('change', { bubbles: true })); };
   u.reminders = [];
   PA.renderDrawer();
-  pick('b60');
-  pick('d1-21:00');
-  check(u.reminders.length === 2 && doc.querySelector('#drawer').textContent.includes('1 hour before') && doc.querySelector('#drawer').textContent.includes('Evening before (9:00 pm)'), 'two reminders added from the list');
-  pick('custom-before');
-  submitForm(win, 'add-reminder', { n: '3', unit: '60' });
-  check(u.reminders[2].kind === 'before' && u.reminders[2].minutes === 180 && doc.querySelector('#drawer').textContent.includes('3 hours before'), 'custom "3 hours before"');
-  pick('custom-dayof');
-  submitForm(win, 'add-reminder', { days: '2', time: '18:00' });
-  check(u.reminders[3].kind === 'dayof' && u.reminders[3].daysBefore === 2 && u.reminders[3].time === '18:00', 'custom "2 days before, 6:00 pm"');
-  pick('custom-at');
-  submitForm(win, 'add-reminder', { at: '2030-01-05T07:45' });
-  check(u.reminders[4].kind === 'at' && u.reminders[4].at === '2030-01-05T07:45', 'reminder on an exact date and time');
-  doc.querySelector(`#drawer [data-action="delete-reminder"][data-rem="${u.reminders[0].id}"]`).click();
-  check(u.reminders.length === 4 && !u.reminders.some((r) => r.minutes === 60), 'a reminder can be removed');
+  doc.querySelector('#drawer [data-action="rem-panel"]').click();
+  tickP('b60');
+  tickP('d1-21:00');
+  check(u.reminders.length === 2 && panel().querySelector('[data-rem-preset="b60"]').checked && panel().textContent.includes('Evening before (9:00 pm)'), 'two reminders ticked from the list');
+  submitForm(win, 'rem-before', { n: '3', unit: '60' });
+  check(u.reminders[2].kind === 'before' && u.reminders[2].minutes === 180 && panel() && panel().textContent.includes('3 hours before'), 'custom "3 hours before", and the panel stays for more');
+  submitForm(win, 'rem-before', { n: '2', unit: '10080' });
+  check(u.reminders[3].minutes === 20160 && panel().querySelector(`[data-rem-id="${u.reminders[3].id}"]`).checked, 'a second custom ("2 weeks before") as a ticked row');
+  submitForm(win, 'rem-dayof', { days: '2', time: '18:00' });
+  check(u.reminders[4].kind === 'dayof' && u.reminders[4].daysBefore === 2 && u.reminders[4].time === '18:00', 'custom "2 days before at 6:00 pm"');
+  submitForm(win, 'rem-at', { at: '2030-01-05T07:45' });
+  check(u.reminders[5].kind === 'at' && u.reminders[5].at === '2030-01-05T07:45', 'reminder on an exact date and time');
+  submitForm(win, 'rem-at', { at: '2030-01-05T07:45' });
+  check(u.reminders.length === 6, 'the same one twice is refused');
+  tickP('b60', false);
+  check(u.reminders.length === 5 && !u.reminders.some((r) => r.minutes === 60), 'unticking a preset removes it');
+  const cb = panel().querySelector(`[data-rem-id="${u.reminders[1].id}"]`);
+  cb.checked = false;
+  cb.dispatchEvent(new win.Event('change', { bubbles: true }));
+  check(u.reminders.length === 4 && u.reminders[1].minutes === 20160, 'unticking a custom one removes it');
+  doc.querySelector('#drawer [data-action="rem-panel-close"]').click();
+  check(!panel() && /Evening before \(9:00 pm\), 2 weeks before/.test(doc.querySelector('#drawer [data-rem-row]').textContent), 'back to the task: the bell row says what\'s set');
   check(doc.querySelector('#main').textContent.includes('+3'), 'the list shows "+3" for the extra reminders');
 
   // A reminder needs a due date unless it's an exact time
   const v = PA.addTask({ title: 'Someday' });
   PA.state.openTask = v.id;
   PA.renderDrawer();
-  pick('b10');
-  check(v.reminders.length === 0 && doc.querySelector('#toasts').textContent.includes('Set a due date first'), 'a "before" reminder needs a due date');
-  pick('custom-at');
-  submitForm(win, 'add-reminder', { at: '2030-02-01T10:00' });
+  doc.querySelector('#drawer [data-action="rem-panel"]').click();
+  check(!panel().querySelector('[data-rem-preset]') && !panel().querySelector('form[data-form="rem-before"]') && /due date/.test(panel().textContent), 'no due date: only an exact time is offered, and it says why');
+  submitForm(win, 'rem-at', { at: '2030-02-01T10:00' });
   check(v.reminders.length === 1, 'an exact-time reminder works without a due date');
+  doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  check(!panel() && PA.state.openTask === v.id, 'Esc (or the phone\'s back) leaves the panel, not the task');
 
   // Late evening must stay on the same calendar day (UTC would roll it back in any timezone ahead of UTC).
   check(PA.toISO(new Date(2026, 9, 23, 23, 59)) === '2026-10-23', 'toISO keeps the local day at 11:59 pm');
