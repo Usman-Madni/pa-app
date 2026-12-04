@@ -140,7 +140,7 @@ const at = (y, m, d, h = 0, min = 0) => new Date(y, m - 1, d, h, min).getTime();
   const html = fs.readFileSync(path.join(__dirname, '..', 'PA App.html'), 'utf8');
   const runner = fs.readFileSync(path.join(__dirname, '..', 'android-app', 'www', 'runners', 'check.js'), 'utf8');
   check(/this\.plan\(\)\.filter\(\(n\) => this\.ring\(\) === 'app' \|\| n\.event\)/.test(html) && /mode === 'app' \|\| e\.event/.test(runner), 'the app and its background check ring event alerts either way');
-  check(/eventAlerts: Events\.ringList\(/.test(html) && /mode !== 'app' && !kvGet\('eventAlerts'\)\) return resolve\(\)/.test(runner), 'with To Do ringing reminders, the check goes online only when events have alerts coming');
+  check(/eventAlerts: Events\.ringList\(/.test(html) && /mode !== 'app' && !kvGet\('eventAlerts'\)\) \{ note\(\{ r: 'quiet' \}\); return resolve\(\); \}/.test(runner), 'with To Do ringing reminders, the check goes online only when events have alerts coming');
   check((html.match(/ring: Reminders\.ringAll\(\)/g) || []).length === 2, 'both kinds of save write tasks\' reminders and events\' alerts in the ring list');
   done();
 })();

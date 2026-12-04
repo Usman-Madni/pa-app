@@ -120,6 +120,61 @@ const local = (ms) => { const d = new Date(ms); const p = (x) => String(x).padSt
   check(app2.errors.length === 0, 'no script errors (shell 2)' + (app2.errors[0] ? ': ' + app2.errors[0] : ''));
   app2.close();
 
+  // --- Is it ringing? (4 Dec): what Android holds, the background check's log, a test ring, the check run now ---
+  const n3 = fakeAndroid();
+  n3.plugin.getPending = async () => ({ notifications: n3.pending.map((x) => ({ id: x.id, title: x.title, schedule: x.schedule })) });
+  const now3 = Date.now();
+  const runs = [
+    { at: now3 - 2 * 3600000, r: 'quiet' },
+    { at: now3 - 90 * 60000, r: 'out' },
+    { at: now3 - 80 * 60000, r: 'ok', n: 2, g: 1, next: soon },
+    { at: now3 - 70 * 60000, r: 'err', e: 'Network is unreachable' },
+  ];
+  const fired = [];
+  const BR = { dispatchEvent: async ({ event, details }) => { fired.push(event); return event === 'sync' ? { auth: null, gave: {}, log: runs } : undefined; } };
+  const app3 = loadApp({ fsa: false, ua: 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile ButlerAndroid/9', before: (w) => { w.Capacitor = { isNativePlatform: () => true, Plugins: { LocalNotifications: n3.plugin, BackgroundRunner: BR } }; w.localStorage.setItem('dev_ring', '"app"'); } });
+  await tick(50);
+  const N3 = app3.win.eval('Native');
+  const t3 = app3.win.PA.addTask({ title: 'Ring me' });
+  app3.win.PA.Reminders.add(t3, { kind: 'at', at: local(soon) });
+  app3.win.eval('changed')('tasks');
+  await tick(1700);
+  app3.win.eval('setView')('settings');
+  await N3.peek(true);
+  await tick(20);
+  const main3 = () => app3.doc.querySelector('#main');
+  const held = main3().querySelector('[data-ring-held]');
+  check(held && /Ring me/.test(held.textContent) && /\d:\d\d/.test(held.textContent), `the card lists what Android will ring, with its time (${held && held.textContent})`);
+  const logEl = main3().querySelector('[data-ring-log]');
+  const lines = logEl ? [...logEl.querySelectorAll('li')].map((li) => li.textContent) : [];
+  check(lines.length === 4 && /Stopped: Network is unreachable/.test(lines[0]) && /2 coming, the next .*gave Android 1/.test(lines[1]) && /Not signed in/.test(lines[2]) && /Nothing for it to ring/.test(lines[3]), `and the background check's runs in words, newest first (${lines.join(' | ')})`);
+  check(/hasn't run it since/.test(main3().querySelector('[data-ring-stale]')?.textContent || ''), 'over an hour since its last run: it says so, and what to check');
+  main3().querySelector('[data-action="ring-test"]').click();
+  await tick(50);
+  const test = n3.pending.find((x) => x.id === N3.TEST_ID);
+  check(test && Math.abs(test.schedule.at.getTime() - (Date.now() + 60000)) < 3000 && test.channelId === N3.CHANNEL && test.schedule.allowWhileIdle, 'Test ring in 1 minute: Android is given one a minute from now, on the reminders\' channel');
+  check(/A test rings at/.test(app3.doc.body.textContent), 'and it says when, and to close Butler');
+  app3.win.PA.Reminders.add(t3, { kind: 'at', at: local(later) });
+  app3.win.eval('changed')('tasks');
+  await tick(1700);
+  check(n3.pending.some((x) => x.id === N3.TEST_ID) && n3.pending.filter((x) => x.title === 'Ring me').length === 2, 'a re-plan after a change leaves the test ring in place');
+  fired.length = 0;
+  main3().querySelector('[data-action="ring-check"]').click();
+  await tick(50);
+  check(fired[0] === 'check' && fired.includes('sync'), 'Run the check now runs the background check, then reads its log again');
+  check(app3.errors.length === 0, 'no script errors (Ring card)' + (app3.errors[0] ? ': ' + app3.errors[0] : ''));
+  app3.close();
+
+  // An app from before the log (shell 8): it says the log needs the new app.
+  const n4 = fakeAndroid();
+  const app4 = loadApp({ fsa: false, ua: 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile ButlerAndroid/8', before: (w) => { w.Capacitor = { isNativePlatform: () => true, Plugins: { LocalNotifications: n4.plugin, BackgroundRunner: { dispatchEvent: async () => ({ gave: {} }) } } }; w.localStorage.setItem('dev_ring', '"app"'); } });
+  await tick(50);
+  app4.win.eval('setView')('settings');
+  check(/needs the latest Butler app \(version 9\)/.test(app4.doc.querySelector('[data-ring-log]')?.textContent || ''), 'an older app: the log needs version 9');
+  await tick(50);
+  check(app4.errors.length === 0, 'no script errors (older app)' + (app4.errors[0] ? ': ' + app4.errors[0] : ''));
+  app4.close();
+
   // --- Not in the app: no switch, desktop notifications as before ---
   const web = loadApp({ fsa: false });
   await tick(50);

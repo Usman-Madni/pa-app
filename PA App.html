@@ -520,6 +520,14 @@ button.bell-open:hover { background: var(--panel-2); }
 .settings-grid .card:not(#df-card) .btn.primary:hover { background: var(--accent-soft); }
 .settings-grid .card > .row, .settings-grid .card > .btn, .settings-grid .card > label.btn { margin-top: 12px; }
 .settings-grid .card > h2:not(:first-child) { margin-top: 22px; }
+/* Settings › Ring reminders: is it ringing? (4 Dec) */
+.ring-checks { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.ring-checks h3 { margin: 0 0 10px; font-size: var(--t-sm); font-weight: 600; }
+.ring-checks .row { margin-bottom: 12px; flex-wrap: wrap; }
+.ring-list { list-style: none; margin: 4px 0 12px; padding: 0; font-size: var(--t-sm); }
+.ring-list li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--border); }
+.ring-list li:last-child { border-bottom: 0; }
+.ring-list .meta { white-space: nowrap; flex: none; }
 .grid-2 { grid-template-columns: 1fr 1fr; }
 .grid-main { grid-template-columns: 1.4fr 1fr; }
 .stat { font-family: var(--font-display); font-size: var(--t-2xl); font-weight: 500; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -10269,8 +10277,13 @@ function ringCard() {
   const soon = app ? Native.plan() : [];
   const state_ = !app ? 'To Do rings your reminders on this phone, as before.'
     : Native.allowed === 'denied' ? 'Android has notifications turned off for Butler: turn them on in the phone\'s Settings › Apps › Butler › Notifications.'
-      : soon.length ? `Butler rings them, even when it's closed. Next: <b>${esc(fullTitle(DB.tasks.find((t) => t.id === soon[0].task)))}</b>, ${esc(fmtDay(toISO(new Date(soon[0].at))))} ${esc(fmtTime(localStamp(soon[0].at).slice(11)))}.`
+      : soon.length ? `Butler rings them, even when it's closed. Next: <b>${esc(soon[0].title)}</b>, ${esc(ringWhen(soon[0].at))}.`
         : 'Butler rings them, even when it\'s closed. None coming up.';
+  Native.peek(); // what Android holds and the check's log, looked at again now and then while Settings is open
+  const held = Native.held;
+  const log = [...Native.runLog].reverse().slice(0, 12);
+  const lastRun = Native.runLog.length ? Native.runLog[Native.runLog.length - 1].at : 0;
+  const stale = lastRun && Date.now() - lastRun > 3600000;
   return `
     <h2>Ring reminders from</h2>
     <p class="sub">On this phone only. Reminders added on another device ring here once Butler has opened since.</p>
@@ -10280,7 +10293,33 @@ function ringCard() {
     </select></div>
     <p class="sub">${state_}</p>
     ${app ? '<p class="sub">To Do still rings too unless you turn off its notifications on this phone (or unlink it from the Reminder app).</p>' : ''}
-    ${Native.ringError ? `<p class="sub overdue">Android said: ${esc(Native.ringError)}</p>` : ''}`;
+    ${Native.ringError ? `<p class="sub overdue">Android said: ${esc(Native.ringError)}</p>` : ''}
+    <div class="ring-checks" data-ring-checks>
+      <h3>Is it ringing?</h3>
+      <div class="row">
+        <button class="btn" data-action="ring-test">${ic('bell', 'sm')}Test ring in 1 minute</button>
+        ${Native.shell >= 3 ? `<button class="btn" data-action="ring-check">${ic('player-play', 'sm')}Run the check now</button>` : ''}
+      </div>
+      <p class="sub"><b>Android will ring</b> (what Butler has handed it)</p>
+      ${held === null ? '<p class="sub">Looking…</p>' : held.length
+    ? `<ul class="ring-list" data-ring-held>${held.slice(0, 10).map((n) => `<li><span>${esc(n.title || 'Reminder')}</span><span class="meta">${n.at ? esc(ringWhen(n.at)) : ''}</span></li>`).join('')}${held.length > 10 ? `<li class="meta">and ${held.length - 10} more</li>` : ''}</ul>`
+    : '<p class="sub" data-ring-held>Nothing at the moment.</p>'}
+      ${Native.shell >= 3 ? `<p class="sub"><b>Background check</b> (Android runs it about every 15 minutes, with Butler closed)</p>
+      ${log.length ? `<ul class="ring-list" data-ring-log>${log.map((e) => `<li><span>${esc(ringRunText(e))}</span><span class="meta">${esc(ringWhen(e.at))}</span></li>`).join('')}</ul>`
+    : `<p class="sub" data-ring-log>${Native.shell >= 9 ? 'No runs yet. Android runs it within about 15 minutes of installing; Run the check now to try it at once.' : 'Its log needs the latest Butler app (version 9): download Butler.apk again and install it over this one.'}</p>`}
+      ${stale ? `<p class="sub overdue" data-ring-stale>Android hasn't run it since ${esc(ringWhen(lastRun))}. The phone may be holding Butler back: Settings › Apps › Butler › Battery › Unrestricted.</p>` : ''}` : ''}
+    </div>`;
+}
+// A time for the Ring card: "Today 4:15 pm", "Fri 5 Dec 9:00 am".
+function ringWhen(ms) { return `${fmtDay(toISO(new Date(ms)))} ${fmtTime(localStamp(ms).slice(11))}`; }
+// One run of the background check, in words (check.js writes its log).
+function ringRunText(e) {
+  if (e.r === 'quiet') return 'Nothing for it to ring (To Do rings reminders)';
+  if (e.r === 'out') return 'Not signed in to OneDrive: open Butler and sign in';
+  if (e.r === 'nofile') return 'Couldn\'t read the data file';
+  if (e.r === 'err') return `Stopped: ${e.e || 'something broke'}`;
+  if (e.r === 'ok') return `${e.n ? `${e.n} coming${e.next ? `, the next ${ringWhen(e.next)}` : ''}` : 'Nothing coming'}${e.g ? `; gave Android ${e.g}` : ''}`;
+  return String(e.r || '?');
 }
 
 function renderSettings() {
@@ -10462,12 +10501,60 @@ const Native = {
       if (!r || typeof r !== 'object') return;
       const mine = OD.auth();
       if (mine && r.auth && r.auth.refresh && (r.auth.got || 0) > (mine.got || 0)) device.set(OD.AUTH_KEY, r.auth); // it renewed the sign-in
+      if (Array.isArray(r.log)) this.runLog = r.log; // its last runs (shell 9), for the Ring card
       if (r.gave && typeof r.gave === 'object' && JSON.stringify(r.gave) !== JSON.stringify(this.runnerGave)) {
         this.runnerGave = r.gave;
         this.planned = null;
         this.later();
       }
     } catch { /* an app without the background check */ }
+  },
+
+  // The Ring card's checks (4 Dec, to find why a reminder didn't ring with Butler closed): what Butler has given
+  // Android (held), the background check's last runs (runLog, from shell 9), a test ring in a minute, and the check
+  // run now. They change nothing but this phone's Android, so they work read-only too.
+  runLog: [],
+  held: null, // [{id, title, at}] or null before the first look
+  peekAt: 0,
+  TEST_ID: 2141000001, // the test ring's number, which a re-plan leaves alone
+  async peek(force = false) {
+    if (!this.on || (!force && Date.now() - this.peekAt < 10000)) return;
+    this.peekAt = Date.now();
+    const before = JSON.stringify([this.held, this.runLog]);
+    const LN = this.plugin();
+    try {
+      const p = LN && await LN.getPending();
+      this.held = ((p && p.notifications) || []).map((x) => {
+        const at = new Date((x.schedule && x.schedule.at) || NaN).getTime();
+        return { id: x.id, title: String(x.title || ''), at: Number.isFinite(at) ? at : null };
+      }).sort((a, b) => (a.at || 0) - (b.at || 0));
+    } catch { this.held = null; }
+    await this.runnerSync();
+    if (state.view === 'settings' && JSON.stringify([this.held, this.runLog]) !== before) render();
+  },
+  async testRing() {
+    const LN = this.plugin();
+    if (!this.on || !LN) return;
+    const at = Math.ceil((Date.now() + 60000) / 1000) * 1000;
+    try {
+      await this.channel(LN);
+      await LN.schedule({ notifications: [{ id: this.TEST_ID, title: 'Butler test ring', body: 'Reminders can ring on this phone.', channelId: this.CHANNEL, ...(this.SOUND ? { sound: this.SOUND } : {}), schedule: { at: new Date(at), allowWhileIdle: true } }] });
+      this.ringError = '';
+      toast(`A test rings at ${fmtTime(localStamp(at).slice(11))}. Close Butler now to hear it with Butler closed`);
+    } catch (e) { this.ringError = (e && e.message) || String(e); }
+    await this.peek(true);
+    render();
+  },
+  async checkNow() {
+    const BR = this.plug('BackgroundRunner');
+    if (!this.on || this.shell < 3 || !BR) return;
+    toast('Running the background check…');
+    try {
+      const r = await Promise.race([BR.dispatchEvent({ label: this.RUNNER, event: 'check', details: {} }), new Promise((ok) => setTimeout(() => ok('slow'), 30000))]);
+      if (r === 'slow') toast('The check is taking long: look again in a minute');
+    } catch (e) { toast(`The check stopped: ${(e && e.message) || e}`); }
+    await this.peek(true);
+    render();
   },
 
   // Share › Butler (shell 4): another app shares files or words; the share plugin (CapacitorShareTarget) copies each
@@ -10638,7 +10725,7 @@ const Native = {
     if (sig === this.planned) return;
     try {
       const pending = await LN.getPending();
-      const old = (pending && pending.notifications) || [];
+      const old = ((pending && pending.notifications) || []).filter((n) => n.id !== this.TEST_ID); // a test ring stays
       if (old.length) await LN.cancel({ notifications: old.map((n) => ({ id: n.id })) });
       if (list.length) {
         await this.channel(LN);
@@ -12664,6 +12751,8 @@ document.addEventListener('click', (e) => {
     case 'df-keep-mine': DF.keepMine(); break;
     case 'df-use-theirs': DF.useTheirs(); break;
     case 'df-backup-folder': DF.pickBackupFolder(); break;
+    case 'ring-test': Native.testRing(); break;
+    case 'ring-check': Native.checkNow(); break;
     case 'td-connect': TD.signIn(); break;
     case 'od-connect': OD.signIn(); break;
     case 'od-refresh': OD.open(); break;

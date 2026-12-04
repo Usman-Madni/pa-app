@@ -10,6 +10,9 @@
 //   channel  — the Android channel reminders ring on (Butler makes it; this can't)
 //   pageGave — {key: at} the reminders Butler itself gave Android
 //   gave     — {key: at} the reminders this check gave Android
+//   log      — its last runs (4 Dec, to find why a reminder didn't ring): [{at, r, n, g, next, e}], newest last;
+//              r: 'quiet' (nothing for it to ring), 'out' (not signed in), 'nofile' (couldn't read the data file),
+//              'ok' (read: n in the ring list, g given to Android now, next the soonest coming) or 'err' (e: what broke)
 // Shipped inside the APK: a change here needs a new APK (the workflow builds one on any change in android-app/).
 
 var CLIENT_ID = '011c6ecd-2984-4293-a6be-c83ebba20855'; // Butler's (not a secret)
@@ -19,6 +22,18 @@ var SCOPE = 'Files.ReadWrite.AppFolder Tasks.ReadWrite offline_access';
 var FILES = ['Data/pa-app-data.json', 'pa-app-data.json']; // in Apps › PA App › Data, or loose from before
 var WINDOW_MS = 20 * 60000; // runs every ~15 minutes, so 20 overlaps a little
 var KEEP_MS = 3600000; // what was given is remembered until an hour after it rang
+var LOG_MAX = 40; // about ten hours of runs
+
+// One run, kept for Butler's Settings › Ring card (it never stops the check).
+function note(entry) {
+  try {
+    var log = kvGet('log');
+    if (!Array.isArray(log)) log = [];
+    entry.at = Date.now();
+    log.push(entry);
+    kvSet('log', log.slice(-LOG_MAX));
+  } catch (e) { /* the log is only a help */ }
+}
 
 function kvGet(k) {
   try {
@@ -90,7 +105,7 @@ async function readFile(access) {
   return null;
 }
 
-// Butler, while open: swap what each side knows. Answers {auth, gave}.
+// Butler, while open: swap what each side knows. Answers {auth, gave, log}.
 addEventListener('sync', function (resolve, reject, args) {
   try {
     var d = args || {};
@@ -105,7 +120,8 @@ addEventListener('sync', function (resolve, reject, args) {
     if (d.given && typeof d.given === 'object') kvSet('pageGave', d.given);
     var gave = prune(kvGet('gave') || {}, now);
     kvSet('gave', gave);
-    resolve({ auth: auth, gave: gave });
+    var log = kvGet('log');
+    resolve({ auth: auth, gave: gave, log: Array.isArray(log) ? log : [] });
   } catch (e) { reject(String(e && e.message || e)); }
 });
 
@@ -113,12 +129,13 @@ addEventListener('sync', function (resolve, reject, args) {
 addEventListener('check', async function (resolve, reject) {
   try {
     var mode = kvGet('ring'); // 'todo': To Do rings reminders, but calendar events' alerts (event) still ring here
-    if (mode !== 'app' && !kvGet('eventAlerts')) return resolve(); // nothing for it to ring: not even a network call
+    if (mode !== 'app' && !kvGet('eventAlerts')) { note({ r: 'quiet' }); return resolve(); } // nothing for it to ring: not even a network call
     var now = Date.now();
     var auth = await signIn(now);
-    if (!auth) return resolve();
+    if (!auth) { note({ r: 'out' }); return resolve(); }
     var file = await readFile(auth.access);
-    var ring = file && Array.isArray(file.ring) ? file.ring : [];
+    if (!file) { note({ r: 'nofile' }); return resolve(); }
+    var ring = Array.isArray(file.ring) ? file.ring : [];
     var pageGave = kvGet('pageGave') || {};
     var gave = prune(kvGet('gave') || {}, now);
     var channel = kvGet('channel') || 'butler-ring';
@@ -132,6 +149,11 @@ addEventListener('check', async function (resolve, reject) {
       due.forEach(function (e) { gave[e.key] = e.at; });
     }
     kvSet('gave', gave);
+    var coming = ring.filter(function (e) { return e && (mode === 'app' || e.event) && typeof e.at === 'number' && e.at > now; });
+    note({ r: 'ok', n: coming.length, g: due.length, next: coming.length ? Math.min.apply(null, coming.map(function (e) { return e.at; })) : null });
     resolve();
-  } catch (e) { reject(String(e && e.message || e)); }
+  } catch (e) {
+    note({ r: 'err', e: String(e && e.message || e).slice(0, 200) });
+    reject(String(e && e.message || e));
+  }
 });

@@ -8,7 +8,7 @@ const { loadApp, fakeFile, submitForm, tick, check, done, APP_FILE } = require('
 const SRC = fs.readFileSync(path.join(path.dirname(APP_FILE), 'android-app', 'www', 'runners', 'check.js'), 'utf8');
 
 // A fresh runner: its storage, the network, and what it hands Android.
-function runner({ file, renew = true } = {}) {
+function runner({ file, renew = true, offline = false } = {}) {
   const r = { kv: {}, shown: [], calls: [], handlers: {} };
   const ctx = {
     CapacitorKV: {
@@ -19,6 +19,7 @@ function runner({ file, renew = true } = {}) {
     CapacitorNotifications: { schedule: (list) => { if (!Array.isArray(list)) throw new Error('options must be an array'); r.shown.push(...list); } },
     fetch: async (url, opts = {}) => {
       r.calls.push({ url, opts });
+      if (offline) throw new Error('Network is unreachable');
       if (url.startsWith('https://login.microsoftonline.com/')) {
         if (!renew) return { status: 400, json: async () => ({ error: 'invalid_grant' }) };
         return { status: 200, json: async () => ({ access_token: 'acc-new', expires_in: 3600, refresh_token: 'ref-new' }) };
@@ -65,6 +66,10 @@ function runner({ file, renew = true } = {}) {
   check(r.shown.length === 1, 'the next check doesn\'t give it again');
   ans = await r.run('sync', { auth, ring: 'app', given: {} });
   check(ans.gave['t1:r1'] === now + 5 * min, 'and it tells Butler what it gave, so Butler leaves that one alone');
+  // --- Its log (4 Dec): each run, for Settings › Ring reminders ---
+  const lg = ans.log;
+  check(Array.isArray(lg) && lg.length === 2 && lg[0].r === 'ok' && lg[0].n === 3 && lg[0].g === 1 && lg[0].next === now + 5 * min && lg[0].at >= now, `each run is logged: read the file, 3 coming, 1 given, the soonest (${JSON.stringify(lg && lg[0])})`);
+  check(lg[1].r === 'ok' && lg[1].g === 0, 'and the next run: nothing new given');
 
   // --- The time moved on the laptop: the new time is given (the old one can't be taken back) ---
   r.file = { ...r.file, ring: [{ ...ring[0], at: now + 8 * min }] };
@@ -92,6 +97,21 @@ function runner({ file, renew = true } = {}) {
   await r4.run('sync', { auth: { ...auth, exp: 0 }, ring: 'app' });
   await r4.run('check');
   check(r4.shown.length === 0, 'a sign-in that can\'t be renewed: nothing (Butler asks to sign in when it opens)');
+  const logOf = (x) => JSON.parse(x.kv.log || '[]').map((e) => e.r).join();
+  check(logOf(r3) === 'quiet,out' && logOf(r4) === 'out', `the log says why nothing was given: nothing to ring, not signed in (${logOf(r3)} | ${logOf(r4)})`);
+  const r5 = runner({ file: null });
+  await r5.run('sync', { auth, ring: 'app' });
+  await r5.run('check');
+  check(logOf(r5) === 'nofile', 'the data file couldn\'t be read: logged');
+  const r6 = runner({ file: { ring }, offline: true });
+  await r6.run('sync', { auth: { ...auth, exp: 0 }, ring: 'app' });
+  const why = await r6.run('check').then(() => '', (e) => e);
+  const last = JSON.parse(r6.kv.log).pop();
+  check(last.r === 'err' && /unreachable/.test(last.e) && /unreachable/.test(why), `something breaking is logged with what broke (${JSON.stringify(last)})`);
+  const many = runner({ file: { ring } });
+  await many.run('sync', { auth, ring: 'todo' });
+  for (let i = 0; i < 45; i++) await many.run('check');
+  check(JSON.parse(many.kv.log).length === 40, 'it keeps only the last 40 runs');
   // An older sign-in from Butler doesn't replace a newer one it renewed itself.
   ans = await r2.run('sync', { auth: { ...auth, refresh: 'stale', got: 1 }, ring: 'app' });
   check(ans.auth.refresh === 'ref-new', 'an older sign-in from Butler doesn\'t replace the newer one it renewed');
