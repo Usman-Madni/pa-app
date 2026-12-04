@@ -10503,10 +10503,17 @@ const Native = {
   // in it; anything else is what Android said.
   runnerNote: '',
   runnerAt: 0,
+  // The background check's plugin. Android names it CapacitorBackgroundRunner: until 4 Dec Butler asked for
+  // "BackgroundRunner", found nothing, and so never handed the check the sign-in or this phone's choice (the Ring
+  // card's note showed it). The old name is only a fallback.
+  runner() {
+    const p = (window.Capacitor && window.Capacitor.Plugins) || {};
+    return p.CapacitorBackgroundRunner || p.BackgroundRunner || this.plug('CapacitorBackgroundRunner');
+  },
   async runnerSync() {
     if (!this.on || this.shell < 3) return;
     let BR = null;
-    try { BR = this.plug('BackgroundRunner'); } catch (e) { this.runnerNote = `finding it: ${(e && e.message) || e}`; return; }
+    try { BR = this.runner(); } catch (e) { this.runnerNote = `finding it: ${(e && e.message) || e}`; return; }
     if (!BR || typeof BR.dispatchEvent !== 'function') { this.runnerNote = 'none'; return; }
     const given = {};
     for (const n of this.lastPlan) given[n.key] = n.at;
@@ -10568,7 +10575,7 @@ const Native = {
     if (!this.on || this.shell < 3) return;
     toast('Running the background check…');
     let BR = null;
-    try { BR = this.plug('BackgroundRunner'); } catch { /* said below */ }
+    try { BR = this.runner(); } catch { /* said below */ }
     if (!BR || typeof BR.dispatchEvent !== 'function') { this.runnerNote = 'none'; toast('Butler can\'t find the background check in this app'); render(); return; }
     try {
       const r = await Promise.race([BR.dispatchEvent({ label: this.RUNNER, event: 'check', details: {} }), new Promise((ok) => setTimeout(() => ok('slow'), 30000))]);

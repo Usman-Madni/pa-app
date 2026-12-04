@@ -132,7 +132,7 @@ const local = (ms) => { const d = new Date(ms); const p = (x) => String(x).padSt
   ];
   const fired = [];
   const BR = { dispatchEvent: async ({ event, details }) => { fired.push(event); return event === 'sync' ? { auth: null, gave: {}, log: runs } : undefined; } };
-  const app3 = loadApp({ fsa: false, ua: 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile ButlerAndroid/9', before: (w) => { w.Capacitor = { isNativePlatform: () => true, Plugins: { LocalNotifications: n3.plugin, BackgroundRunner: BR } }; w.localStorage.setItem('dev_ring', '"app"'); } });
+  const app3 = loadApp({ fsa: false, ua: 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile ButlerAndroid/9', before: (w) => { w.Capacitor = { isNativePlatform: () => true, Plugins: { LocalNotifications: n3.plugin,  CapacitorBackgroundRunner: BR } }; w.localStorage.setItem('dev_ring', '"app"'); } });
   await tick(50);
   const N3 = app3.win.eval('Native');
   const t3 = app3.win.PA.addTask({ title: 'Ring me' });
@@ -167,7 +167,7 @@ const local = (ms) => { const d = new Date(ms); const p = (x) => String(x).padSt
 
   // An app from before the log (shell 8): it says the log needs the new app.
   const n4 = fakeAndroid();
-  const app4 = loadApp({ fsa: false, ua: 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile ButlerAndroid/8', before: (w) => { w.Capacitor = { isNativePlatform: () => true, Plugins: { LocalNotifications: n4.plugin, BackgroundRunner: { dispatchEvent: async () => ({ gave: {} }) } } }; w.localStorage.setItem('dev_ring', '"app"'); } });
+  const app4 = loadApp({ fsa: false, ua: 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile ButlerAndroid/8', before: (w) => { w.Capacitor = { isNativePlatform: () => true, Plugins: { LocalNotifications: n4.plugin,  CapacitorBackgroundRunner: { dispatchEvent: async () => ({ gave: {} }) } } }; w.localStorage.setItem('dev_ring', '"app"'); } });
   await tick(50);
   app4.win.eval('setView')('settings');
   check(/needs the latest Butler app \(version 9\)/.test(app4.doc.querySelector('[data-ring-log]')?.textContent || ''), 'an older app: the log needs version 9');
@@ -185,7 +185,7 @@ const local = (ms) => { const d = new Date(ms); const p = (x) => String(x).padSt
   check(/can't find the background check/.test(app5.doc.body.textContent) && /it sees: LocalNotifications/.test(app5.doc.querySelector('[data-ring-note]')?.textContent || ''), 'no background check in the app: the button and the card say so, with what Butler does see');
   app5.close();
   const n6 = fakeAndroid();
-  const app6 = loadApp({ fsa: false, ua: 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile ButlerAndroid/9', before: (w) => { w.Capacitor = { isNativePlatform: () => true, Plugins: { LocalNotifications: n6.plugin, BackgroundRunner: { dispatchEvent: async () => { throw new Error('Runner not found: app.butler.home.check'); } } } }; w.localStorage.setItem('dev_ring', '"app"'); } });
+  const app6 = loadApp({ fsa: false, ua: 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile ButlerAndroid/9', before: (w) => { w.Capacitor = { isNativePlatform: () => true, Plugins: { LocalNotifications: n6.plugin,  CapacitorBackgroundRunner: { dispatchEvent: async () => { throw new Error('Runner not found: app.butler.home.check'); } } } }; w.localStorage.setItem('dev_ring', '"app"'); } });
   await tick(50);
   app6.win.eval('setView')('settings');
   await app6.win.eval('Native').peek(true);

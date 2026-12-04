@@ -16,7 +16,7 @@ const fakeApp = () => {
         return { status: 200, data: { access_token: `acc${a.posts.length}`, expires_in: 3600, refresh_token: `ref${a.posts.length}`, scope: 'Files.ReadWrite.AppFolder Tasks.ReadWrite' } };
       },
     },
-    BackgroundRunner: { dispatchEvent: async (o) => { a.dispatched.push(JSON.parse(JSON.stringify(o))); return a.runnerAnswer; } },
+     CapacitorBackgroundRunner: { dispatchEvent: async (o) => { a.dispatched.push(JSON.parse(JSON.stringify(o))); return a.runnerAnswer; } },
     LocalNotifications: {
       createChannel: async () => {}, deleteChannel: async () => {}, getPending: async () => ({ notifications: a.pending || [] }),
       cancel: async () => { a.pending = []; }, schedule: async ({ notifications }) => { a.pending = notifications; a.scheduled = notifications; },
