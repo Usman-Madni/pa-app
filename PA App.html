@@ -10307,11 +10307,21 @@ function ringCard() {
       ${Native.shell >= 3 ? `<p class="sub"><b>Background check</b> (Android runs it about every 15 minutes, with Butler closed)</p>
       ${log.length ? `<ul class="ring-list" data-ring-log>${log.map((e) => `<li><span>${esc(ringRunText(e))}</span><span class="meta">${esc(ringWhen(e.at))}</span></li>`).join('')}</ul>`
     : `<p class="sub" data-ring-log>${Native.shell >= 9 ? 'No runs yet. Android runs it within about 15 minutes of installing; Run the check now to try it at once.' : 'Its log needs the latest Butler app (version 9): download Butler.apk again and install it over this one.'}</p>`}
+      ${Native.runnerNote ? `<p class="sub overdue" data-ring-note>${esc(ringNoteText(Native.runnerNote))}</p>` : ''}
       ${stale ? `<p class="sub overdue" data-ring-stale>Android hasn't run it since ${esc(ringWhen(lastRun))}. The phone may be holding Butler back: Settings › Apps › Butler › Battery › Unrestricted.</p>` : ''}` : ''}
     </div>`;
 }
 // A time for the Ring card: "Today 4:15 pm", "Fri 5 Dec 9:00 am".
 function ringWhen(ms) { return `${fmtDay(toISO(new Date(ms)))} ${fmtTime(localStamp(ms).slice(11))}`; }
+// How Butler's last talk with the background check went (Native.runnerNote), in words.
+function ringNoteText(n) {
+  if (n === 'none') {
+    const seen = Object.keys((window.Capacitor && window.Capacitor.Plugins) || {}).sort().join(', ');
+    return `Butler can't find the background check in this app${seen ? ` (it sees: ${seen})` : ''}.`;
+  }
+  if (n === 'slow') return 'The background check didn\'t answer Butler within 8 seconds.';
+  return `Butler couldn't talk to the background check: ${n}`;
+}
 // One run of the background check, in words (check.js writes its log).
 function ringRunText(e) {
   if (e.r === 'quiet') return 'Nothing for it to ring (To Do rings reminders)';
@@ -10488,17 +10498,26 @@ const Native = {
   // this phone's choice, and the reminders each has given Android.
   RUNNER: 'app.butler.home.check',
   lastPlan: [],
+  // How the last talk with the background check went, for the Ring card (4 Dec: the card showed no runs at all):
+  // '' it answered; 'none' Butler can't find it in this app; 'slow' no answer in time; 'empty' an answer with nothing
+  // in it; anything else is what Android said.
+  runnerNote: '',
+  runnerAt: 0,
   async runnerSync() {
     if (!this.on || this.shell < 3) return;
-    const BR = this.plug('BackgroundRunner');
-    if (!BR) return;
+    let BR = null;
+    try { BR = this.plug('BackgroundRunner'); } catch (e) { this.runnerNote = `finding it: ${(e && e.message) || e}`; return; }
+    if (!BR || typeof BR.dispatchEvent !== 'function') { this.runnerNote = 'none'; return; }
     const given = {};
     for (const n of this.lastPlan) given[n.key] = n.at;
     try {
       // eventAlerts: whether any event has alerts coming (with To Do ringing reminders, the check only goes online for those)
       const details = { auth: OD.auth(), ring: this.ring(), given, channel: this.CHANNEL, eventAlerts: Events.ringList(Date.now(), new Set(), 30).length > 0 };
-      const r = await Promise.race([BR.dispatchEvent({ label: this.RUNNER, event: 'sync', details }), new Promise((ok) => setTimeout(() => ok(null), 3000))]);
-      if (!r || typeof r !== 'object') return;
+      const r = await Promise.race([BR.dispatchEvent({ label: this.RUNNER, event: 'sync', details }), new Promise((ok) => setTimeout(() => ok('slow'), 8000))]);
+      this.runnerAt = Date.now();
+      if (r === 'slow') { this.runnerNote = 'slow'; return; }
+      if (!r || typeof r !== 'object') { this.runnerNote = `empty: ${JSON.stringify(r) ?? String(r)}`.slice(0, 160); return; }
+      this.runnerNote = '';
       const mine = OD.auth();
       if (mine && r.auth && r.auth.refresh && (r.auth.got || 0) > (mine.got || 0)) device.set(OD.AUTH_KEY, r.auth); // it renewed the sign-in
       if (Array.isArray(r.log)) this.runLog = r.log; // its last runs (shell 9), for the Ring card
@@ -10507,7 +10526,7 @@ const Native = {
         this.planned = null;
         this.later();
       }
-    } catch { /* an app without the background check */ }
+    } catch (e) { this.runnerAt = Date.now(); this.runnerNote = String((e && (e.message || e.errorMessage)) || e).slice(0, 200) || 'failed'; }
   },
 
   // The Ring card's checks (4 Dec, to find why a reminder didn't ring with Butler closed): what Butler has given
@@ -10520,7 +10539,7 @@ const Native = {
   async peek(force = false) {
     if (!this.on || (!force && Date.now() - this.peekAt < 10000)) return;
     this.peekAt = Date.now();
-    const before = JSON.stringify([this.held, this.runLog]);
+    const before = JSON.stringify([this.held, this.runLog, this.runnerNote]);
     const LN = this.plugin();
     try {
       const p = LN && await LN.getPending();
@@ -10530,7 +10549,7 @@ const Native = {
       }).sort((a, b) => (a.at || 0) - (b.at || 0));
     } catch { this.held = null; }
     await this.runnerSync();
-    if (state.view === 'settings' && JSON.stringify([this.held, this.runLog]) !== before) render();
+    if (state.view === 'settings' && JSON.stringify([this.held, this.runLog, this.runnerNote]) !== before) render();
   },
   async testRing() {
     const LN = this.plugin();
@@ -10546,9 +10565,11 @@ const Native = {
     render();
   },
   async checkNow() {
-    const BR = this.plug('BackgroundRunner');
-    if (!this.on || this.shell < 3 || !BR) return;
+    if (!this.on || this.shell < 3) return;
     toast('Running the background check…');
+    let BR = null;
+    try { BR = this.plug('BackgroundRunner'); } catch { /* said below */ }
+    if (!BR || typeof BR.dispatchEvent !== 'function') { this.runnerNote = 'none'; toast('Butler can\'t find the background check in this app'); render(); return; }
     try {
       const r = await Promise.race([BR.dispatchEvent({ label: this.RUNNER, event: 'check', details: {} }), new Promise((ok) => setTimeout(() => ok('slow'), 30000))]);
       if (r === 'slow') toast('The check is taking long: look again in a minute');

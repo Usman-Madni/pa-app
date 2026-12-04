@@ -175,6 +175,25 @@ const local = (ms) => { const d = new Date(ms); const p = (x) => String(x).padSt
   check(app4.errors.length === 0, 'no script errors (older app)' + (app4.errors[0] ? ': ' + app4.errors[0] : ''));
   app4.close();
 
+  // Butler can't reach the background check (4 Dec: the card showed no runs, and the button did nothing): it says why.
+  const n5 = fakeAndroid();
+  const app5 = loadApp({ fsa: false, ua: 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile ButlerAndroid/9', before: (w) => { w.Capacitor = { isNativePlatform: () => true, Plugins: { LocalNotifications: n5.plugin } }; w.localStorage.setItem('dev_ring', '"app"'); } });
+  await tick(50);
+  app5.win.eval('setView')('settings');
+  app5.doc.querySelector('[data-action="ring-check"]').click();
+  await tick(50);
+  check(/can't find the background check/.test(app5.doc.body.textContent) && /it sees: LocalNotifications/.test(app5.doc.querySelector('[data-ring-note]')?.textContent || ''), 'no background check in the app: the button and the card say so, with what Butler does see');
+  app5.close();
+  const n6 = fakeAndroid();
+  const app6 = loadApp({ fsa: false, ua: 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile ButlerAndroid/9', before: (w) => { w.Capacitor = { isNativePlatform: () => true, Plugins: { LocalNotifications: n6.plugin, BackgroundRunner: { dispatchEvent: async () => { throw new Error('Runner not found: app.butler.home.check'); } } } }; w.localStorage.setItem('dev_ring', '"app"'); } });
+  await tick(50);
+  app6.win.eval('setView')('settings');
+  await app6.win.eval('Native').peek(true);
+  await tick(20);
+  check(/couldn't talk to the background check: Runner not found/.test(app6.doc.querySelector('[data-ring-note]')?.textContent || ''), 'Android refusing the check: the card shows what it said');
+  check(app6.errors.length === 0, 'no script errors (check unreachable)' + (app6.errors[0] ? ': ' + app6.errors[0] : ''));
+  app6.close();
+
   // --- Not in the app: no switch, desktop notifications as before ---
   const web = loadApp({ fsa: false });
   await tick(50);
