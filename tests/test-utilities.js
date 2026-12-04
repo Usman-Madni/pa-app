@@ -297,6 +297,41 @@ const { loadApp, fakeFile, fakeFolder, submitForm, confirmDone, tick, check, don
   check(/Fuel/.test(doc.querySelector('#modal').textContent) && /Km a litre\s*10/.test(doc.querySelector('#modal').textContent), 'the car\'s sheet shows its fuel');
   win.eval('closeAssetForm')(true);
 
+  // --- Add bill (4 Dec): at the top of the connection's card, and on its bill task before paying ---
+  doc.querySelector('[data-view="utilities"]').click();
+  main().querySelector('[data-util-tab="Gas"]').click();
+  const head = [...main().querySelectorAll('.utility-card')].find((x) => x.textContent.includes(c.name)).querySelector('.util-head');
+  const topAdd = head.querySelector('[data-add-bill]');
+  check(topAdd && topAdd.classList.contains('edit-only') && topAdd.nextElementSibling && topAdd.nextElementSibling.matches('[aria-label^="Edit"]'), 'the card has Add bill at the top, beside its edit pencil (edit-only)');
+  const bt = U.openTask(c);
+  const billsBefore = PA.DB.bills.length;
+  win.eval('openTaskDrawer')(bt.id);
+  const addBtn = doc.querySelector('[data-action="task-add-bill"]');
+  check(addBtn && addBtn.classList.contains('edit-only'), 'a bill task\'s panel has Add bill');
+  bt.attachments = [];
+  addBtn.click();
+  await tick(10);
+  const ab = doc.querySelector('#modal form[data-form="asset-bill"]');
+  check(ab && ab.elements.date.value === '' && !PA.state.openTask, 'it opens the bill pop-up, Paid on empty (not paid yet)');
+  submitForm(win, 'asset-bill', { amount: '5,200' });
+  const early = PA.DB.bills.find((b) => b.task === bt.id);
+  check(PA.DB.bills.length === billsBefore + 1 && early && early.amount === 5200 && early.date === '' && early.utility === c.id, 'saved unpaid, linked to the task');
+  check(!bt.done && U.openTask(c) === bt, 'the task stays open');
+  win.eval('closeAssetForm')(true);
+  win.eval('openTaskDrawer')(bt.id);
+  const shown = doc.querySelector('[data-task-bill][data-action="asset-form"]');
+  check(shown && /Rs 5,200/.test(shown.textContent) && /not paid yet/.test(shown.textContent) && !doc.querySelector('[data-action="task-add-bill"]'), 'the panel then shows the bill (not paid yet) instead of Add bill');
+  win.eval('closeTaskDrawer')();
+  doc.querySelector('[data-view="tasks"]').click();
+  main().querySelector(`[data-action="toggle-task"][data-id="${bt.id}"]`).click();
+  confirmDone(win);
+  await tick(10);
+  const paid = doc.querySelector('#modal form[data-form="asset-bill"]');
+  check(paid && paid.elements.date.value === today && paid.elements.amount.value.replace(/\D/g, '') === '5200' && doc.querySelector('#modal [data-paid-on-tick]'), 'ticking the task opens that same bill with Paid on = the day it was ticked');
+  submitForm(win, 'asset-bill', {});
+  check(PA.DB.bills.length === billsBefore + 1 && early.date === today && bt.done, 'saving marks it paid: no second bill');
+  win.eval('closeAssetForm')(true);
+
   // --- Delete ---
   win.eval('openAssetForm')('utility', { id: c.id });
   doc.querySelector('#modal [data-action="utility-delete"]').click();

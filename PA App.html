@@ -442,6 +442,8 @@ button:disabled { cursor: not-allowed; }
 .more-link .nav-count { margin-left: auto; }
 @media (min-width: 681px) { #more-sheet { display: none; } }
 .trash-row .row { flex-wrap: nowrap; }
+.util-head { flex-wrap: nowrap; align-items: flex-start; }
+.util-head .grow { min-width: 0; }
 .notice-list { padding: 6px 0; }
 .notice-day { padding: 14px 16px 4px; font-size: var(--t-sm); font-weight: 600; color: var(--muted); }
 .notice-row { display: flex; gap: 14px; align-items: baseline; width: 100%; padding: 8px 16px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; }
@@ -6086,7 +6088,8 @@ function finishDonePrompt(data) {
 }
 // What ticking a task goes on to ask, or null: a document's renew task the new expiry date (the next reminder follows
 // from it), an upkeep job's task its log entry (the next round counts from it), rent what came in, a renewal the new
-// term and rent, a utility's bill task what the bill came to (dated the day it was done). The widgets (28 Nov) send
+// term and rent, a utility's bill task what the bill came to (dated the day it was done), or the bill already added for it with Paid on
+// filled in. The widgets (28 Nov) send
 // such a task to Butler to tick instead of ticking it unseen (Native.widgetRows: ask).
 function tickAsks(t) {
   const renewed = t.id.match(/^doc-renew-(.+)-\d{4}-\d{2}-\d{2}$/);
@@ -6095,7 +6098,10 @@ function tickAsks(t) {
   if (t.rental && t.rentKind === 'collect' && DB.rentals.some((r) => r.id === t.rental)) return { form: 'rent-pay', opts: (date) => ({ id: t.rental, month: ymOf(t.due || date), date }) };
   const rentRenew = t.id.match(/^rent-renew-(.+)-\d{4}-\d{2}-\d{2}$/);
   if (rentRenew && DB.rentals.some((r) => r.id === rentRenew[1])) return { form: 'rent-renew', opts: () => ({ id: rentRenew[1] }) };
-  if (t.utility && DB.utilities.some((c) => c.id === t.utility)) return { form: 'bill', opts: (date) => ({ utility: t.utility, task: t.id, date }) };
+  if (t.utility && DB.utilities.some((c) => c.id === t.utility)) {
+    const b = Utilities.billOfTask(t); // added before it was paid (Add bill): that one, to say when it was paid
+    return { form: 'bill', opts: (date) => (b ? { id: b.id, paidOn: date } : { utility: t.utility, task: t.id, date }) };
+  }
   return null;
 }
 
@@ -6476,7 +6482,15 @@ function taskSource(t) {
 }
 function taskSourceRow(t) {
   const src = taskSource(t);
-  return src ? `<section class="p-card"><button class="p-row p-click task-source" data-action="task-source" data-id="${esc(t.id)}"><span class="p-ico">${ic(src.icon)}</span><span class="p-text"><span class="meta">From</span> ${esc(src.label)}</span>${ic('arrow-up-right', 'sm')}</button></section>` : '';
+  if (!src) return '';
+  // A bill task (4 Dec): its bill can be added before paying (saved unpaid, the task stays open); once added, it's shown
+  // here, and ticking the task opens it to say when it was paid.
+  const c = t.utility && DB.utilities.find((x) => x.id === t.utility);
+  const b = c && Utilities.billOfTask(t);
+  const bill = !c ? '' : b
+    ? `<button class="p-row p-click" data-action="asset-form" data-form-type="bill" data-id="${esc(b.id)}" data-task-bill><span class="p-ico">${ic('receipt')}</span><span class="p-text"><span class="meta">Bill</span> ${rupees(Utilities.figures(b).eff)} for ${esc(b.period)}${b.date ? `, paid ${esc(fmtDate(b.date))}` : ', not paid yet'}</span>${ic('arrow-up-right', 'sm')}</button>`
+    : `<button class="p-row p-click edit-only" data-action="task-add-bill" data-id="${esc(t.id)}" data-task-bill><span class="p-ico">${ic('plus')}</span><span class="p-text">Add bill <span class="meta">before paying</span></span></button>`;
+  return `<section class="p-card"><button class="p-row p-click task-source" data-action="task-source" data-id="${esc(t.id)}"><span class="p-ico">${ic(src.icon)}</span><span class="p-text"><span class="meta">From</span> ${esc(src.label)}</span>${ic('arrow-up-right', 'sm')}</button>${bill}</section>`;
 }
 function repeatBlock(t) {
   if (ButlerTasks.is(t)) { // Butler keeps these going itself
@@ -7951,6 +7965,7 @@ const Utilities = {
     const up = this.upkeepSum(b); // upkeep on a fuel bill isn't fuel: the price a litre leaves it out
     return { units, amount, credit, eff, upkeep: up, rate: units ? (amount - up) / units : null, effRate: units ? (eff - up) / units : null };
   }, // the month a bill is for (bills from before: the month paid)
+  billOfTask(t) { return (t && DB.bills.find((b) => b.task === t.id)) || null; }, // the bill added from this task, if any
   bills(c) { return DB.bills.filter((b) => b.utility === c.id).sort((a, b) => this.monthOf(b).localeCompare(this.monthOf(a)) || (b.date || '').localeCompare(a.date || '')); },
   addBill(data) {
     const month = data.month || ymOf(data.date || todayISO());
@@ -8120,6 +8135,7 @@ function utilityCard(c) {
         <span class="tl-mark">${ic(Utilities.icon(c.type))}</span>
         <div class="grow clickable" data-action="asset-form" data-form-type="utility" data-id="${esc(c.id)}"><div class="title"><b>${esc(c.name)}</b> ${whoBadges(c)}</div>
           <div class="meta">${[c.provider, c.account ? `Account ${c.account}` : '', prop ? prop.name : ''].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}</div></div>
+        <button type="button" class="btn small edit-only" data-action="asset-form" data-form-type="bill" data-utility="${esc(c.id)}" data-add-bill>${ic('plus', 'sm')}Add bill</button>
         <button type="button" class="icon-btn" data-action="asset-form" data-form-type="utility" data-id="${esc(c.id)}" aria-label="Edit ${esc(c.name)}" title="Edit">${ic('pencil', 'sm')}</button>
       </div>
       <div class="meta util-task">${t ? `${ic('repeat', 'sm')} <button type="button" class="link-btn inline-link" data-action="files-go" data-key="tasks" data-id="${esc(t.id)}">${esc(fullTitle(t))}</button>${t.due ? `<span>due ${esc(fmtDate(t.due))}</span>` : ''}`
@@ -8127,7 +8143,6 @@ function utilityCard(c) {
       <div class="upkeep-sum"><div><span class="meta">This year</span><b>${rupees(Utilities.sum([c], y))}</b></div><div><span class="meta">Last year</span><b>${rupees(Utilities.sum([c], y - 1))}</b></div>${bills[0] ? `<div><span class="meta">Last bill (${esc(ymLabel(Utilities.monthOf(bills[0])))})</span><b>${rupees(Utilities.figures(bills[0]).eff)}</b></div>` : ''}</div>
       ${Utilities.isFuel(c) && Utilities.fuelParts(c, y).length ? `<div class="meta fuel-parts" data-fuel-parts><b>This year:</b> ${Utilities.fuelParts(c, y).map((p) => `<span>${ic(p.rest ? 'receipt' : p.upkeep ? 'tool' : p.car ? 'car' : 'bolt', 'sm')} ${esc(p.label)} ${rupees(p.amount)}${p.litres ? ` · ${p.litres.toLocaleString('en-IN')} L` : ''}</span>`).join('')}</div>` : ''}
       <div class="value-history">${billsTable(c, 6)}</div>
-      <div class="row edit-only"><button type="button" class="btn small" data-action="asset-form" data-form-type="bill" data-utility="${esc(c.id)}">${ic('plus', 'sm')}Add a bill</button></div>
     </div>`;
 }
 // A fuel bill's "Upkeep on this bill": the cars' upkeep with no cost yet (logged, or ticked and not logged) from the
@@ -8187,7 +8202,7 @@ const perUnit = (v) => (v == null ? '' : rupees(v)); // whole rupees, as a bill 
 function billsTable(c, limit = 0) {
   const all = Utilities.bills(c);
   const bills = limit ? all.slice(0, limit) : all;
-  if (!bills.length) return '<p class="meta" style="margin:0">No bills yet: ticking its bill task asks what it came to, or Add a bill.</p>';
+  if (!bills.length) return '<p class="meta" style="margin:0">No bills yet: ticking its bill task asks what it came to, or Add bill.</p>';
   const u = Utilities.unitsLabel(c.type);
   const credit = all.some((b) => Number(b.credit));
   return `<div class="ledger-wrap"><table class="ledger bills"><thead><tr><th>Month</th>${u ? `<th>${esc(u)}</th>` : ''}<th>Bill</th>${credit ? `<th>${esc(Utilities.creditLabel(c.type).replace(' credit', ''))}</th>` : ''}${u ? '<th>Rate</th>' : ''}${credit ? `<th>Effective bill</th>${u ? '<th>Effective rate</th>' : ''}` : ''}<th>Paid on</th></tr></thead><tbody>
@@ -8207,7 +8222,7 @@ function utilityTop(c) {
       ${Utilities.credit([c], y) ? `<div><span class="meta">${esc(Utilities.creditLabel(c.type).replace(' credit', ''))} saved this year</span><b>${rupees(Utilities.credit([c], y))}</b></div>` : ''}
       ${u && units ? `<div><span class="meta">${esc(u)} this year, rate</span><b>${units.toLocaleString('en-IN')}, ${perUnit(Utilities.sum([c], y) / units)}</b></div>` : ''}
     </div>
-    <div class="row edit-only"><button type="button" class="btn small primary" data-action="asset-form" data-form-type="bill" data-utility="${esc(c.id)}">${ic('plus', 'sm')}Add a bill</button>${sameName(c.type, 'Electricity') ? `<button type="button" class="btn small act" data-action="asset-form" data-form-type="bill-paste" data-id="${esc(c.id)}">${ic('copy', 'sm')}Paste history</button>` : ''}${Utilities.openTask(c) ? '' : `<button type="button" class="btn small" data-action="utility-task" data-id="${esc(c.id)}">${ic('repeat', 'sm')}Make its bill task</button>`}</div></div>`;
+    <div class="row edit-only"><button type="button" class="btn small primary" data-action="asset-form" data-form-type="bill" data-utility="${esc(c.id)}">${ic('plus', 'sm')}Add bill</button>${sameName(c.type, 'Electricity') ? `<button type="button" class="btn small act" data-action="asset-form" data-form-type="bill-paste" data-id="${esc(c.id)}">${ic('copy', 'sm')}Paste history</button>` : ''}${Utilities.openTask(c) ? '' : `<button type="button" class="btn small" data-action="utility-task" data-id="${esc(c.id)}">${ic('repeat', 'sm')}Make its bill task</button>`}</div></div>`;
 }
 function utilityMain(c) {
   const t = Utilities.openTask(c);
@@ -9110,9 +9125,10 @@ function drawAssetForm() {
     if (!c) return closeAssetForm();
     const t = f.task && DB.tasks.find((x) => x.id === f.task);
     const last = Utilities.bills(c)[0];
-    const v = b ? { ...b, month: Utilities.monthOf(b) } : { date: f.date || '', month: t && t.due ? Utilities.forMonth(c, ymOf(t.due)) : ymOf(f.date || todayISO()), amount: '', note: '' };
+    const v = b ? { ...b, month: Utilities.monthOf(b), date: b.date || f.paidOn || '' } : { date: f.date || '', month: t && t.due ? Utilities.forMonth(c, ymOf(t.due)) : ymOf(f.date || todayISO()), amount: '', note: '' };
     $('#modal').innerHTML = box(b ? `${c.name}: ${b.period}` : `What did the ${c.type.toLowerCase()} bill come to?`, `
       <p class="meta" style="margin:0">${esc(c.name)}${last && !b ? `. Last one: ${rupees(last.amount)} (${esc(last.period)})` : ''}</p>
+      ${b && f.paidOn && !b.date ? '<p class="banner" style="margin:0" data-paid-on-tick>Paid? Paid on is the day you ticked its task. Save to mark it paid.</p>' : ''}
       <div class="row">
         <label class="field grow">Bill<input class="input" ${amountAttrs(v.amount)} name="amount" placeholder="Leave empty to skip"></label>
         ${Utilities.unitsLabel(c.type) ? `<label class="field">${esc(Utilities.unitsLabel(c.type))}<input class="input" ${amountAttrs(v.units || '')} name="units"></label>` : ''}
@@ -11769,7 +11785,7 @@ function checkReminders() {
 // ===================== Events =====================
 const EDIT_ACTIONS = new Set([
   'toggle-task', 'delete-task', 'undo-delete', 'select-mode', 'select-cancel', 'select-task', 'select-all', 'bulk-done', 'bulk-delete', 'trash-restore', 'trash-forget', 'trash-empty', 'clear-done', 'delete-event', 'new-note', 'delete-note',
-  'toggle-myday', 'toggle-step', 'delete-step', 'promote-step',
+  'toggle-myday', 'task-add-bill', 'toggle-step', 'delete-step', 'promote-step',
   'toggle-label', 'rename-bucket', 'delete-bucket', 'bucket-left', 'bucket-right', 'rename-label', 'delete-label',
   'repeat-day', 'at-folder', 'at-reconnect', 'at-tidy', 'remove-attach', 'board-add', 'delete-reminder', 'clear-time',
   'rename-attach', 'toggle-keep', 'edit-reminder', 'new-task', 'duplicate-task', 'clear-due', 'clear-repeat', 'clear-done-time',
@@ -12092,6 +12108,7 @@ document.addEventListener('click', (e) => {
     case 'open-doc': openAssetForm('doc', { id }); break;
     case 'files-go': filesGo(btn.dataset.key, id); break;
     case 'plain-remove': plainRemove(id); break;
+    case 'task-add-bill': { const t = DB.tasks.find((x) => x.id === id); if (t && t.utility) { closeTaskDrawer(); closeAssetForm(true); openAssetForm('bill', { utility: t.utility, task: t.id, date: '' }); } break; }
     case 'task-source': { const t = DB.tasks.find((x) => x.id === id); const src = t && taskSource(t); if (src) { closeTaskDrawer(); closeAssetForm(true); src.go(); } break; }
     case 'viewer-go': Viewer.close(); closeAssetForm(true); filesGo(btn.dataset.key, id); break;
     case 'utility-task': utilityMakeTask(id); break;
