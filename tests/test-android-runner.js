@@ -19,6 +19,9 @@ function runner({ file, renew = true, offline = false } = {}) {
     CapacitorNotifications: { schedule: (list) => { if (!Array.isArray(list)) throw new Error('options must be an array'); r.shown.push(...list); } },
     fetch: async (url, opts = {}) => {
       r.calls.push({ url, opts });
+      // Android's fetch here has no default method (4 Dec: every run stopped with "Expected one of [OPTIONS, GET, …]
+      // but was undefined"), so each call must name one
+      if (!['GET', 'POST'].includes(opts.method)) throw new Error(`Expected one of [OPTIONS, GET, HEAD, POST, PUT, DELETE, TRACE, PATCH] but was ${opts.method}`);
       if (offline) throw new Error('Network is unreachable');
       if (url.startsWith('https://login.microsoftonline.com/')) {
         if (!renew) return { status: 400, json: async () => ({ error: 'invalid_grant' }) };

@@ -13,6 +13,7 @@
 //   log      — its last runs (4 Dec, to find why a reminder didn't ring): [{at, r, n, g, next, e}], newest last;
 //              r: 'quiet' (nothing for it to ring), 'out' (not signed in), 'nofile' (couldn't read the data file),
 //              'ok' (read: n in the ring list, g given to Android now, next the soonest coming) or 'err' (e: what broke)
+// Every fetch names its method: this engine's fetch has no default (4 Dec: without one every run stopped).
 // Shipped inside the APK: a change here needs a new APK (the workflow builds one on any change in android-app/).
 
 var CLIENT_ID = '011c6ecd-2984-4293-a6be-c83ebba20855'; // Butler's (not a secret)
@@ -94,12 +95,12 @@ async function signIn(now) {
 // The data file: its details first (which hold a short-lived download link, so no redirect needs following), then it.
 async function readFile(access) {
   for (var i = 0; i < FILES.length; i++) {
-    var meta = await fetch(GRAPH + '/me/drive/special/approot:/' + FILES[i], { headers: { Authorization: 'Bearer ' + access } });
+    var meta = await fetch(GRAPH + '/me/drive/special/approot:/' + FILES[i], { method: 'GET', headers: { Authorization: 'Bearer ' + access } });
     if (!okStatus(meta)) continue;
     var m = await bodyOf(meta);
     var link = m && m['@microsoft.graph.downloadUrl'];
     if (!link) continue;
-    var res = await fetch(link, {});
+    var res = await fetch(link, { method: 'GET' });
     if (okStatus(res)) return bodyOf(res);
   }
   return null;
