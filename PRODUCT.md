@@ -5,7 +5,7 @@ labels), a calendar of tasks and events, notes, and attached files. It is meant 
 holds personal documents, assets and finances. The file is `PA App.html`; the name people see is **Butler**.
 
 **Who uses it.** Its owner, every day, on a Windows laptop (Chrome, installed as an app) and an Android phone (from the
-GitHub Pages link). Reminders reach the phone through Microsoft To Do.
+GitHub Pages link). Reminders ring on the phone through the Butler app.
 
 **Mode.** Operate: an app worked in daily. Scanability, consistency and speed come before expression; the character
 lives in precise details (type, colour, icons, states), not in decoration.

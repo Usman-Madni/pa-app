@@ -1,6 +1,6 @@
 // Phone editing, stage B: the phone signs in to Microsoft with access to PA App's own OneDrive folder only
 // (Apps › PA App) and reads the data file straight from there — always the latest, no picking. It stays
-// read-only. The laptop is untouched (its To Do sign-in is separate) and says clearly when the file has moved.
+// read-only. The laptop is untouched and says clearly when the file has moved.
 const { loadApp, fakeFile, tick, check, done } = require('./helpers');
 
 function fakeOneDrive() {
@@ -48,10 +48,10 @@ const dataFile = (title, savedFrom = 'Laptop') => ({
   doc.querySelector('#banner [data-action="od-connect"]').click();
   await tick(50);
   const ap = new URL(popup.location.href).searchParams;
-  check(ap.get('scope') === 'Files.ReadWrite.AppFolder Tasks.ReadWrite offline_access', 'it asks only for PA App\'s own OneDrive folder (not all your files), and To Do: one sign-in for both');
+  check(ap.get('scope') === 'Files.ReadWrite.AppFolder offline_access', "it asks only for PA App's own OneDrive folder (not all your files; To Do no more since 4 Dec)");
   popup.location.href = `http://localhost/?code=c1&state=${ap.get('state')}`;
   await tick(400);
-  check(win.localStorage.getItem('dev_odAuth') && !win.localStorage.getItem('dev_msAuth'), 'its tokens are kept apart from the To Do sign-in');
+  check(win.localStorage.getItem('dev_odAuth') && !win.localStorage.getItem('dev_msAuth'), 'its tokens are kept as the OneDrive sign-in (dev_odAuth)');
 
   // --- Folder still empty: say where to put the file ---
   await tick(50);

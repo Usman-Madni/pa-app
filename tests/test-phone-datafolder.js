@@ -51,7 +51,6 @@ const toasts = (app) => [...app.doc.querySelectorAll('.toast')].map((x) => x.tex
 const open = async (g, extra = {}) => {
   const app = loadApp({ fsa: false, fetch: g.fetch, storage: signedIn, ...extra });
   app.PA.OD.SAVE_MS = 10;
-  app.PA.TD.soon = () => {};
   await tick(300);
   return app;
 };

@@ -57,7 +57,6 @@ const col = (app, id) => app.doc.querySelector(`[data-bucket-col="${id}"]`);
   const app = loadApp({ fsa: false, fetch: g.fetch, storage: signedIn });
   const { win, doc, PA } = app;
   PA.OD.SAVE_MS = 10;
-  PA.TD.soon = () => {};
   const TD = win.eval('TouchDrag');
   TD.HOLD_MS = 30;
   await tick(100);

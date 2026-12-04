@@ -53,7 +53,7 @@ Someone a task, note or event belongs to: you, or someone you added (a family me
 _Avoid_: user, account (until people sign in themselves), owner
 
 **You**:
-The person this app belongs to, always there and never removed. Anything with no people is yours. Only tasks you're on remind you and go to your To Do.
+The person this app belongs to, always there and never removed. Anything with no people is yours. Only tasks you're on remind you.
 _Avoid_: me (in what the app says), self
 
 **Showing**:
@@ -170,8 +170,8 @@ A phone, tablet or browser that can open the data file but never change it.
 _Avoid_: viewer, mobile mode
 
 **Phone reminders**:
-The copy of every open task in a "PA App" list in Microsoft To Do, which does the notifying on the phone and sends ticks and edits back.
-_Avoid_: To Do sync (in conversation), push notifications
+The Butler app ringing each coming reminder, and events' alerts, on the phone, even when Butler is closed (until 4 Dec 2026 a "PA App" list in Microsoft To Do did it).
+_Avoid_: push notifications
 
 ## Around the app
 

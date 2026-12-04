@@ -45,7 +45,6 @@ const backupPuts = (g) => g.calls.filter((c) => c.method === 'PUT' && /Backups/.
   const { win, doc, PA } = app;
   g.win = win;
   PA.OD.SAVE_MS = 10;
-  PA.TD.soon = () => {}; // To Do has its own tests
   await tick(100);
   check(PA.state.phone && !PA.state.readOnly, 'signed in and editing on the phone');
   check(backupPuts(g).length === 0, 'only reading: no backup yet');

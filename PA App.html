@@ -1322,7 +1322,7 @@ const hiddenTask = (t) => PendingDelete.has(t.id) || !People.shows(t);
 // the phone can never each make their own you); a record with no people is yours, so records from before People need
 // no change. DB.people holds everyone else and, once you've named yourself, you: {id, name, zakat}, zakat being the
 // person's zakat day as an Islamic date {day 1-30, month 1-12} or null. Which person this device shows ('all' or an
-// id, dev_person) is per device. Only tasks that include you go to To Do and remind here.
+// id, dev_person) is per device. Only tasks that include you remind here.
 const ME = 'me';
 const HIJRI_MONTHS = ['Muharram', 'Safar', "Rabi' al-awwal", "Rabi' al-thani", 'Jumada al-ula', 'Jumada al-akhirah', 'Rajab', "Sha'ban", 'Ramadan', 'Shawwal', "Dhu al-Qa'dah", 'Dhu al-Hijjah'];
 const People = {
@@ -2987,8 +2987,7 @@ const fmtWeight = (a) => (a.unit === 'tola' ? `${fmtTola(Assets.tola(a))} (${fmt
 
 // The Bin: deleted things, kept 30 days, newest first: tasks and notes (after their Undo runs out, PendingDelete),
 // and assets, documents, rates, zakat records and payments (straight away, with an Undo that takes them back out,
-// `discard`). Restore puts one back as it was (a task's link to To Do is cleared: To Do links it again if its copy is
-// still there, or gets a new one); Delete forever and Empty Bin remove them for good; anything older than 30 days
+// `discard`). Restore puts one back as it was; Delete forever and Empty Bin remove them for good; anything older than 30 days
 // goes by itself. The Bin is shared data (both devices see it).
 const TRASH_KINDS = {
   tasks: { name: 'Task', icon: 'list-check' }, notes: { name: 'Note', icon: 'notes' }, assets: { name: 'Asset', icon: 'wallet' },
@@ -3044,7 +3043,7 @@ const Trash = {
     DB.trash = DB.trash.filter((x) => x.id !== id);
     if (!DB[e.kind].some((x) => x.id === e.item.id)) {
       const item = { ...e.item };
-      if (e.kind === 'tasks') { item.todo = null; DB.tasks.push(normalizeTask(item)); } else DB[e.kind].push(item);
+      if (e.kind === 'tasks') DB.tasks.push(normalizeTask(item)); else DB[e.kind].push(item);
       if (e.kind === 'rates') DB.rates.sort(byDate);
     }
     changed(e.kind, 'trash');
@@ -3191,7 +3190,7 @@ const SCHEMA = {
     ['priority', 'Priority', 'text'], ['progress', 'Progress', 'text'], ['bucket', 'Bucket', 'ref:buckets'], ['labels', 'Labels', 'refs:labels'], ['people', 'Whose', 'people'],
     ['repeat', 'Repeat', 'obj'], ['reminders', 'Reminders', 'list'], ['checklist', 'Checklist', 'list'], ['attachments', 'Files', 'list'], ['notes', 'Notes', 'text', false],
     ['myDay', 'My Day', 'date', false], ['completedAllDay', 'Done on a day', 'bool', false], ['seriesId', 'Series', 'text', false], ['seriesIndex', 'Copy', 'num', false], ['spawnedNext', 'Next copy', 'text', false],
-    ['todo', 'To Do', 'obj', false], ['fileTo', 'Files go to', 'text', false], ['utility', 'Connection', 'ref:utilities', false], ['rental', 'Agreement', 'ref:rentals', false], ['rentKind', 'Rent task', 'text', false],
+    ['fileTo', 'Files go to', 'text', false], ['utility', 'Connection', 'ref:utilities', false], ['rental', 'Agreement', 'ref:rentals', false], ['rentKind', 'Rent task', 'text', false],
     ['spawnSig', 'Next copy as made', 'obj', false], ['created', 'Added', 'ms', false]] },
   events: { label: 'Events', kind: 'entry', fields: [['title', 'Title', 'text'], ['kind', 'Kind', 'text'], ['date', 'Date', 'date'], ['time', 'Time', 'text'], ['end', 'Ends', 'date', false], ['endTime', 'End time', 'text', false],
     ['place', 'Place', 'text'], ['repeat', 'Repeats', 'obj', false], ['alerts', 'Alerts', 'list', false], ['notes', 'Notes', 'text', false], ['attachments', 'Files', 'list'], ['uid', 'Imported as', 'text', false], ['people', 'Whose', 'people']] },
@@ -3261,7 +3260,6 @@ const TASK_DEFAULTS = {
   seriesIndex: 1,     // which copy of a repeating task this is (1 = the first) — for "ends after N times"
   attachments: [],    // {id, name, file, size, type, added} — file is the name inside the attachments folder
   period: '',         // the "moving part" shown after the title, e.g. "Oct 26" → "Phone bill (Oct 26)"; moves forward with each repeat
-  todo: null,         // its copy in Microsoft To Do: {id, base} (base = how both sides looked after the last sync), {removed:true}, or null — see TD
 };
 function normalizeTask(t) {
   const n = { ...TASK_DEFAULTS, ...t };
@@ -3274,6 +3272,7 @@ function normalizeTask(t) {
   }
   delete n.remind;
   delete n.notified;
+  delete n.todo; // its link to a copy in Microsoft To Do, until 4 Dec (Butler rings reminders itself now)
   return n;
 }
 
@@ -3291,7 +3290,7 @@ const DB = {
     try { localStorage.setItem('pa_' + k, JSON.stringify(this[k])); } catch { toast('Could not save in this browser: storage is full or blocked'); }
   },
   exportAll() { return Object.fromEntries(DATA_KEYS.map((k) => [k, this[k]])); },
-  loads: 0, // how many times everything was replaced (a sync in progress checks it: its tasks are old copies then)
+  loads: 0, // how many times everything was replaced
   importAll(data) {
     if (!data || !REQUIRED_KEYS.every((k) => Array.isArray(data[k]))) throw new Error('This file has no PA App data in it');
     this.loads++;
@@ -3476,8 +3475,7 @@ function changed(...keys) {
   if (Stamps.touch(keys) && !keys.includes('deleted')) keys = [...keys, 'deleted'];
   keys.forEach((k) => DB.persist(k));
   if (state.phone) OD.markDirty(); else DF.markDirty();
-  if (keys.includes('tasks')) { TD.tasksChanged(); Native.later(); }
-  else if (keys.includes('events')) Native.later(); // an event's alerts ring through the Android app too // To Do's copy, and the Android app's reminders, follow
+  if (keys.includes('tasks') || keys.includes('events')) Native.later(); // the Android app's reminders (and events' alerts) follow
   if (keys.some((k) => FILE_KEYS.has(k))) AT.later(); // a person, owner or name changed: files follow to their folder
 }
 // A path in someone's Vault ('Me/Vault/…'): those files show in the Vault's own view.
@@ -3545,7 +3543,7 @@ const state = {
   selectedDay: todayISO(),
   // A phone: a phone or tablet (even one whose Chrome can write files — it must never make a second copy), a browser
   // that can't write files (Safari, Firefox), or ?readonly in the address. It reaches the data file through OneDrive,
-  // never a file of its own, and leaves files, the To Do sync and the data-file settings to the laptop.
+  // never a file of its own, and leaves files and the data-file settings to the laptop.
   phone: isPhone() || typeof window.showOpenFilePicker !== 'function' || params.has('readonly'),
   // Can't change anything right now: a phone that isn't signed in to OneDrive and online with the file read
   // (OD.canEdit), or ?readonly. Starts true on a phone; OD.refreshMode() opens editing up.
@@ -3673,7 +3671,6 @@ const DF = {
       }
     } catch (e) { this.fail(e); } finally {
       renderStatus();
-      if (this.status === 'ok') TD.soon(); // To Do waits for the data file (e.g. Reconnect after a restart)
     }
   },
 
@@ -4938,10 +4935,7 @@ function statusBanner() {
     case 'error':
       return `<div class="banner error"><span>Couldn't save to the data file: ${esc(DF.error)}</span><button class="btn small" data-action="df-retry">Try again</button></div>`;
     default:
-      return TD.needsSignIn()
-        ? `<div class="banner warn"><span>${ic('device-mobile')}<span>Phone reminders are paused: Microsoft asks you to sign in again about once a day.</span></span>
-          <button class="btn small primary" data-action="td-connect">Sign in</button></div>`
-        : '';
+      return '';
   }
 }
 
@@ -4965,10 +4959,9 @@ const presetReminder = (key) => {
 };
 
 const localStamp = (ms) => { const d = new Date(ms); return `${toISO(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; }; // 'YYYY-MM-DDTHH:mm', as tasks keep times
-const sameMinute = (a, b) => a != null && b != null && Math.round(a / 60000) === Math.round(b / 60000);
 
-// Every rule about a task's reminders: when each goes off, its wording, which are due, the next one still to come
-// (the one To Do holds), and what happens to them when the due date changes or the task is copied. Nothing here
+// Every rule about a task's reminders: when each goes off, its wording, which are due, the ones the Android app
+// rings, and what happens to them when the due date changes or the task is copied. Nothing here
 // shows anything; changes report {ok, note} like TaskEdit, and the caller calls changed().
 const Reminders = {
   // When it goes off (ms), or null: a relative one needs a due date.
@@ -5023,19 +5016,6 @@ const Reminders = {
       c.fired = new Date(c.at).getTime() <= now;
       return c;
     });
-  },
-  // An exact-time reminder at ms, as To Do gives them; one already past counts as gone off.
-  exact(ms, now = Date.now()) { return { id: uid(), kind: 'at', at: localStamp(ms), fired: ms <= now }; },
-  // The next one still to come (ms) or null. To Do holds one reminder per task: this is the one it's sent.
-  next(t, now = Date.now()) {
-    const times = t.reminders.filter((r) => !r.fired).map((r) => this.time(t, r)).filter((x) => x != null && x > now);
-    return times.length ? Math.min(...times) : null;
-  },
-  // To Do changed or turned off the one it held (sent = its time, ms): that one is done with, and a new time there
-  // becomes an exact-time reminder here. The next one here still goes to To Do after it.
-  fromToDo(t, sent, newTime) {
-    for (const r of t.reminders) if (sameMinute(this.time(t, r), sent)) r.fired = true;
-    if (newTime != null && !t.reminders.some((r) => sameMinute(this.time(t, r), newTime))) t.reminders.push(this.exact(newTime)); // never twice
   },
   // Each reminder still to come on a task you're on, soonest first: [{key: '<task>:<reminder>', at (ms), title, body,
   // task}]. The Android app rings these; every save also writes the next RING_DAYS of them into the data file
@@ -5733,7 +5713,7 @@ function peopleCard() {
   return `
     <div class="card" id="people-card">
       <h2>People</h2>
-      <p class="sub">Tasks, notes and events can belong to one or more people. Once there's someone besides you, pick whose things to show at the top of the sidebar (on a phone, above the page). Only tasks that include you go to To Do. The zakat day is an Islamic date, used by Zakat.</p>
+      <p class="sub">Tasks, notes and events can belong to one or more people. Once there's someone besides you, pick whose things to show at the top of the sidebar (on a phone, above the page). Only tasks that include you remind you. The zakat day is an Islamic date, used by Zakat.</p>
       ${People.list().map((p) => `
         <div class="person-row" data-person-row="${esc(p.id)}">
           ${avatar(p.id)}
@@ -6337,18 +6317,18 @@ const Series = {
   },
 
   nextOf(t) { return (t.spawnedNext && DB.tasks.find((x) => x.id === t.spawnedNext)) || null; },
-  // Untouched = still as it was made (reminders going off, being sent to To Do and being saved don't count).
+  // Untouched = still as it was made (reminders going off and being saved don't count).
   untouched(x) { return !x.done && !!x.spawnSig && this.sig(x) === x.spawnSig; },
   sig(x) {
-    const { spawnSig, todo, updated, ...rest } = x;
+    const { spawnSig, updated, ...rest } = x;
     return JSON.stringify({ ...rest, reminders: x.reminders.map(({ fired, ...r }) => r) });
   },
-  // A new task from t: not done and not started, steps unticked, reminders ready to go off again, no To Do link;
+  // A new task from t: not done and not started, steps unticked, reminders ready to go off again;
   // `extra` on top.
   fresh(t, extra) {
     const c = normalizeTask(JSON.parse(JSON.stringify(t)));
     delete c.spawnSig;
-    Object.assign(c, { id: uid(), done: false, completedAt: 0, completedAllDay: false, progress: 'not', spawnedNext: '', created: Date.now(), todo: null }, extra);
+    Object.assign(c, { id: uid(), done: false, completedAt: 0, completedAllDay: false, progress: 'not', spawnedNext: '', created: Date.now() }, extra);
     c.checklist = c.checklist.map((s) => ({ ...s, id: uid(), done: false }));
     c.reminders = Reminders.copy(c.reminders);
     return c;
@@ -6359,7 +6339,6 @@ const Series = {
     if (endModeOf(t.repeat) === 'count' && index >= (t.repeat.count || 1)) return null; // that was the last one
     const due = nextDue(t, doneAt);
     if (!due) return null; // the repeat's end date has passed
-    // Its own To Do task comes with it (todo: null): it must never update the previous one's.
     const copy = this.fresh(t, { due, myDay: '', seriesId: t.seriesId || t.id, seriesIndex: index + 1 });
     if (t.period && t.due) copy.period = rollPeriod(t.period, parseISO(t.due.slice(0, 10)), parseISO(due.slice(0, 10))); // the title never changes
     // An exact-time reminder moves by as many days as the due date did.
@@ -7776,7 +7755,7 @@ const Utilities = {
   forMonth(c, dueYm) { return ymAdd(dueYm, c.billFor === 'after' ? -1 : c.billFor === 'before' ? 1 : 0); },
   periodOf(c, dueYm) { return monthTag(this.forMonth(c, dueYm)); },
   // Its bill task: monthly on its bill day, named for the month the bill is for ("Gas bill (Oct 26)", due 5 Nov), a
-  // reminder at 9 am (it reaches To Do), its files to the Vault.
+  // reminder at 9 am, its files to the Vault.
   makeTask(c, day = c.billDay) {
     if (day) c.billDay = day === 'last' ? 'last' : this.dayNum(day);
     let due = this.dateIn(ymOf(todayISO()), c.billDay);
@@ -10271,12 +10250,10 @@ function dataFileCard() {
     <button class="btn" data-action="df-backup-folder">${DF.backupDir ? 'Change backup folder' : 'Choose backup folder'}</button>`;
 }
 
-// The Android app's own reminders: which rings them on this phone, To Do or Butler.
+// The Android app rings reminders itself (since 4 Dec the only way: To Do is gone).
 function ringCard() {
-  const app = Native.ring() === 'app';
-  const soon = app ? Native.plan() : [];
-  const state_ = !app ? 'To Do rings your reminders on this phone, as before.'
-    : Native.allowed === 'denied' ? 'Android has notifications turned off for Butler: turn them on in the phone\'s Settings › Apps › Butler › Notifications.'
+  const soon = Native.plan();
+  const state_ = Native.allowed === 'denied' ? 'Android has notifications turned off for Butler: turn them on in the phone\'s Settings › Apps › Butler › Notifications.'
       : soon.length ? `Butler rings them, even when it's closed. Next: <b>${esc(soon[0].title)}</b>, ${esc(ringWhen(soon[0].at))}.`
         : 'Butler rings them, even when it\'s closed. None coming up.';
   Native.peek(); // what Android holds and the check's log, looked at again now and then while Settings is open
@@ -10285,14 +10262,8 @@ function ringCard() {
   const lastRun = Native.runLog.length ? Native.runLog[Native.runLog.length - 1].at : 0;
   const stale = lastRun && Date.now() - lastRun > 3600000;
   return `
-    <h2>Ring reminders from</h2>
-    <p class="sub">On this phone only. Reminders added on another device ring here once Butler has opened since.</p>
-    <div class="row"><select class="input" data-input="ring" aria-label="Ring reminders from">
-      <option value="todo"${app ? '' : ' selected'}>To Do</option>
-      <option value="app"${app ? ' selected' : ''}>Butler app</option>
-    </select></div>
+    <h2>Reminders</h2>
     <p class="sub">${state_}</p>
-    ${app ? '<p class="sub">To Do still rings too unless you turn off its notifications on this phone (or unlink it from the Reminder app).</p>' : ''}
     ${Native.ringError ? `<p class="sub overdue">Android said: ${esc(Native.ringError)}</p>` : ''}
     <div class="ring-checks" data-ring-checks>
       <h3>Is it ringing?</h3>
@@ -10327,7 +10298,7 @@ function ringNoteText(n) {
 }
 // One run of the background check, in words (check.js writes its log).
 function ringRunText(e) {
-  if (e.r === 'quiet') return 'Nothing for it to ring (To Do rings reminders)';
+  if (e.r === 'quiet') return 'Nothing for it to ring (an older Butler page set To Do to ring them)';
   if (e.r === 'out') return 'Not signed in to OneDrive: open Butler and sign in';
   if (e.r === 'nofile') return 'Couldn\'t read the data file';
   if (e.r === 'err') return `Stopped: ${e.e || 'something broke'}`;
@@ -10359,7 +10330,6 @@ function renderSettings() {
     <section class="settings-group" aria-labelledby="sg-remind">
       <h2 class="settings-h" id="sg-remind">Reminders and this device</h2>
       <div class="grid settings-grid">
-        ${todoCard()}
         <div class="card">
           ${Native.on ? ringCard() : `<h2>Reminders here</h2>
           <p class="sub">Desktop notifications fire while the app is open in a tab.</p>
@@ -10391,22 +10361,10 @@ function renderSettings() {
     </section>`;
 }
 
-// ===================== Phone reminders (Microsoft To Do) =====================
-// Every open task is copied to a "PA App" list in the user's Microsoft To Do, whose phone app does the notifying
-// (and passes it on to the phone's own reminder app), even with this computer off. Only edit devices sync.
-// Sign-in: OAuth code flow with PKCE in a pop-up, no library. Tokens stay on this device (dev_msAuth), never in
-// the data file. A synced task keeps t.todo = {id, base}: its To Do task and how both sides looked after the last
-// sync (TD.fields), so a field that differs from base was changed on that side. Changes made in To Do (ticks,
-// edits) come back here; a field changed on both sides keeps this app's version. Tasks added to the list in To Do
-// come in as new tasks. {removed: true} = deleted in To Do; it stays here and isn't sent again.
-const utcStamp = (ms) => { const d = new Date(ms); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:00`; };
-// A Graph date {dateTime: '2026-10-29T19:00:00.0000000', timeZone: 'UTC'} as an exact moment (ms), or null.
-const graphMs = (d) => {
-  if (!d || !d.dateTime) return null;
-  const ms = Date.parse(d.dateTime.slice(0, 19) + (/^utc$/i.test(d.timeZone || 'UTC') ? 'Z' : ''));
-  return Number.isNaN(ms) ? null : ms;
-};
-const shortHash = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+// ===================== Microsoft sign-in =====================
+// The phone's OneDrive sign-in (OD) is built on MS: OAuth code flow with PKCE, no library. Tokens stay on this device
+// (dev_odAuth), never in the data file. (Until 4 Dec this also kept a "PA App" list in Microsoft To Do; Butler now
+// rings reminders itself, so that's gone.)
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 // ===================== The Android app =====================
@@ -10428,7 +10386,8 @@ const Native = {
     try { pending = JSON.parse(sessionStorage.getItem(this.SIGN_IN) || 'null'); sessionStorage.removeItem(this.SIGN_IN); } catch { /* none */ }
     const back = new URLSearchParams(this.from);
     if (!pending) return; // not one we started (an old link, or another tab's)
-    const who = pending.key === OD.AUTH_KEY ? OD : TD;
+    if (pending.key !== OD.AUTH_KEY) return; // a sign-in from before 4 Dec (To Do's): nothing to finish
+    const who = OD;
     try {
       if (back.get('error')) throw new Error(back.get('error_description') || back.get('error'));
       if (back.get('state') !== pending.check) throw new Error('The sign-in answer didn\'t match. Try again');
@@ -10441,8 +10400,8 @@ const Native = {
   },
   from: location.search, // the address as the page opened, before finishSignIn tidies it
 
-  // Reminders rung by the phone itself (round 2). dev_ring: 'todo' (To Do rings them, as before) or 'app' (Butler hands
-  // each coming reminder to Android, which rings it even with Butler closed). Only inside the app.
+  // Reminders rung by the phone itself (round 2): Butler hands each coming reminder to Android, which rings it even with
+  // Butler closed. Only inside the app. (Until 4 Dec a phone could leave them to To Do instead: dev_ring.)
   RING_MAX: 60, // the soonest ones; Android keeps only so many alarms per app, and Butler re-plans each time it opens
   planned: null, // what Android was last given, so it's only re-planned when something changed
   allowed: '', // 'granted' / 'denied' / 'prompt': whether Android lets Butler show notifications
@@ -10474,7 +10433,8 @@ const Native = {
     this.pending = null;
     if (!pending) return; // not one we started
     const back = new URLSearchParams(String(url).split('?')[1] || '');
-    const who = pending.key === OD.AUTH_KEY ? OD : TD;
+    if (pending.key !== OD.AUTH_KEY) return; // a sign-in from before 4 Dec (To Do's): nothing to finish
+    const who = OD;
     try {
       if (back.get('error')) throw new Error(back.get('error_description') || back.get('error'));
       if (back.get('state') !== pending.check) throw new Error('The sign-in answer didn\'t match. Try again');
@@ -10521,7 +10481,7 @@ const Native = {
     const given = {};
     for (const n of this.lastPlan) given[n.key] = n.at;
     try {
-      // eventAlerts: whether any event has alerts coming (with To Do ringing reminders, the check only goes online for those)
+      // ring: always 'app' now (the check still knows 'todo' from before 4 Dec); eventAlerts: whether any event has alerts coming
       const details = { auth: OD.auth(), ring: this.ring(), given, channel: this.CHANNEL, tz: new Date().getTimezoneOffset(), eventAlerts: Events.ringList(Date.now(), new Set(), 30).length > 0 };
       const r = await Promise.race([BR.dispatchEvent({ label: this.RUNNER, event: 'sync', details }), new Promise((ok) => setTimeout(() => ok('slow'), 8000))]);
       this.runnerAt = Date.now();
@@ -10720,7 +10680,7 @@ const Native = {
   },
 
   leave() { const App = this.plug('App'); Promise.resolve(App && App.minimizeApp && App.minimizeApp()).catch(() => {}); },
-  ring() { return this.on && device.get('ring', 'todo') === 'app' ? 'app' : 'todo'; },
+  ring() { return this.on ? 'app' : ''; }, // what the background check is told rings reminders: Butler, inside the app
   plugin() {
     const c = window.Capacitor;
     if (!c) return null;
@@ -10742,7 +10702,7 @@ const Native = {
       .map((n) => ({ ...n, id: this.numId(n.key) }));
   },
   runnerGave: {}, // {key: at} the background check gave Android (from its last report)
-  // Gives Android the reminders to ring (none when To Do rings them), replacing what it had. One at a time, so two
+  // Gives Android the reminders to ring, replacing what it had. One at a time, so two
   // never cross and double up.
   schedule() {
     this.queue = (this.queue || Promise.resolve()).then(() => this.replan()).catch(() => {});
@@ -10751,7 +10711,7 @@ const Native = {
   async replan() {
     const LN = this.plugin();
     if (!this.on || !LN) return;
-    const list = this.plan().filter((n) => this.ring() === 'app' || n.event); // To Do can't hold events: their alerts ring here either way
+    const list = this.plan();
     const sig = JSON.stringify(list.map((n) => [n.id, n.at, n.title, n.body]));
     if (sig === this.planned) return;
     try {
@@ -10766,7 +10726,7 @@ const Native = {
       this.lastPlan = list;
       this.ringError = '';
     } catch (e) { this.ringError = (e && e.message) || String(e); return; }
-    this.runnerSync(); // the background check learns what Android now has (and this phone's choice)
+    this.runnerSync(); // the background check learns what Android now has
   },
   // Android's default channel is quiet (no sound, no pop-up); reminders get a loud one of their own. Made before the
   // first reminder, and on opening when the phone rings them, since the background check can't make one.
@@ -10798,14 +10758,6 @@ const Native = {
     this.schedule();
     this.widgets();
   },
-  async setRing(v) {
-    device.set('ring', v === 'app' ? 'app' : 'todo');
-    const LN = this.plugin();
-    if (v === 'app' && LN) try { this.allowed = (await LN.requestPermissions()).display || ''; } catch { /* asked again next time */ }
-    this.planned = null;
-    await this.schedule();
-    render();
-  },
   // On opening the app: pressing a reminder opens its task; see whether notifications are allowed; plan.
   start() {
     if (this.on && this.shell >= 3) { // the sign-in coming back from its Chrome sheet (or having started the app)
@@ -10823,15 +10775,19 @@ const Native = {
     }
     const LN = this.plugin();
     if (!this.on || !LN) return;
-    if (this.ring() === 'app') this.channel(LN).catch(() => {});
+    this.channel(LN).catch(() => {});
+    device.remove('ring'); // the choice between To Do and Butler, gone since 4 Dec
     this.runnerSync();
     try {
       LN.addListener('localNotificationActionPerformed', (a) => {
         const id = a && a.notification && a.notification.extra && a.notification.extra.task;
         if (id && DB.tasks.some((t) => t.id === id)) openTaskDrawer(id);
       });
-      Promise.resolve(LN.checkPermissions()).then((p) => { this.allowed = (p && p.display) || ''; }).catch(() => {});
-    } catch { /* an older app without the plugin: To Do rings */ }
+      // Not asked yet (it used to be asked on choosing Butler to ring): ask now, once
+      Promise.resolve(LN.checkPermissions())
+        .then(async (p) => { this.allowed = (p && p.display) || ''; if (/^prompt/.test(this.allowed)) this.allowed = ((await LN.requestPermissions()) || {}).display || ''; })
+        .catch(() => {});
+    } catch { /* an older app without the plugin */ }
     this.later();
   },
 };
@@ -10903,30 +10859,17 @@ const Hidden = {
 };
 window.Hidden = Hidden;
 
-const TD = {
+const MS = {
   CLIENT_ID: '011c6ecd-2984-4293-a6be-c83ebba20855', // not a secret; only works from the addresses registered in Azure
   AUTH: 'https://login.microsoftonline.com/consumers/oauth2/v2.0',
   GRAPH: 'https://graph.microsoft.com/v1.0',
-  SCOPE: 'Tasks.ReadWrite offline_access',
-  LIST_NAME: 'PA App',
-  APP_NAME: 'PA App',   // linkedResources.applicationName: marks the To Do tasks this app made
-  SYNC_MS: 5 * 60000,   // while open
-  SOON_MS: 5000,        // after a change
-  MASS: 10,             // never remove more than this many at once (and over half the list) without a person checking
-  busy: false,
-  again: false,
-  timer: null,
   error: '',
 
   // Azure won't accept "PA%20App.html" as a sign-in return address, so Microsoft returns to the folder instead.
   redirectUri() { return new URL('./', location.href.split('?')[0]).href; },
-  AUTH_KEY: 'msAuth',   // where this sign-in's tokens are kept on the device (the phone's OneDrive one has its own)
-  CONNECTED_NOTE: 'Connected to Microsoft To Do',
   auth() { return device.get(this.AUTH_KEY, null); },
-  afterSignIn() { this.sync(); },
   connected() { return !!this.auth(); },
   needsSignIn() { const a = this.auth(); return !!a && !a.refresh && !(a.access && a.exp > Date.now()); },
-  waitingForFile() { return !!DF.handle && DF.status !== 'ok'; }, // syncing waits until the data file is reconnected or decided
 
   // Microsoft's sign-in page for this sign-in, with a one-off check (PKCE): {url, verifier, check}.
   async authorizeUrl(redirect = this.redirectUri()) {
@@ -11010,7 +10953,7 @@ const TD = {
       j = await res.json().catch(() => ({}));
     }
     if (!ok || !j.access_token) throw new Error(j.error_description ? j.error_description.split('\n')[0] : 'Microsoft sign-in failed');
-    // scope: what Microsoft granted (e.g. whether the phone's sign-in includes To Do); got: when, so the newer of two
+    // scope: what Microsoft granted; got: when, so the newer of two
     // copies wins (the Android app's background check renews it too)
     device.set(this.AUTH_KEY, { access: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000, refresh: j.refresh_token || old.refresh || '', scope: j.scope || old.scope || '', got: Date.now(), ...(viaApp ? { native: true } : {}) });
     if (this.AUTH_KEY === OD.AUTH_KEY) Native.runnerSync();
@@ -11035,385 +10978,29 @@ const TD = {
     });
     let res = await send();
     if (res.status === 401) { const a = this.auth(); if (a) device.set(this.AUTH_KEY, { ...a, exp: 0 }); res = await send(); }
-    // Everything was reloaded (a newer data file) while we waited: this sync's tasks are old copies. Stop; it runs again.
-    if (this.busy && this.syncLoads !== DB.loads) throw Object.assign(new Error('Reloaded during the sync'), { reloaded: true });
     if (res.status === 204) return null;
     const j = await res.json().catch(() => null);
-    if (!res.ok) throw Object.assign(new Error((j && j.error && j.error.message) || `To Do answered ${res.status}`), { status: res.status });
+    if (!res.ok) throw Object.assign(new Error((j && j.error && j.error.message) || `Microsoft answered ${res.status}`), { status: res.status });
     return j;
-  },
-
-  // What a task looks like in To Do.
-  payload(t) {
-    const next = t.done ? null : Reminders.next(t); // To Do allows one: the next still to come; once it goes off, the one after
-    return {
-      title: fullTitle(t),
-      body: { content: t.notes || '', contentType: 'text' },
-      importance: t.priority === 'high' ? 'high' : 'normal',
-      status: t.done ? 'completed' : 'notStarted',
-      // To Do due dates have no time. Noon UTC is the same calendar day here (and almost everywhere).
-      dueDateTime: t.due ? { dateTime: `${taskDate(t)}T12:00:00`, timeZone: 'UTC' } : null,
-      isReminderOn: next != null,
-      ...(next != null ? { reminderDateTime: { dateTime: utcStamp(next), timeZone: 'UTC' } } : {}),
-    };
-  },
-  async listId() {
-    const cached = device.get('todoList', '');
-    if (cached) return cached;
-    const j = await this.graph('GET', '/me/todo/lists');
-    const found = (j.value || []).find((l) => l.displayName === this.LIST_NAME);
-    const id = found ? found.id : (await this.graph('POST', '/me/todo/lists', { displayName: this.LIST_NAME })).id;
-    device.set('todoList', id);
-    return id;
-  },
-  async remoteTasks(list) {
-    const all = new Map();
-    let url = `/me/todo/lists/${list}/tasks?$top=100&$expand=linkedResources`;
-    while (url) {
-      const j = await this.graph('GET', url);
-      for (const x of j.value || []) all.set(x.id, x);
-      url = j['@odata.nextLink'] || '';
-    }
-    return all;
-  },
-  ourId(x) { const l = (x.linkedResources || []).find((r) => r.applicationName === this.APP_NAME); return l ? l.externalId : ''; },
-  link(t) { return { applicationName: this.APP_NAME, displayName: 'PA App', externalId: t.id, webUrl: location.href.split('?')[0] }; },
-  // Notes as plain text. To Do may answer in HTML; DOMParser reads it without running or loading anything.
-  plain(body) {
-    let s = (body && body.content) || '';
-    if (body && body.contentType === 'html') {
-      s = new DOMParser().parseFromString(s.replace(/<br\s*\/?>|<\/p>|<\/div>/gi, '\n'), 'text/html').body.textContent || '';
-    }
-    return s.replace(/\r\n?/g, '\n').trim();
-  },
-  // What both sides are compared on — the same for what we send (payload) and what To Do has.
-  fields(x) {
-    const due = graphMs(x.dueDateTime);
-    // A reminder whose time has passed has gone off: To Do keeps it switched on, but it's no longer one to compare.
-    const on = x.isReminderOn ? graphMs(x.reminderDateTime) : null;
-    const rem = on != null && on > Date.now() ? on : null;
-    return {
-      title: (x.title || '').trim(),
-      notes: shortHash(this.plain(x.body)),
-      imp: x.importance === 'high' ? 'high' : 'normal',
-      done: x.status === 'completed',
-      due: due == null ? '' : toISO(new Date(due)), // our noon UTC, or the phone's local midnight: the same day here
-      rem: rem == null ? '' : String(Math.round(rem / 60000)), // to the minute
-    };
-  },
-  same(a, b) { return !!a && !!b && Object.keys(a).every((k) => a[k] === b[k]); },
-  // Bring the fields changed in To Do (`take`) into the task. `was` = how they looked after the last sync.
-  apply(t, x, take, was) {
-    const there = this.fields(x);
-    if (take.includes('title') && there.title) {
-      const m = t.period ? there.title.match(/^(.*\S)\s*\(([^()]+)\)$/) : null; // "Phone bill (Oct 26)" = title + moving part
-      say(TaskEdit.rename(t, m ? m[1] : there.title, t.period ? (m ? m[2] : '') : undefined));
-    }
-    if (take.includes('notes')) t.notes = this.plain(x.body);
-    if (take.includes('imp')) t.priority = there.imp === 'high' ? 'high' : 'med';
-    if (take.includes('due')) TaskEdit.setDue(t, there.due); // To Do has no time: ours is kept. Refused (a repeat's date removed there) → ours is sent back
-    if (take.includes('rem')) Reminders.fromToDo(t, was.rem ? Number(was.rem) * 60000 : null, there.rem ? Number(there.rem) * 60000 : null);
-    if (take.includes('done')) {
-      if (there.done && !t.done) {
-        // To Do gives the day it was done; ticked today counts as now, an earlier day as that day.
-        const at = graphMs(x.completedDateTime);
-        const earlier = at != null && toISO(new Date(at)) < todayISO();
-        say(Series.tick(t, earlier ? new Date(`${toISO(new Date(at))}T12:00`) : new Date(), earlier));
-      } else if (!there.done && t.done) say(Series.untick(t)); // nobody to ask here: a changed next copy stays
-    }
-  },
-  // To Do's repeat (Graph patternedRecurrence) as ours, or null if it's a kind we don't have.
-  repeatFrom(rec) {
-    const p = (rec && rec.pattern) || {}, rg = (rec && rec.range) || {};
-    const interval = Math.max(1, Number(p.interval) || 1);
-    let r;
-    if (p.type === 'daily') r = { freq: 'daily', interval };
-    else if (p.type === 'weekly') {
-      const days = (p.daysOfWeek || []).map((d) => WEEKDAYS.findIndex((w) => w.toLowerCase() === String(d).toLowerCase())).filter((i) => i >= 0).sort();
-      r = interval === 1 && days.join() === '1,2,3,4,5' ? { freq: 'weekdays', interval: 1 } : { freq: 'weekly', interval, days };
-    } else if (p.type === 'absoluteMonthly' || p.type === 'relativeMonthly') r = { freq: 'monthly', interval, monthMode: p.type === 'relativeMonthly' ? 'weekday' : 'date' };
-    else if (p.type === 'absoluteYearly' || p.type === 'relativeYearly') r = { freq: 'yearly', interval };
-    else return null;
-    if (rg.type === 'endDate' && rg.endDate) Object.assign(r, { endMode: 'date', until: String(rg.endDate).slice(0, 10) });
-    if (rg.type === 'numbered' && rg.numberOfOccurrences) Object.assign(r, { endMode: 'count', count: Number(rg.numberOfOccurrences) });
-    return r;
-  },
-  // A repeat set in To Do becomes this task's repeat and is taken off the To Do copy, so only this app makes the
-  // next copies (both making them would give two). A done task only has it taken off.
-  async takeRepeat(t, x, list) {
-    const r = t.done ? null : this.repeatFrom(x.recurrence);
-    if (r) TaskEdit.setRepeat(t, r); // its notes aren't shown: the sync says "N changes from To Do"
-    await this.graph('PATCH', `/me/todo/lists/${list}/tasks/${x.id}`, { recurrence: null });
-    x.recurrence = null;
-  },
-  // A task added to the list in To Do: make it here and mark it as ours, so it's kept in step from now on.
-  // A task added in To Do gets an id made from its To Do id: if both devices bring it in before seeing each other's,
-  // they make the same task, and merging keeps one.
-  adoptId(x) { return `todo-${shortHash(x.id)}${shortHash(`${x.id}~`)}`; },
-  async adopt(x, list) {
-    const id = this.adoptId(x);
-    const there = this.fields(x);
-    const ms = there.rem ? Number(there.rem) * 60000 : null;
-    const had = DB.tasks.find((t) => t.id === id);
-    if (had || DB.deleted.some((m) => m.key === 'tasks' && m.id === id)) { // brought in already (or deleted since) on the other device
-      if (had && !had.todo) had.todo = { id: x.id };
-      if (had) await this.mark(x, had, list);
-      return had || null;
-    }
-    const t = normalizeTask({
-      id, title: there.title || 'Untitled', notes: this.plain(x.body), priority: there.imp === 'high' ? 'high' : 'low',
-      due: there.due ? `${there.due}T${ALL_DAY}` : '', created: Date.parse(x.createdDateTime) || Date.now(),
-      reminders: ms != null ? [Reminders.exact(ms)] : [],
-    });
-    t.todo = { id: x.id };
-    DB.tasks.push(t);
-    await this.mark(x, t, list);
-    if (x.recurrence) await this.takeRepeat(t, x, list);
-    DB.persist('tasks');
-    return t;
-  },
-  async mark(x, t, list) {
-    await this.graph('POST', `/me/todo/lists/${list}/tasks/${x.id}/linkedResources`, this.link(t));
-    x.linkedResources = [...(x.linkedResources || []), this.link(t)];
-  },
-
-  // ----- Deciding (changes nothing, talks to nothing: tasks here + To Do's tasks in, a plan out) -----
-  // What comes in from To Do. gone: linked tasks no longer there (deleted on the phone). take: tasks with fields changed
-  // there and not here since the last sync, or a repeat set there. fresh: tasks added to the list there. error: refused.
-  decideIn(tasks, remote) {
-    const gone = tasks.filter((t) => t.todo && t.todo.id && !remote.has(t.todo.id));
-    const linkedCount = tasks.filter((t) => t.todo && t.todo.id).length;
-    // Tasks deleted in To Do stay here and aren't sent again — unless it's most of them, which smells of a mistake.
-    if (gone.length > this.MASS && gone.length > linkedCount / 2) {
-      return { gone: [], take: [], fresh: [], error: `${gone.length} tasks are missing from the To Do list: nothing was changed. Check the "${this.LIST_NAME}" list in To Do.` };
-    }
-    const take = [];
-    for (const t of tasks) {
-      if (!t.todo || !t.todo.id || !remote.has(t.todo.id)) continue;
-      const x = remote.get(t.todo.id);
-      const there = this.fields(x);
-      const here = this.fields(this.payload(t));
-      // Linked before changes came back (only a fingerprint kept): unchanged here means To Do's differences are new.
-      const was = t.todo.base || (t.todo.sig && t.todo.sig === shortHash(JSON.stringify(this.payload(t))) ? here : there);
-      // A field changed on both sides since the last sync keeps this app's version, which is then sent.
-      const fields = Object.keys(there).filter((k) => there[k] !== was[k] && here[k] === was[k]);
-      if (fields.length || x.recurrence) take.push({ t, x, take: fields, was, there });
-    }
-    // Added to the list in To Do: not made by this app, not linked to a task here, not already done.
-    const linked = new Set(tasks.filter((t) => t.todo && t.todo.id).map((t) => t.todo.id));
-    const fresh = [...remote.values()].filter((x) => !this.ourId(x) && !linked.has(x.id) && x.status !== 'completed');
-    return { gone, take, fresh, error: '' };
-  },
-  // What goes out. send: per task, create it (no id), use a lost link again (relink), put back a lost PA App mark,
-  // update it (patch), and/or record how both sides now look (rebase). remove: To Do tasks this app made whose task is
-  // gone here, or isn't yours any more. unlink: tasks that aren't yours but still have a link (cleared once their
-  // copy is removed, so being given back to you sends a fresh one). error: refused.
-  // deletedIds: tasks deleted here (their 30-day markers). Both devices sync the same list, so a To Do task made for a
-  // task this device doesn't know (the other device's, its save still on the way) is never removed.
-  decideOut(tasks, remote, deletedIds = []) {
-    const known = new Set([...tasks.map((t) => t.id), ...deletedIds]);
-    const byOurId = new Map([...remote.values()].filter((x) => this.ourId(x)).map((x) => [this.ourId(x), x]));
-    const send = [];
-    const keep = new Set();
-    const unlink = tasks.filter((t) => t.todo && !People.mine(t));
-    for (const t of tasks) {
-      if (!People.mine(t)) continue; // only tasks you're on go to your To Do
-      if (t.todo && t.todo.removed) continue;
-      if (!t.todo && t.done) continue; // only open tasks go; a done one only finishes off its phone copy
-      const body = this.payload(t);
-      const here = this.fields(body);
-      const had = !t.todo && byOurId.get(t.id); // sent before, but the link was lost: use that one, never a second copy
-      const id = t.todo ? t.todo.id : had ? had.id : '';
-      if (!id) { send.push({ t, body, here }); continue; }
-      keep.add(id);
-      const x = remote.get(id);
-      const base = had ? null : t.todo.base;
-      send.push({
-        t, id, x, body, here, relink: !!had,
-        mark: !!x && !this.ourId(x), // lost its mark: without it, deleting here couldn't reach it
-        patch: !x || !this.same(this.fields(x), here),
-        rebase: !this.same(base, here),
-      });
-    }
-    // Deleted here: delete the phone copy too (only tasks this app made; ones added on the phone are left alone).
-    for (const t of tasks) if (t.todo && t.todo.id && People.mine(t)) keep.add(t.todo.id);
-    const notYours = new Set(unlink.filter((t) => t.todo.id).map((t) => t.todo.id)); // even one that lost its mark
-    const remove = [...remote.values()].filter((x) => (this.ourId(x) && !keep.has(x.id) && known.has(this.ourId(x))) || notYours.has(x.id));
-    if (remove.length > this.MASS && remove.length > remote.size / 2) {
-      return { send, remove: [], unlink: [], error: `Not removing ${remove.length} tasks from To Do at once: check that your tasks look right here.` };
-    }
-    return { send, remove, unlink, error: '' };
-  },
-
-  // Tasks were edited. During a sync the edit may have missed it, so another runs straight after; the sync's own
-  // saves (ownSave) don't count.
-  ownSave: false,
-  tasksChanged() {
-    if (this.ownSave) return;
-    if (this.busy) this.again = true;
-    else this.soon();
-  },
-  saveOwn() { this.ownSave = true; try { changed('tasks'); } finally { this.ownSave = false; } },
-  // Both devices sync. The laptop once connected; the phone while it can edit, its OneDrive sign-in including To Do.
-  ready() { return HIDDEN ? false : state.phone ? OD.canEdit() && OD.hasTasks() && !OD.reading : this.connected(); },
-  soon() {
-    if (!this.ready()) return;
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.sync(), this.SOON_MS);
-  },
-  async sync() {
-    if (!this.ready()) return;
-    if (this.busy) { this.again = true; return; }
-    if (this.waitingForFile()) return; // the data file needs reconnecting or a decision first; DF.check() syncs after
-    this.busy = true;
-    this.syncLoads = DB.loads;
-    let sent = 0, cameIn = false;
-    try {
-      let list = await this.listId();
-      let remote;
-      try { remote = await this.remoteTasks(list); } catch (e) {
-        if (e.status !== 404) throw e;
-        // The whole list was deleted in To Do: make it again and send everything afresh.
-        device.remove('todoList');
-        DB.tasks.forEach((t) => { if (t.todo && t.todo.id) t.todo = null; });
-        list = await this.listId();
-        remote = await this.remoteTasks(list);
-      }
-      // 1. What comes in from To Do (decided first, then carried out here).
-      const inn = this.decideIn(DB.tasks, remote);
-      if (inn.error) throw new Error(inn.error);
-      for (const t of inn.gone) t.todo = t.done ? null : { removed: true };
-      if (inn.gone.length) toast(`${inn.gone.length} task${inn.gone.length === 1 ? ' was' : 's were'} deleted in To Do: kept here, not sent again`);
-      sent = inn.gone.length;
-      for (const { t, x, take, was, there } of inn.take) {
-        if (!DB.tasks.includes(t)) continue; // taken away meanwhile (an untick from the phone removed this next copy)
-        if (take.length) {
-          this.apply(t, x, take, was);
-          t.todo.base = { ...was, ...Object.fromEntries(take.map((k) => [k, there[k]])) };
-          delete t.todo.sig;
-        }
-        if (x.recurrence) await this.takeRepeat(t, x, list);
-      }
-      for (const x of inn.fresh) await this.adopt(x, list);
-      const got = inn.take.length + inn.fresh.length;
-      sent += got;
-      if (got) {
-        cameIn = true;
-        const added = inn.fresh.length, edited = inn.take.length;
-        toast([edited && `${edited} change${edited === 1 ? '' : 's'}`, added && `${added} new task${added === 1 ? '' : 's'}`].filter(Boolean).join(' and ') + ' from To Do');
-      }
-
-      // 2. What goes out to To Do, decided on the tasks as they are now (a tick from the phone may have made a next copy).
-      const out = this.decideOut(DB.tasks, remote, DB.deleted.filter((m) => m.key === 'tasks').map((m) => m.id));
-      for (const s of out.send) {
-        const { t } = s;
-        if (!s.id) {
-          const made = await this.graph('POST', `/me/todo/lists/${list}/tasks`, { ...s.body, linkedResources: [this.link(t)] });
-          t.todo = { id: made.id, base: s.here };
-          sent++;
-          DB.persist('tasks'); // keep the link even if the page closes mid-sync
-          continue;
-        }
-        if (s.relink) t.todo = { id: s.id };
-        if (s.mark) { await this.mark(s.x, t, list); sent++; }
-        if (s.patch) { await this.graph('PATCH', `/me/todo/lists/${list}/tasks/${s.id}`, s.body); sent++; }
-        if (s.rebase) { t.todo = { id: s.id, base: s.here }; sent++; } // both sides now look like this
-      }
-      if (out.error) throw new Error(out.error); // the sends above still went; only the removals are refused
-      for (const x of out.remove) {
-        try { await this.graph('DELETE', `/me/todo/lists/${list}/tasks/${x.id}`); } catch (e) { if (e.status !== 404) throw e; }
-        sent++;
-      }
-      for (const t of out.unlink) { t.todo = null; sent++; } // not yours any more: its copy is gone from your To Do
-      if (sent) this.saveOwn();
-      this.error = '';
-      device.set('todoLast', Date.now());
-    } catch (e) {
-      if (e.reloaded) this.again = true; // nothing of this run is kept: the next run links the new copies (by their ids)
-      else {
-        if (sent) this.saveOwn(); // links made before the problem are kept
-        this.error = e.signin ? '' : e.message;
-      }
-    } finally {
-      this.busy = false;
-    }
-    renderStatus();
-    // Show what came in — but never redraw under someone typing.
-    const typing = document.querySelector('input:focus, textarea:focus, select:focus, [contenteditable]:focus');
-    if ((cameIn || state.view === 'settings') && !typing) render();
-    if (cameIn && !typing) renderDrawer();
-    if (this.again) { this.again = false; this.soon(); }
-  },
-  disconnect() {
-    device.remove('msAuth');
-    device.remove('todoList');
-    this.error = '';
-    toast(`Disconnected. The "${this.LIST_NAME}" list stays in To Do: delete it there if you don't want it`);
-    render();
   },
 };
 
-// The phone syncs To Do with its OneDrive sign-in (which asks for To Do too); no separate connect or disconnect.
-function phoneTodoCard() {
-  const intro = `Keeps the “${TD.LIST_NAME}” list in your Microsoft To Do up to date from this phone too, so reminders don't wait for the laptop. Uses the same sign-in as OneDrive.`;
-  if (!OD.connected()) return `<div class="card"><h2>Phone reminders</h2><p class="sub">${intro}</p><p class="sub">Sign in to OneDrive (above) to start.</p></div>`;
-  if (!OD.hasTasks()) {
-    return `<div class="card"><h2>Phone reminders</h2><p class="sub">${intro}</p>
-      <p><span class="status-dot warn"></span>Sign in again to add To Do to this phone's sign-in.</p>
-      <button class="btn primary" data-action="od-connect">Sign in again</button></div>`;
-  }
-  const last = device.get('todoLast', 0);
-  const onPhone = DB.tasks.filter((t) => t.todo && t.todo.id && !t.done).length;
-  const status = OD.needsSignIn() ? '<span class="status-dot warn"></span>Paused: sign in to Microsoft again'
-    : state.readOnly ? '<span class="status-dot warn"></span>Paused while read-only (offline or signed out)'
-    : TD.error ? '<span class="status-dot bad"></span>Sync problem' : '<span class="status-dot on"></span>Syncing from this phone';
-  return `<div class="card"><h2>Phone reminders</h2><p class="sub">${intro}</p>
-    <p>${status}</p>
-    <p class="sub">${onPhone} task${onPhone === 1 ? '' : 's'} on your phone list, last synced ${last ? esc(fmtStamp(new Date(last).toISOString())) : 'not yet'}</p>
-    ${TD.error ? `<p class="sub" style="color:var(--danger)">${esc(TD.error)}</p>` : ''}
-    <div class="row">${OD.needsSignIn() ? '<button class="btn primary" data-action="od-connect">Sign in again</button>' : `<button class="btn edit-only" data-action="td-sync" ${TD.busy ? 'disabled' : ''}>${TD.busy ? 'Syncing…' : 'Sync now'}</button>`}</div></div>`;
-}
-
-function todoCard() {
-  if (state.phone) return phoneTodoCard();
-  const a = TD.auth();
-  const err = TD.error ? `<p class="sub" style="color:var(--danger)">${esc(TD.error)}</p>` : '';
-  const intro = `Copies every open task, with its next reminder, to a “${TD.LIST_NAME}” list in your Microsoft To Do. To Do then reminds you on your phone, even when this computer is off. Ticks, edits and new tasks made in that list on the phone come back here when this app next syncs (if both sides changed the same thing, this app's version wins).`;
-  if (!a) {
-    return `<div class="card edit-only"><h2>Phone reminders</h2><p class="sub">${intro}</p>
-      <button class="btn primary" data-action="td-connect">Connect Microsoft To Do</button>${err}</div>`;
-  }
-  const last = device.get('todoLast', 0);
-  const onPhone = DB.tasks.filter((t) => t.todo && t.todo.id && !t.done).length;
-  const status = TD.needsSignIn() ? '<span class="status-dot warn"></span>Paused: sign in to Microsoft again'
-    : TD.waitingForFile() ? '<span class="status-dot warn"></span>Paused: reconnect the data file first (Data file, above)'
-    : TD.error ? '<span class="status-dot bad"></span>Sync problem' : '<span class="status-dot on"></span>Connected';
-  return `<div class="card edit-only"><h2>Phone reminders</h2><p class="sub">${intro}</p>
-    <p>${status}</p>
-    <p class="sub">${onPhone} task${onPhone === 1 ? '' : 's'} on your phone list, last synced ${last ? esc(fmtStamp(new Date(last).toISOString())) : 'not yet'}</p>${err}
-    <div class="row">
-      ${TD.needsSignIn() ? '<button class="btn primary" data-action="td-connect">Sign in again</button>' : `<button class="btn" data-action="td-sync" ${TD.busy ? 'disabled' : ''}>${TD.busy ? 'Syncing…' : 'Sync now'}</button>`}
-      <button class="btn danger" data-action="td-disconnect">Disconnect</button>
-    </div></div>`;
-}
-
 // ===================== OneDrive on the phone =====================
 // The phone signs in to Microsoft with access to PA App's own OneDrive folder only (Apps › PA App — Microsoft makes
-// it on the first sign-in) and reads the data file from there: always the latest, no picking. It's the To Do sign-in's
-// code with another permission and its own tokens (dev_odAuth); the laptop doesn't use it — it reaches the same file
+// it on the first sign-in) and reads the data file from there: always the latest, no picking. It's built on MS (the sign-in
+// code), with its own tokens (dev_odAuth); the laptop doesn't use it — it reaches the same file
 // through its synced OneDrive folder. Picking the file by hand still works signed out (read-only).
 // Editing (stage C): signed in, online and with the file read, the phone edits. changed() → markDirty keeps the data on
 // the phone (dev_roData, dev_odUnsaved) and saves it to OneDrive a moment later, only onto the version it read
 // (If-Match: the file's eTag). If the laptop saved meanwhile, it merges record by record (mergeData) and tries again,
 // quietly. A change that couldn't be saved (no signal, page closed) is merged in at the next open.
-const OD = Object.assign(Object.create(TD), {
-  // PA App's own folder only, and To Do (the phone syncs it too): one sign-in for both.
-  SCOPE: 'Files.ReadWrite.AppFolder Tasks.ReadWrite offline_access',
+const OD = Object.assign(Object.create(MS), {
+  // PA App's own folder only (until 4 Dec To Do too; a sign-in from then still has it, unused).
+  SCOPE: 'Files.ReadWrite.AppFolder offline_access',
   AUTH_KEY: 'odAuth',
   CONNECTED_NOTE: 'Signed in to OneDrive',
   FILE_NAME: 'pa-app-data.json',
   SAVE_MS: 2000,
-  busy: false,      // never set: its own, so the To Do sync's `busy` (on TD) can't stop OneDrive reads and saves
   reading: false,
   saving: false,
   saveAgain: false,
@@ -11426,8 +11013,6 @@ const OD = Object.assign(Object.create(TD), {
   offline: false,   // the last read or save failed for want of a connection: read-only, showing the last copy
   lastRead: 0,
   afterSignIn() { this.open(); },
-  // Signed in before To Do was added to the phone's sign-in: OneDrive only, until it signs in again.
-  hasTasks() { const a = this.auth(); return !!a && /\bTasks\.ReadWrite\b/i.test(a.scope || ''); },
   canEdit() {
     return state.phone && !params.has('readonly') && this.connected() && !this.needsSignIn() && !this.offline && !!this.item;
   },
@@ -11472,7 +11057,6 @@ const OD = Object.assign(Object.create(TD), {
     render();
     if (copies && copies.length && this.canEdit()) await this.tidyCopies(copies);
     else if (device.get('odUnsaved', false)) this.save();
-    TD.soon(); // with the latest read, To Do follows (when it may)
   },
   // The data file lives in Apps › PA App › Data; a phone whose file is still loose in Apps › PA App (from before the
   // Data folder) finds it there. f: the data file; copies: OneDrive's conflict copies beside it
@@ -11706,8 +11290,6 @@ const OD = Object.assign(Object.create(TD), {
     render();
   },
 });
-// On the phone the To Do sync uses this one sign-in (OD keeps its own AUTH_KEY and SCOPE, so it's unaffected).
-if (state.phone) Object.assign(TD, { AUTH_KEY: OD.AUTH_KEY, SCOPE: OD.SCOPE });
 
 // ===================== Actions =====================
 function setView(view) {
@@ -11805,10 +11387,9 @@ function askNotifications() {
   }
 }
 
-// quiet = the message in the app only: To Do already rings for this one on this computer and the phone.
-function notify(title, body, quiet = false, task = '') {
+function notify(title, body, task = '') {
   toast(`🔔 ${title}${body ? ': ' + body : ''}`, task);
-  if (!quiet && 'Notification' in window && Notification.permission === 'granted') {
+  if ('Notification' in window && Notification.permission === 'granted') {
     try { new Notification(title, { body, tag: title }); } catch { /* some browsers need a service worker; the toast already showed */ }
   }
 }
@@ -11892,7 +11473,7 @@ function digestCard() {
 }
 
 // Reminders whose time has come pop up. Ones over 10 minutes late were missed while PA App was closed or the laptop
-// slept: the phone has rung for them already (To Do), so they're named in one message instead.
+// slept: the Butler app on the phone has rung for them already, so they're named in one message instead.
 const MISSED_MS = 10 * 60000;
 // The line under a reminder's title: when the task is due.
 const reminderWhen = (t) => (t.due ? `Due ${taskDate(t) === todayISO() ? 'today' : fmtDay(taskDate(t))}${taskTime(t) ? ' at ' + fmtTime(taskTime(t)) : ''}` : 'Reminder');
@@ -12170,7 +11751,7 @@ function checkReminders() {
   const missed = due.filter((d) => d.at < now - MISSED_MS).sort((a, b) => a.at - b.at);
   for (const { t, r, at } of due) {
     if (at >= now - MISSED_MS) {
-      notify(fullTitle(t), reminderWhen(t),!state.readOnly && TD.connected() && !!(t.todo && t.todo.id), t.id);
+      notify(fullTitle(t), reminderWhen(t), t.id);
     }
     if (state.readOnly) state.remindedHere.add(`${t.id}:${r.id}`);
     else { r.fired = true; changedAny = true; }
@@ -12192,7 +11773,7 @@ const EDIT_ACTIONS = new Set([
   'toggle-label', 'rename-bucket', 'delete-bucket', 'bucket-left', 'bucket-right', 'rename-label', 'delete-label',
   'repeat-day', 'at-folder', 'at-reconnect', 'at-tidy', 'remove-attach', 'board-add', 'delete-reminder', 'clear-time',
   'rename-attach', 'toggle-keep', 'edit-reminder', 'new-task', 'duplicate-task', 'clear-due', 'clear-repeat', 'clear-done-time',
-  'td-connect', 'td-sync', 'td-disconnect', 'clear-notices', 'person-off', 'rename-person', 'remove-person',
+  'clear-notices', 'person-off', 'rename-person', 'remove-person',
   'asset-form', 'delete-asset', 'asset-value-off', 'delete-rates', 'zakat-delete', 'zakat-reopen', 'zpay-delete', 'zakat-adopt', 'zakat-skip', 'zakat-unskip', 'trash-undo', 'upkeep-delete', 'plan-delete', 'not-a-car', 'upkeep-log-ticked', 'upkeep-skip', 'musing-new', 'musing-edit', 'musing-delete', 'musing-cover-off',
   'delete-doc', 'unlink-doc', 'rec-file-remove', 'utility-task', 'utility-delete', 'bill-delete', 'plain-remove', 'rental-delete', 'rent-pay-remove', 'rental-collect', 'rent-term-delete', 'rental-renew-task', 'vault-folder-new', 'vault-folder-rename', 'vault-folder-delete',
 ]);
@@ -12784,14 +12365,9 @@ document.addEventListener('click', (e) => {
     case 'df-backup-folder': DF.pickBackupFolder(); break;
     case 'ring-test': Native.testRing(); break;
     case 'ring-check': Native.checkNow(); break;
-    case 'td-connect': TD.signIn(); break;
     case 'od-connect': OD.signIn(); break;
     case 'od-refresh': OD.open(); break;
     case 'od-disconnect': OD.disconnect(); break;
-    case 'td-sync':
-      if (TD.waitingForFile()) { toast('Reconnect the data file first, then it syncs straight away'); break; }
-      TD.sync(); render(); break;
-    case 'td-disconnect': ask('Stop sending tasks to Microsoft To Do on this computer?', { yes: 'Disconnect', danger: true }).then((yes) => { if (yes) TD.disconnect(); }); break;
     case 'cycle-theme': cycleTheme(); break;
     case 'data-export': state.dataExport = !state.dataExport; render(); break;
     case 'data-export-close': state.dataExport = false; render(); break;
@@ -13431,7 +13007,6 @@ document.addEventListener('change', (e) => {
     renderAssetForm();
     return;
   }
-  if (e.target.dataset?.input === 'ring') { Native.setRing(e.target.value); return; } // this phone only, so even when read-only
   if (/^digest-(on|am|pm)$/.test(e.target.dataset?.input || '')) { const k = e.target.dataset.input.slice(7); Digest.set(k, k === 'on' ? e.target.checked : e.target.value); return; } // this device only
   if (e.target.matches?.('[data-area-bucket]') && !state.readOnly) { if (e.target.value) { ButlerTasks.setBucket(e.target.dataset.areaBucket, e.target.value); toast(`${TASK_AREAS.find((x) => x.id === e.target.dataset.areaBucket).name} tasks go in ${DB.buckets.find((b) => b.id === e.target.value).name}`); } render(); return; }
   if (e.target.dataset?.personColor && !state.readOnly) { People.setColor(e.target.dataset.personColor, e.target.value); render(); return; }
@@ -13511,20 +13086,19 @@ else {
     addEventListener('offline', () => { OD.offline = true; OD.refreshMode(); });
     addEventListener('online', () => OD.open()); // back: read the latest (an unsaved change is merged in and saved)
   }
-  // To Do waits until the data file has loaded, so it never works from an out-of-date copy.
-  Promise.resolve(DF.init()).finally(() => TD.sync());
+  DF.init();
+  for (const k of ['msAuth', 'todoList', 'todoLast']) device.remove(k); // To Do's sign-in and list, gone since 4 Dec
   AT.init();
   if (!HIDDEN) { checkReminders(); setInterval(checkReminders, 20000); setTimeout(() => { Digest.check(); Moon.check(); }, 3000); setInterval(() => { Digest.check(); Moon.check(); }, 60000); } // (no screen: nothing to remind on)
   setInterval(() => { zakatTasks(); vaultTasks(); upkeepTasks(); rentalTasks(); autoRates(); }, 15 * 60000); // a zakat day coming into range, or a phone that could only look at first
   setInterval(() => { if (DF.status === 'ok' && !document.hidden && !DF.saving) DF.check(); }, DF.POLL_MS);
   setInterval(() => { if (state.view === 'today' && !document.querySelector(':focus')) render(); }, 60000);
-  setInterval(() => TD.sync(), TD.SYNC_MS);
   Native.finishSignIn(); // the Android app, back from Microsoft's sign-in
   Native.start(); // the Android app: its reminders
 }
 
 // For tests and debugging in the console.
-window.PA = { DB, DF, RO, AT, TD, OD, TaskEdit, Series, state, device, render, renderDrawer, checkReminders, uid, toISO, normalizeTask, addTask, moveTaskToBucket, nextDue, repeatText, rollTitle, rollPeriod, splitPeriod, fullTitle, Reminders };
+window.PA = { DB, DF, RO, AT, OD, TaskEdit, Series, state, device, render, renderDrawer, checkReminders, uid, toISO, normalizeTask, addTask, moveTaskToBucket, nextDue, repeatText, rollTitle, rollPeriod, splitPeriod, fullTitle, Reminders };
 </script>
 </body>
 </html>

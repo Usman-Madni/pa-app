@@ -1,5 +1,5 @@
 // The Trash: deleted tasks and notes (after the Undo wait) are kept 30 days to restore. Notes get Undo too. Restoring
-// puts a record back as it was (a task's To Do link cleared) and wins over the other device's deletion when the two
+// puts a record back as it was and wins over the other device's deletion when the two
 // copies are merged. Older data files without a Trash still load; read-only can look but not restore.
 const { loadApp, tick, check, done, answer } = require('./helpers');
 
@@ -55,7 +55,7 @@ const { loadApp, tick, check, done, answer } = require('./helpers');
   doc.querySelector(`#main [data-action="trash-restore"][data-id="${taskEntry.id}"]`).click();
   const back = PA.DB.tasks.find((x) => x.id === t.id);
   check(back && back.title === 'Pay rent' && !PA.DB.trash.some((x) => x.id === taskEntry.id), 'Restore puts the task back and takes it out of the Trash');
-  check(back.todo === null, 'its old To Do link is cleared (To Do links it again, or gets a fresh copy)');
+  check(!('todo' in back), 'its old To Do link (gone since 4 Dec) is not brought back');
   check(/Restored "Pay rent" to Tasks/.test(doc.querySelector('#toasts').textContent), 'and says where it went');
   const noteEntry = PA.DB.trash.find((x) => x.kind === 'notes');
   doc.querySelector(`#main [data-action="trash-forget"][data-id="${noteEntry.id}"]`).click();

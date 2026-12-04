@@ -76,7 +76,7 @@ const local = (ms) => { const d = new Date(ms); const p = (x) => String(x).padSt
   // --- The background check: told the sign-in and this phone's choice ---
   const sent = a.dispatched.filter((d) => d.event === 'sync');
   const last = sent[sent.length - 1];
-  check(last && last.label === 'app.butler.home.check' && last.details.auth && last.details.auth.refresh && last.details.ring === 'todo', 'the background check is told the sign-in and that To Do rings (the default)');
+  check(last && last.label === 'app.butler.home.check' && last.details.auth && last.details.auth.refresh && last.details.ring === 'app', 'the background check is told the sign-in and that Butler rings reminders');
 
   // It renewed the sign-in meanwhile: the newer one is taken.
   const mine = JSON.parse(win.localStorage.getItem('dev_odAuth'));
@@ -93,8 +93,9 @@ const local = (ms) => { const d = new Date(ms); const p = (x) => String(x).padSt
   win.PA.Reminders.add(t, { kind: 'at', at: local(soon) });
   win.PA.Reminders.add(t, { kind: 'at', at: local(soon + 3600000) });
   a.runnerAnswer = { auth: null, gave: { [`${t.id}:${t.reminders[0].id}`]: soon } };
-  win.localStorage.setItem('dev_ring', '"app"');
-  await Native.setRing('app');
+  Native.planned = null;
+  await Native.schedule();
+  await Native.runnerSync();
   await tick(1700);
   check(a.scheduled && a.scheduled.length === 1 && a.scheduled[0].schedule.at.getTime() === soon + 3600000, 'a reminder the background check already gave Android isn\'t given again (no double ring)');
   const told = a.dispatched.filter((d) => d.event === 'sync').pop();

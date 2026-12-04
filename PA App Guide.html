@@ -149,7 +149,7 @@ ol.key li { margin: 4px 0; }
     </div>
     <div class="content">
       <h1 id="top">Butler Guide</h1>
-      <p class="lede">Tasks, reminders, notes and a calendar in one place, with reminders on your phone through Microsoft To Do. Everything here is what's in the app today.</p>
+      <p class="lede">Tasks, reminders, notes and a calendar in one place, with reminders that ring on your phone. Everything here is what's in the app today.</p>
       <p class="madeup">Every name and figure in this guide is made up.</p>
 
       <!-- ===================== 1 ===================== -->
@@ -178,8 +178,8 @@ ol.key li { margin: 4px 0; }
         </section>
         <section id="what" data-title="What Butler is">
           <h3>What Butler is</h3>
-          <p>Butler keeps your tasks, notes and events in <b>one data file</b> in OneDrive, saved a couple of seconds after every change. You can edit on the laptop and on the phone; if both changed things, Butler puts them together. Microsoft To Do also puts your tasks on the phone with their reminders.</p>
-          <p><b>Butler</b> is the app's new name (it was "PA App"). Only the name you see changed: the file is still <code>PA App.html</code>, so your links and installed app keep working, and the OneDrive folder and the To Do list are still called "PA App".</p>
+          <p>Butler keeps your tasks, notes and events in <b>one data file</b> in OneDrive, saved a couple of seconds after every change. You can edit on the laptop and on the phone; if both changed things, Butler puts them together. The Butler app on the phone rings your reminders.</p>
+          <p><b>Butler</b> is the app's new name (it was "PA App"). Only the name you see changed: the file is still <code>PA App.html</code>, so your links and installed app keep working, and the OneDrive folder is still called "PA App".</p>
           <div class="grid">
             <div class="card"><b>My Day</b><span>Today's tasks, what's overdue, and today's events.</span></div>
             <div class="card"><b>Tasks</b><span>Every task, on a board or in a list.</span></div>
@@ -199,13 +199,13 @@ ol.key li { margin: 4px 0; }
           </ol>
           <p><b>On the phone</b>, open the same address in Chrome, then <b>⋮</b> › <b>Add to Home screen</b> (or <b>Install app</b>) › <b>Install</b>. Butler then opens from its own icon, full screen.</p>
           <p><b>The Android app</b> (being built) is Butler too, inside an app of its own, and will add what a web page can't: reminders that ring from the phone itself, sharing photos and bills to Butler, and home-screen widgets. To install it, open the repo's <b>Releases</b> page on the phone, download <b>Butler.apk</b> and open it; the first time, Android asks to allow installing apps from Chrome. A newer one installs over it and keeps your sign-in. <b>Sign in to OneDrive</b> works the same, except Microsoft's page opens inside the app and comes back by itself. Butler updates itself as usual: a new APK is only needed when the app around it changes.</p>
-          <p><b>Reminders from the app.</b> In the app, Settings › <b>Ring reminders from</b> chooses who rings your reminders on that phone: <b>To Do</b> (as before) or <b>Butler app</b>. On Butler app, Android rings each coming reminder on a task you're on, even with Butler closed, and pressing one opens its task; the first time, Android asks to allow notifications. It's per phone, rings with Butler's own chime and shows a bell at the top of the screen. About every 15 minutes, even with Butler closed, the app also checks the data file, so a reminder added on the laptop rings on the phone too (if the check is held back, it rings once the app has opened). A reminder changed or deleted elsewhere in the last 20 minutes or so before it's due may still ring once at the old time. To Do still rings too until you turn off its notifications on that phone. <b>Is it ringing?</b> Under the same setting: <b>Test ring in 1 minute</b> rings once a minute later (close Butler to check it rings with Butler closed); <b>Android will ring</b> lists what Butler has handed the phone, with times; <b>Background check</b> lists the check's last runs (what it found and what it gave the phone, or why it couldn't: not signed in, the file couldn't be read, no network), and <b>Run the check now</b> runs it at once. If it hasn't run for over an hour, it says so: the phone may be holding Butler back (Settings › Apps › Butler › Battery › Unrestricted). The log needs the Butler app version 9. <b>Take photo</b> opens the camera in the app as it does in the phone's browser.</p>
+          <p><b>Reminders from the app.</b> The app rings your reminders and events' alerts, even with Butler closed (chapter 5). <b>Take photo</b> opens the camera in the app as it does in the phone's browser.</p>
           <p><b>Share › Butler.</b> In another app (the gallery, WhatsApp, a PDF, a web link), press <b>Share</b> and pick <b>Butler</b>. A sheet asks where it goes: a <b>New task</b> with the files attached (named after the first file; shared words go in its notes), a <b>New note</b> (words only), or <b>Add to…</b> anything you already have. Add to… lists every place that can take it, soonest tasks and newest bills first: tasks, assets, connections, bills (as the bill's scan), Vault documents and folders, upkeep entries, agreements, notes (words only) and musings. It shows what the person picker shows, so with everyone shown it lists someone else's tasks too (a bill task of theirs, say), with their name. Type in the search box (a car, a bill, a folder…) or tap a chip (Tasks, Assets, Bills…) to narrow it down, pick one and press Add; it then opens. Words or a link go below its notes; a Vault folder keeps only the files. The phone must be signed in to OneDrive to save; if Butler was closed, it waits a moment to read the latest first.</p>
           <p><b>Morning and evening.</b> At 8:00 am the phone shows what's on today, as My Day has it (late ones, timed ones with their times, any-time ones and events); at 8:00 pm, what's still to do today (nothing if it's all done). Tap it to open My Day. It comes even when Butler is closed (Butler brings the words up to date a few minutes before), and needs the Butler app version 7. Change the times or turn it off in <b>Settings › Morning and evening</b> (each device its own). On the laptop it pops up while Butler is open; if Butler wasn't open then, it's waiting in Notifications next time.</p>
           <p><b>Widgets.</b> Hold an empty spot on the home screen › <b>Widgets</b> › <b>Butler</b>, and drag one out. <b>My Day</b> shows what the My Day page shows: Late, Today, Any time today and Coming up (the next 7 days). <b>One list</b> shows the open tasks in one bucket, soonest due first; it asks which bucket when you add it, and holding it lets you pick another. <b>Calendar</b> (Butler app version 8) is like the phone's own: this month from Monday, today on teal, Sundays in red, holidays and Islamic days in green, a dot under a day with something on, Ramadan tinted; beside it today's date with its Islamic date, today's Islamic day, events (birthdays purple, holidays green) and tasks, and <b>+</b> to add an event. Tapping a day opens it in Butler's Calendar. Pressing a task opens it in Butler; pressing the name at the top opens My Day (or Tasks). <b>Tick a task</b> with the circle beside it (Butler app version 8): it fills in at once, and Butler ticks it as done today in the background (a repeating one gets its next copy) and saves it, without opening. A task that asks something when ticked (a bill, rent, an upkeep entry, a new expiry date) opens Butler at <b>Mark done</b> instead, then asks it. If Butler can't save the tick (signed out), a notification says so; tap it to tick it in Butler. They're brought up to date whenever Butler on the phone opens, reads the latest or is put away, and also about every 15 minutes with Butler closed. Press <b>↻</b> on a widget to bring both up to date now: it says "Bringing this up to date…" for a moment, without opening Butler. Either way it needs the phone to be signed in to OneDrive and online; if it's still out of date, the widget says so.</p>
           <p><b>Back.</b> In the app, the phone's back gesture (or back button) does what <b>Esc</b> does on the laptop: it closes the photo, menu, question, pop-up or task that's open, one at a time, and steps back from Vehicles or Property to Assets. With nothing open, it leaves Butler, which stays in the background and opens again at once.</p>
           <p><b>Signing in in the app</b> opens Microsoft's page in a sheet over Butler; pick your account and it comes back by itself. It stays signed in for weeks, not just a day. If reminders added elsewhere seem late, let Butler run in the background: phone Settings › Apps › Butler › Battery › <b>Unrestricted</b>.</p>
-          <div class="note"><b>Opens without internet.</b> Once you've opened Butler online, it keeps a copy of itself, so the installed app opens even offline; each time it's online it picks up the latest version. On the laptop you can keep working offline with your data file. On the phone, without a connection, Butler shows your last copy to read, and editing comes back once you're online. Your data never leaves your devices and OneDrive, apart from the copy of your tasks sent to To Do.</div>
+          <div class="note"><b>Opens without internet.</b> Once you've opened Butler online, it keeps a copy of itself, so the installed app opens even offline; each time it's online it picks up the latest version. On the laptop you can keep working offline with your data file. On the phone, without a connection, Butler shows your last copy to read, and editing comes back once you're online. Your data never leaves your devices and OneDrive.</div>
         </section>
         <section id="first" data-title="The first time">
           <h3>The first time</h3>
@@ -213,7 +213,7 @@ ol.key li { margin: 4px 0; }
             <li><b>Settings › Create new data file</b>, or <b>Open existing data file</b> if you have one. Put it in a synced folder such as OneDrive so the phone can see it.</li>
             <li><b>Settings › Choose backup folder</b>: one dated copy a day, automatically.</li>
             <li>Open any task › <b>Choose attachments folder</b> for files you attach.</li>
-            <li><b>Settings › Phone reminders › Connect Microsoft To Do</b>, to get reminders on your phone (see chapter 5).</li>
+            <li>On the phone, install the Butler app, to get reminders even when Butler is closed (see chapter 5).</li>
           </ol>
           <div class="tip"><b>The sidebar says where you stand.</b> At the bottom left, "Saved to file" means you're safe. "Browser only" means no data file is linked yet.</div>
         </section>
@@ -277,7 +277,7 @@ ol.key li { margin: 4px 0; }
             <li><b>New things</b> go to the person being shown (to you when showing Everyone).</li>
             <li><b>Several people:</b> a task's panel has a <b>People</b> row, and a note shows its people above it. <b>+ Add</b> puts someone on it, × takes them off. Something always belongs to at least one person.</li>
             <li><b>Names</b> beside a task, note or document show, in full and in each person's colour, who it's for when it isn't just the person being shown. Each person gets the next free colour when added; change it in <b>Settings › People</b>. You have none, so your own things stay plain.</li>
-            <li><b>Reminders and To Do:</b> only tasks you're on remind you and go to your To Do. A task that's only Sam's stays in Butler; if you want reminding, add yourself to it. Taking yourself off a task removes it from your To Do.</li>
+            <li><b>Reminders:</b> only tasks you're on remind you. A task that's only Sam's stays in Butler; if you want reminding, add yourself to it.</li>
             <li><b>Zakat day:</b> each person can have one, as an Islamic date (for example 15th Sha'ban).</li>
             <li><b>Removing someone</b> asks first. Anything that was only theirs becomes yours, their share of an asset too.</li>
           </ul>
@@ -331,7 +331,7 @@ ol.key li { margin: 4px 0; }
             <li><b>Putting things right:</b> an entry's <b>Belongs to</b> moves it to another car or to the store. A vehicle that was only a place to keep supplies: its Details have <b>This isn't a car: move its entries to the store</b>.</li>
             <li><b>From Airtable:</b> a cars base (tables Cars, Maintenance, Expenses, Repairs) comes in the same way as the zakat one (Settings › Bring in from Airtable, all four CSVs at once). Each car becomes a vehicle with its details and price, for the person you pick; maintenance, expenses and repairs go in its log as Service, Added and Repair, with their photos; and each car's plan takes the names you used and the gaps it saw (say, engine oil every 5,000 km or 6 months).</li>
             <li><b>Saving</b> an entry, a job or a reading closes it and takes you back to where you were (the car, or the Vehicles page), with a message saying what was saved. Pick the photos or the bill in <b>Add entry</b> itself. The car's own button says <b>Save car details</b>: it's only for the car.</li>
-            <li><b>Ticked but not logged:</b> a job ticked in Microsoft To Do, or whose + Upkeep was closed, is remembered. The car, the Vehicles overview and My Day show "Engine oil, ticked on …: add what it cost?". <b>Log it</b> opens Add entry for the day it was done; <b>Skip</b> stops asking.</li>
+            <li><b>Ticked but not logged:</b> a job ticked without logging it, or whose + Upkeep was closed, is remembered. The car, the Vehicles overview and My Day show "Engine oil, ticked on …: add what it cost?". <b>Log it</b> opens Add entry for the day it was done; <b>Skip</b> stops asking.</li>
             <li><b>Doing a job:</b> tick its task and + Upkeep opens with the job filled in, dated the day you said it was done; or add the entry yourself. Either way the next round counts from it.</li>
           </ul>
         </section>
@@ -348,7 +348,7 @@ ol.key li { margin: 4px 0; }
             <li><b>+ Zakat record:</b> on or after the zakat day, press <b>+ Zakat record</b> (a reminder task comes on the day). It lists every zakat day since the zakat day began that has no record, oldest first (each also shows on the Overview). If you don't want a record for one, press <b>No record</b> on its line on the Overview: it goes, and <b>Records</b> lists it under "No record kept for" with <b>Bring back</b>. It warns about any rates or balance that's out of date for that day. It lists what the person had that day, their share of each asset, valued at that day's rates. Property, vehicles and other personal things start unticked; tick or untick anything. You can change the rates, or type a value to replace the worked-out one. It saves as you go.</li>
             <li><b>The sum:</b> the nisab is 52.5 tola of silver at that day's silver rate. Above it, zakat is 2.5% of the total, rounded up to the next 1,000 unless you untick that. <b>Mark done</b> freezes the record: later changes to assets or rates don't touch it. <b>Reopen</b> makes it a draft again.</li>
             <li><b>Paying:</b> it's due by the next zakat day; change <b>Due by</b> in the record if it's different (clear it to go back). <b>+ Payment</b> (with who received it, if you like) counts towards the oldest year with money left, or the year you pick. As you type the amount it shows what will be left; going over shows straight away whether the extra counts towards next year, is kept as extra charity, or is split across years with money left.</li>
-            <li><b>Tasks:</b> each person gets "Make zakat record" on their zakat day and "Pay zakat" a week before the next one, ticked by themselves when the record is made or paid. Someone else's carry their name and don't go to your To Do. Delete one and it isn't made again.</li>
+            <li><b>Tasks:</b> each person gets "Make zakat record" on their zakat day and "Pay zakat" a week before the next one, ticked by themselves when the record is made or paid. Someone else's carry their name and don't remind you. Delete one and it isn't made again.</li>
             <li><b>Overview:</b> the next zakat day, what's left to pay, the latest year, whether the person is above the nisab today (from what usually counts), and each year's payments against what was due.</li>
             <li><b>Rates</b> are the same as on the Assets page.</li>
           </ul>
@@ -383,7 +383,7 @@ ol.key li { margin: 4px 0; }
             <li><b>Renewing:</b> a document that expires gets a "Renew …" task, 3 months before by default (or 1, 2, 6 or 12; or no reminder), with a reminder at 9 am that reaches your phone. Ticking it opens the document so you can type the new expiry date, and the next reminder follows from that. The Overview lists what needs renewing and what expires within a year.</li>
             <li><b>Assets:</b> a document can belong to assets, for example insurance to a car or a deed to a plot. The asset shows its documents (and can link another or start a new one), and the renew task names it. Transferring the asset offers to give its documents to the new owner; deleting the asset keeps its documents.</li>
             <li><b>Assets have photos and files too</b>, in the same way.</li>
-            <li><b>Whose:</b> a document belongs to one or more people, and the person picker filters them. A family member's renew task is theirs, not your To Do.</li>
+            <li><b>Whose:</b> a document belongs to one or more people, and the person picker filters them. A family member's renew task is theirs and doesn't remind you.</li>
           </ul>
           <h4>Folders</h4>
           <p>The <b>Folders</b> tab shows the attachments folder as it is on disk. Each person's folder holds your own folders (<b>Documents</b> for documents with no folder of their own, <b>Utilities</b>, <b>Rentals</b> and any you make, like <code>Me › Car papers › Insurance</code>) and Butler's: <b>Assets</b>, <b>Tasks</b>, <b>Upkeep</b> and <b>Musings</b> (<code>Me › Assets › Gold</code>).</p>
@@ -458,7 +458,7 @@ ol.key li { margin: 4px 0; }
           </div>
           <p>At the bottom: <b>Duplicate</b> makes "Title (copy)", not started, with steps unticked. <b>Delete</b> asks first if the task has notes, steps or files.</p>
           <p><b>Several at once:</b> on Tasks, press <b>Select</b>, then tap the tasks you want (List or Board, laptop or phone). The bar above them can <b>Mark done</b>, <b>Move to</b> a bucket, or <b>Delete</b> them all (one Undo brings them all back). <b>Select all</b> picks every task shown; <b>Cancel</b> or <kbd>Esc</kbd> stops selecting.</p>
-          <p><b>Changed your mind?</b> After a delete, a message says <b>Deleted "…"</b> with <b>Undo</b> for about 6 seconds. Until then the task is only hidden, so nothing else (the data file, your other device, To Do) is told. Leaving the app, or switching away on the phone, deletes it straight away. In a list, the delete <b>×</b> shows when you point at a row (on the phone it's always there). Deleting a note works the same way.</p>
+          <p><b>Changed your mind?</b> After a delete, a message says <b>Deleted "…"</b> with <b>Undo</b> for about 6 seconds. Until then the task is only hidden, so nothing else (the data file, your other device) is told. Leaving the app, or switching away on the phone, deletes it straight away. In a list, the delete <b>×</b> shows when you point at a row (on the phone it's always there). Deleting a note works the same way.</p>
           <p><b>The Bin:</b> once it's really deleted, a task or note goes to the <b>Bin</b> (in the <b>⋮</b> menu, with how many are in it) for 30 days. <b>Restore</b> puts it back as it was; <b>×</b> deletes one for good, <b>Empty Bin</b> all of them. After 30 days things leave the Bin by themselves. Both devices share it.</p>
           <p><b>Assets, documents, rates, zakat records and payments</b> are deleted the same way, without a question: they go to the Bin straight away, with an <b>Undo</b> for a few seconds (a document's renew task goes and comes back with it). Removing a person still asks first.</p>
         </section>
@@ -503,7 +503,7 @@ ol.key li { margin: 4px 0; }
       <!-- ===================== 4 ===================== -->
       <div class="chapter" data-chap="Reminders and notifications">
         <h2>Chapter 4</h2><div class="title">Reminders and notifications</div>
-        <p class="chap-lead">When something is due, Butler tells you: on the laptop while it's open, and on the phone through To Do.</p>
+        <p class="chap-lead">When something is due, Butler tells you: on the laptop while it's open, and on the phone through the Butler app.</p>
         <section id="reminders" data-title="Reminders">
           <h3>Reminders</h3>
           <p>A task can have several reminders. Pick one from <b>Remind me</b>, or a custom one:</p>
@@ -518,8 +518,8 @@ ol.key li { margin: 4px 0; }
         <section id="where" data-title="Where they ring">
           <h3>Where they ring</h3>
           <ul>
-            <li><b>With To Do connected</b> (chapter 5): your phone, and To Do on the laptop, ring for them. Butler just shows its own message (with a bell) inside the app, so nothing rings twice.</li>
-            <li><b>Without To Do</b>: Butler rings on the laptop while it's open.</li>
+            <li><b>On the laptop</b>: Butler rings while it's open, with a Windows notification and its own message.</li>
+            <li><b>On the phone</b>: the Butler app rings them, even when it's closed (chapter 5).</li>
             <li><b>Missed</b>: reminders that went off while Butler was closed (or the laptop slept) don't all pop up when you open it. You get one message instead: "3 reminders went off while Butler was closed: …".</li>
           </ul>
         </section>
@@ -530,34 +530,28 @@ ol.key li { margin: 4px 0; }
       </div>
 
       <!-- ===================== 5 ===================== -->
-      <div class="chapter" data-chap="Phone reminders (To Do)">
-        <h2>Chapter 5</h2><div class="title">Phone reminders (Microsoft To Do)</div>
-        <p class="chap-lead">Your tasks go to a To Do list, so the phone rings even when Butler is closed, and anything you tick there comes back.</p>
-        <section id="connect" data-title="Connecting">
-          <h3>Connecting</h3>
-          <ol class="steps">
-            <li><b>Settings › Phone reminders › Connect Microsoft To Do</b>.</li>
-            <li>Sign in with your Microsoft account in the pop-up and allow access to your tasks.</li>
-            <li>A <b>"PA App"</b> list appears in To Do with every open task. Your phone's own reminder app shows it too, if it's linked to To Do.</li>
-          </ol>
-          <div class="note"><b>About once a day</b> Microsoft asks you to sign in again. A banner says "Phone reminders are paused"; click <b>Sign in</b>.</div>
-          <p><b>On the phone</b> there's nothing to connect: the phone's OneDrive sign-in includes To Do, and it syncs whenever it can edit, so a task added on the phone reaches To Do a few seconds later, laptop closed or not. If the phone signed in before this was added, <b>Settings › Phone reminders › Sign in again</b> once. Both devices keep the same list up to date and never delete or double each other's tasks.</p>
-        </section>
-        <section id="both" data-title="What goes where">
-          <h3>What goes where</h3>
-          <table>
-            <tr><th>Done in Butler</th><th>Done in To Do</th></tr>
-            <tr><td>New task → appears in To Do</td><td>New task in the "PA App" list → comes into Butler</td></tr>
-            <tr><td>Edit, tick, untick → follows</td><td>Tick, untick, rename, notes, Important, due date, reminder → come back</td></tr>
-            <tr><td>Delete → deleted in To Do</td><td>Delete → kept in Butler, not sent again</td></tr>
-            <tr><td>Repeat → To Do gets each copy as it comes</td><td>A repeat set there → becomes Butler's repeat</td></tr>
-          </table>
+      <div class="chapter" data-chap="Phone reminders">
+        <h2>Chapter 5</h2><div class="title">Phone reminders (the Butler app)</div>
+        <p class="chap-lead">The Butler app on your phone rings your reminders and events' alerts, even when Butler is closed.</p>
+        <section id="ringing" data-title="How it rings">
+          <h3>How it rings</h3>
           <ul>
-            <li>If the same thing was changed on both sides between syncs, <b>Butler's version wins</b>.</li>
-            <li>To Do holds one reminder per task: the next one still to come. Turning it off there skips that one.</li>
-            <li>It syncs when Butler opens, a few seconds after a change, every 5 minutes, and on <b>Sync now</b>.</li>
+            <li>Install the Butler app on the phone and sign in to OneDrive. The first time it opens, Android asks to allow notifications: say yes.</li>
+            <li>Every reminder still to come on a task you're on, and every event's alert, rings with Butler's own chime and shows a bell at the top of the screen. Pressing one opens its task.</li>
+            <li>About every 15 minutes, even with Butler closed, the app checks the data file, so a reminder added on the laptop rings on the phone too.</li>
+            <li>A reminder changed or deleted elsewhere in the last 20 minutes or so before it's due may still ring once at the old time.</li>
           </ul>
-          <div class="warn"><b>After restarting Chrome</b>, click <b>Reconnect</b> by the data file first. Syncing waits for it, and the Phone reminders card says "Paused — reconnect the data file first".</div>
+          <div class="note"><b>Until 4 Dec 2026</b> Butler also kept a "PA App" list in Microsoft To Do to ring reminders. That's gone: Butler rings them itself. You can delete the "PA App" list in To Do.</div>
+        </section>
+        <section id="ringing-check" data-title="Is it ringing?">
+          <h3>Is it ringing?</h3>
+          <p>In the app, <b>Settings › Reminders</b>:</p>
+          <ul>
+            <li><b>Test ring in 1 minute</b> rings once a minute later (close Butler to check it rings with Butler closed).</li>
+            <li><b>Android will ring</b> lists what Butler has handed the phone, with times.</li>
+            <li><b>Background check</b> lists the check's last runs: what it found and what it gave the phone, or why it couldn't (not signed in, the file couldn't be read, no network). <b>Run the check now</b> runs it at once.</li>
+            <li>If it hasn't run for over an hour, it says so: the phone may be holding Butler back (Settings › Apps › Butler › Battery › Unrestricted). The log needs the Butler app version 9.</li>
+          </ul>
         </section>
       </div>
 
@@ -623,7 +617,6 @@ ol.key li { margin: 4px 0; }
             <li>If the laptop saved in the meantime, the phone puts both together (the newer change to each task wins) without asking.</li>
             <li><b>No signal</b> or <b>signed out</b>: it shows the last copy, read-only. A change made just as the signal went is kept on the phone and saved when you're back.</li>
             <li><b>Files:</b> tap a file's name to open it. <b>📎 Add file</b> or <b>📷 Take photo</b> puts a new one straight into OneDrive (see Attachments below for the one-time move). <b>✎</b> renames and <b>✕</b> removes, as on the laptop; a removed file goes to OneDrive's recycle bin.</li>
-            <li><b>Phone reminders:</b> the phone keeps To Do up to date too (chapter 5), so reminders don't wait for the laptop.</li>
             <li><b>Backups:</b> the phone's first save of each day also puts a dated copy in OneDrive › Apps › PA App › <b>Backups</b>, never over an older one. <b>Settings › Manual backup</b> has Export and Import on the phone too.</li>
             <li><b>Board:</b> hold a card a moment, then drag it to another column. A quick swipe still scrolls and a tap still opens the task.</li>
             <li>The one difference: the laptop chooses its data file, the phone always uses OneDrive.</li>
@@ -723,8 +716,7 @@ ol.key li { margin: 4px 0; }
             <tr><td>"can't be valued yet"</td><td>An asset has no rate (gold, silver or currency) on or before the day.</td><td>Assets › <b>+ Rates</b> for that day.</td></tr>
             <tr><td>"Needs the silver rate"</td><td>The nisab is worked out from the silver rate.</td><td>Add the day's rates, then open the zakat record again.</td></tr>
             <tr><td>"… isn't on that page just now"</td><td>A button picked in the ⋮ menu is shown only on another tab of that page.</td><td>Open that tab and press it there.</td></tr>
-            <tr><td>Changes from the phone don't come in</td><td>The phone's To Do sync is paused or signed out.</td><td>Settings › Phone reminders: if it says Paused, reconnect the data file or sign in again, then <b>Sync now</b>.</td></tr>
-            <tr><td>Red text on the Phone reminders card</td><td>Something stopped the To Do sync.</td><td>It says what went wrong. "Missing from the To Do list" means most tasks vanished there at once: check the "PA App" list in To Do before syncing again.</td></tr>
+            <tr><td>A reminder didn't ring on the phone</td><td>Android held Butler back, or the background check couldn't read the file.</td><td>Settings › Reminders › <b>Is it ringing?</b> shows what the phone holds and the check's last runs, and says what to do.</td></tr>
                         <tr><td>The phone shows old tasks</td><td>OneDrive hasn't got the laptop's latest save yet.</td><td>Tap <b>Refresh</b> (or <b>Open newer file</b> if you're not signed in). After the laptop saves, OneDrive can take a minute to have the latest.</td></tr>
             <tr><td>The laptop says the data file "isn't where it was"</td><td>It was moved or renamed.</td><td>You moved it: <b>Settings › Open existing data file</b> and choose it in its new place.</td></tr>
             <tr><td>A message went by too fast</td><td>Messages show for a few seconds.</td><td>The bell keeps it: press it for the latest.</td></tr>
@@ -737,7 +729,7 @@ ol.key li { margin: 4px 0; }
           <p>The month starts on <b>Monday</b>, with Sundays in red. Under each date is its <b>Islamic date</b> (day/month), as your moon answers have it. Butler marks the Islamic days itself, in holiday green: Islamic New Year, 9th and 10th Muharram (Ashura), 12 Rabi ul-Awwal, Giarhwin Sharif, Shab-e-Miraj and Shab-e-Barat (on the evening they begin), Shab-e-Qadr, Eid ul-Fitr (three days), the Day of Arafah and Eid ul-Adha (three days). <b>Ramadan</b> is an orange band across each week it covers, its days tinted. They move with your moon answers. Opening a day shows its Islamic date and day too, and My Day says when today is one.</p>
           <p>Coming repeats are previews, not tasks yet; "again after I finish it" ones are estimates (≈). Click a task on the calendar to open it. A label on the calendar shows the name first; point at it (or open the day) for its time.</p>
           <p><b>On the phone</b> each day shows its first two things (names wrap onto two lines) and, when there are more, how many in the corner, in red when something there is late. Tap a day and it opens as a sheet from the bottom of the screen; tap outside it or × to close.</p>
-          <p><b>Events.</b> Open a day and type a name to add one quickly, or press <b>+ Event</b> (or <b>With details…</b>) for the event pop-up, laid out like a phone's calendar: the title with three icons for its <b>kind</b> (event, birthday or holiday); the <b>All day</b> switch; the start and end side by side (a new one runs from the next whole hour for an hour, or 8 to 9 am on another day, and moving the start moves the end with it); then rows for the <b>place</b>, <b>alerts</b>, <b>repeat</b>, <b>notes</b> and <b>files</b>. Tap the alerts row to tick as many as you like (at the time, 5, 10, 15 or 30 minutes, an hour, a day or a week before, or <b>Custom</b> in minutes, hours, days or weeks; a new event has 10 minutes before). An all-day event's alerts are a day and a time instead: on the day, the day before, 2 days or a week before, at the time you choose (say the day before at 11:55 pm). Tap the repeat row for every so many days, weeks, months or years, and <b>Until</b> a date if you like. Files picked before saving are kept with it. Click an event anywhere (My Day, the calendar, a day) to change or delete it; deleting puts it in the Bin. A monthly event on the 31st falls on the last day of shorter months, and a 29 February birthday on the 28th. Alerts go off on the laptop while Butler is open, and on the phone through the Butler app, even when To Do rings your task reminders.</p>
+          <p><b>Events.</b> Open a day and type a name to add one quickly, or press <b>+ Event</b> (or <b>With details…</b>) for the event pop-up, laid out like a phone's calendar: the title with three icons for its <b>kind</b> (event, birthday or holiday); the <b>All day</b> switch; the start and end side by side (a new one runs from the next whole hour for an hour, or 8 to 9 am on another day, and moving the start moves the end with it); then rows for the <b>place</b>, <b>alerts</b>, <b>repeat</b>, <b>notes</b> and <b>files</b>. Tap the alerts row to tick as many as you like (at the time, 5, 10, 15 or 30 minutes, an hour, a day or a week before, or <b>Custom</b> in minutes, hours, days or weeks; a new event has 10 minutes before). An all-day event's alerts are a day and a time instead: on the day, the day before, 2 days or a week before, at the time you choose (say the day before at 11:55 pm). Tap the repeat row for every so many days, weeks, months or years, and <b>Until</b> a date if you like. Files picked before saving are kept with it. Click an event anywhere (My Day, the calendar, a day) to change or delete it; deleting puts it in the Bin. A monthly event on the 31st falls on the last day of shorter months, and a 29 February birthday on the 28th. Alerts go off on the laptop while Butler is open, and on the phone through the Butler app.</p>
           <p><b>Moving from Google Calendar:</b> <b>Import</b> on the Calendar page reads a calendar file (.ics). In Google Calendar on a computer, <b>Settings › Import &amp; export › Export</b> gives a zip with a file for each calendar; open the zip and pick the file. Your events come in with their times, ends, places, notes, repeats and alerts. For holidays, open your holiday calendar in Google's Settings and download its <b>public address in iCal format</b>: Butler lists the holidays to tick; one on the same date every year becomes a single yearly holiday (so it never runs out), and Google's Islamic days are left unticked because Butler marks its own. Importing the same file again adds nothing twice. A few things Butler can't hold are simplified and it says how many: a weekly repeat on several days keeps its first day, "the 2nd Friday" keeps its date, and single showings changed or cancelled in Google are left out. Birthdays from your contacts aren't in Google's export: add those as birthdays, every year.</p>
           <p>In a day's list, a done task is simply crossed out, and a late one has a small line under its name: how late it was, and the other day.</p>
         </section>

@@ -2,7 +2,7 @@
 // time), a place, notes, files, a repeat (every N days / weeks / months / years, until a date) and as many alerts as
 // wanted. Repeats are worked out, not stored; a monthly or yearly one on a day a month lacks falls on its last day;
 // one over several days shows on each. Alerts ring on the laptop while open (once, this device) and go in the ring
-// list the Android app and its background check use (even when To Do rings reminders). Events from before (title,
+// list the Android app and its background check use. Events from before (title,
 // date, time only) still work. Deleting sends it to the Bin.
 const fs = require('fs');
 const path = require('path');
@@ -136,11 +136,11 @@ const at = (y, m, d, h = 0, min = 0) => new Date(y, m - 1, d, h, min).getTime();
   check(app.errors.length === 0, 'no script errors' + (app.errors[0] ? ': ' + app.errors[0] : ''));
   app.close();
 
-  // --- The Android side rings event alerts even when To Do rings reminders ---
+  // --- The Android side rings event alerts with reminders (since 4 Dec Butler always rings both) ---
   const html = fs.readFileSync(path.join(__dirname, '..', 'PA App.html'), 'utf8');
   const runner = fs.readFileSync(path.join(__dirname, '..', 'android-app', 'www', 'runners', 'check.js'), 'utf8');
-  check(/this\.plan\(\)\.filter\(\(n\) => this\.ring\(\) === 'app' \|\| n\.event\)/.test(html) && /mode === 'app' \|\| e\.event/.test(runner), 'the app and its background check ring event alerts either way');
-  check(/eventAlerts: Events\.ringList\(/.test(html) && /mode !== 'app' && !kvGet\('eventAlerts'\)\) \{ note\(\{ r: 'quiet' \}\); return resolve\(\); \}/.test(runner), 'with To Do ringing reminders, the check goes online only when events have alerts coming');
+  check(/const list = this\.plan\(\);/.test(html) && /mode === 'app' \|\| e\.event/.test(runner), 'the app and its background check ring event alerts');
+  check(/ring\(\) \{ return this\.on \? 'app' : ''; \}/.test(html) && /ring: this\.ring\(\)/.test(html), 'the background check is always told Butler rings them');
   check((html.match(/ring: Reminders\.ringAll\(\)/g) || []).length === 2, 'both kinds of save write tasks\' reminders and events\' alerts in the ring list');
   done();
 })();

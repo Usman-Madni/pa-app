@@ -1,6 +1,5 @@
 // Reminders, tested through its own interface (no page, no real clock): adding and changing them, what a due date
-// change and a copy do to them, which are due at a given moment, and the round trip with To Do (the next one is what
-// To Do holds; To Do changing it comes back as an exact time).
+// change and a copy do to them, and which are due at a given moment.
 const { loadApp, tick, check, done } = require('./helpers');
 
 (async () => {
@@ -41,19 +40,6 @@ const { loadApp, tick, check, done } = require('./helpers');
   check(R.due([u], at('2026-11-10T14:30'), new Set([`${u.id}:a`])).length === 0, 'not ones already shown on a read-only device');
   u.done = true;
   check(R.due([u], at('2026-11-11T00:00')).length === 0, 'never for a done task');
-
-  // --- The To Do round trip ---
-  const w = PA.addTask({ title: 'Renew passport', due: '2036-12-01T23:59' });
-  w.reminders = [{ id: 'e', kind: 'dayof', daysBefore: 1, time: '21:00', fired: false }, { id: 'f', kind: 'dayof', daysBefore: 0, time: '09:00', fired: false }];
-  const now = at('2036-11-06T12:00');
-  const held = R.next(w, now);
-  check(held === at('2036-11-30T21:00'), 'next: the earliest still to come is what To Do holds');
-  R.fromToDo(w, held, at('2036-11-29T18:00'));
-  check(w.reminders[0].fired && w.reminders[2] && w.reminders[2].at === '2036-11-29T18:00' && !w.reminders[2].fired, 'changed in To Do: that one is done with, the new time kept as an exact one');
-  check(R.next(w, now) === at('2036-11-29T18:00'), 'and To Do then holds the new one (no back-and-forth)');
-  R.fromToDo(w, at('2036-11-29T18:00'), null);
-  check(R.next(w, now) === at('2036-12-01T09:00'), 'turned off in To Do: skips that one, the next still goes');
-  check(R.exact(at('2036-11-01T08:00'), now).fired && !R.exact(at('2036-12-01T08:00'), now).fired, 'an exact time already past counts as gone off');
 
   check(app.errors.length === 0, 'no script errors' + (app.errors.length ? ': ' + app.errors[0] : ''));
   done();

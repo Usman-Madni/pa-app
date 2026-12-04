@@ -1,6 +1,6 @@
 # PA App
 
-Your personal assistant: tasks with reminders, notes and a calendar, with reminders on your phone through Microsoft To Do.
+Your personal assistant: tasks with reminders, notes and a calendar, with reminders that ring on your phone through the Butler app.
 
 **Open it:** https://usman-madni.github.io/pa-app/ in Chrome. On a computer, install it from Chrome's menu (**⋮ › Cast, save, and share › Install page as app**).
 
@@ -10,7 +10,7 @@ Your personal assistant: tasks with reminders, notes and a calendar, with remind
 - **One data file**, saved automatically a couple of seconds after every change. Put it in OneDrive. A dated backup is made once a day.
 - **The laptop edits.** If the file was saved elsewhere meanwhile, both sides' changes are merged item by item.
 - **The phone** signs in to OneDrive (PA App's own folder only) and shows the latest copy. Editing on the phone is coming.
-- **Microsoft To Do** carries your tasks and reminders to the phone and brings ticks and edits back.
+- **The Butler app** (Android) rings your reminders on the phone, even when it's closed.
 
 ## For development
 ```bash
