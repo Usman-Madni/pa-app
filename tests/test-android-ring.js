@@ -184,6 +184,14 @@ const local = (ms) => { const d = new Date(ms); const p = (x) => String(x).padSt
   await tick(50);
   check(/can't find the background check/.test(app5.doc.body.textContent) && /it sees: LocalNotifications/.test(app5.doc.querySelector('[data-ring-note]')?.textContent || ''), 'no background check in the app: the button and the card say so, with what Butler does see');
   app5.close();
+  const n7 = fakeAndroid();
+  const app7 = loadApp({ fsa: false, ua: 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile ButlerAndroid/9', before: (w) => { w.Capacitor = { isNativePlatform: () => true, Plugins: { LocalNotifications: n7.plugin, CapacitorBackgroundRunner: { checkPermissions() {} } } }; w.localStorage.setItem('dev_ring', '"app"'); } });
+  await tick(50);
+  app7.win.eval('setView')('settings');
+  app7.doc.querySelector('[data-action="ring-check"]').click();
+  await tick(50);
+  check(/found the background check but can't run it \(it offers: checkPermissions\)/.test(app7.doc.querySelector('[data-ring-note]')?.textContent || ''), 'found but with no way to run it: the card says what it offers');
+  app7.close();
   const n6 = fakeAndroid();
   const app6 = loadApp({ fsa: false, ua: 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile ButlerAndroid/9', before: (w) => { w.Capacitor = { isNativePlatform: () => true, Plugins: { LocalNotifications: n6.plugin,  CapacitorBackgroundRunner: { dispatchEvent: async () => { throw new Error('Runner not found: app.butler.home.check'); } } } }; w.localStorage.setItem('dev_ring', '"app"'); } });
   await tick(50);

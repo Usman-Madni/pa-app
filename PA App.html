@@ -10316,7 +10316,10 @@ function ringWhen(ms) { return `${fmtDay(toISO(new Date(ms)))} ${fmtTime(localSt
 // How Butler's last talk with the background check went (Native.runnerNote), in words.
 function ringNoteText(n) {
   if (n === 'none') {
-    const seen = Object.keys((window.Capacitor && window.Capacitor.Plugins) || {}).sort().join(', ');
+    const P = (window.Capacitor && window.Capacitor.Plugins) || {};
+    const found = P.CapacitorBackgroundRunner;
+    if (found) return `Butler found the background check but can't run it (it offers: ${Object.keys(found).sort().join(', ') || 'nothing'}).`;
+    const seen = Object.keys(P).sort().join(', ');
     return `Butler can't find the background check in this app${seen ? ` (it sees: ${seen})` : ''}.`;
   }
   if (n === 'slow') return 'The background check didn\'t answer Butler within 8 seconds.';
