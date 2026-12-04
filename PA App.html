@@ -824,6 +824,47 @@ button.label-pill.on { opacity: 1; border-color: var(--lc); }
 .cal-day.today .num { color: var(--accent-ink); }
 .day-hijri { margin: -6px 0 8px; }
 .ics-list { display: flex; flex-direction: column; gap: 4px; max-height: 46vh; overflow: auto; }
+/* The event pop-up (2 Dec), like the phone's calendar: rows with an icon, hairlines between; panels for alerts and repeat */
+.ev-form { max-width: 520px; }
+.ev-form h3 { margin-bottom: 4px; }
+.ev-panel { display: flex; flex-direction: column; }
+.ev-title-row { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.ev-title { flex: 1; min-width: 0; font-size: var(--t-md); border: 0; background: transparent; padding-left: 0; }
+.ev-kinds { display: flex; gap: 4px; }
+.ev-kind input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.ev-kind span:first-of-type { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--muted); cursor: pointer; }
+.ev-kind input:checked + span { background: color-mix(in srgb, var(--k) 18%, transparent); color: var(--k); }
+.ev-kind input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ev-kind.ev-event { --k: var(--cal-event); } .ev-kind.ev-birthday { --k: var(--cal-birthday); } .ev-kind.ev-holiday { --k: var(--cal-holiday); }
+.ev-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 0; border-bottom: 1px solid var(--border); color: var(--text); }
+.ev-row > .i { color: var(--muted); }
+.ev-row-body { flex: 1; min-width: 0; }
+.ev-row.clickable { cursor: pointer; }
+.ev-row.clickable:hover .ev-row-body { color: var(--accent); }
+.ev-plain { border: 0; background: transparent; padding: 0; min-height: 0; width: 100%; resize: vertical; }
+.ev-plain:focus { box-shadow: none; }
+.switch { appearance: none; width: 40px; height: 22px; border-radius: 11px; background: var(--border); position: relative; cursor: pointer; flex: none; margin: 0; transition: background .15s; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--panel); transition: transform .15s; }
+.switch:checked { background: var(--accent); }
+.switch:checked::after { transform: translateX(18px); }
+.ev-when { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; padding: 8px 0 12px; border-bottom: 1px solid var(--border); }
+.ev-end-at { display: flex; flex-direction: column; gap: 6px; }
+.ev-end-at .input { text-align: center; font-variant-numeric: tabular-nums; }
+.ev-end-at input[type="time"] { font-weight: 600; }
+.ev-end-at .input { padding-left: 6px; padding-right: 6px; min-width: 0; }
+.ev-arrow { color: var(--muted); }
+.ev-list { display: flex; flex-direction: column; margin-top: 6px; }
+.ev-pick { display: flex; align-items: center; gap: 10px; min-height: 46px; border-bottom: 1px solid var(--border); cursor: pointer; flex-wrap: wrap; }
+.ev-pick input[type="checkbox"], .ev-pick input[type="radio"] { width: 20px; height: 20px; accent-color: var(--accent); }
+.ev-pick .input { width: auto; }
+.ev-n { width: 64px !important; text-align: center; }
+.ev-custom { color: var(--ok); cursor: default; }
+.ev-custom .input { color: var(--text); }
+.ev-custom input[type="number"] { width: 72px; }
+.ev-file { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; cursor: pointer; }
+.ev-file input { font-size: var(--t-sm); }
+/* Cancel and Save stay in reach while the form scrolls (on a phone above all) */
+.ev-form > .row:last-child { position: sticky; bottom: -1px; background: var(--panel); padding: 10px 0 4px; margin-top: 6px; z-index: 1; }
 /* The phone shows a mark per day instead of names: late days get the late colour */
 .cal-legend.phone-only { display: none; }
 .cal-mark { display: inline-block; min-width: 1.4em; font-style: normal; font-weight: 600; text-align: center; color: var(--accent); font-variant-numeric: tabular-nums; }
@@ -1079,6 +1120,8 @@ body.drawer-over .drawer-backdrop { z-index: 69; }
 <symbol id="i-arrow-up-right" viewBox="0 0 24 24"><path d="M17 7l-10 10"/><path d="M8 7l9 0l0 9"/></symbol>
 <symbol id="i-bell" viewBox="0 0 24 24"><path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6"/><path d="M9 17v1a3 3 0 0 0 6 0v-1"/></symbol>
 <symbol id="i-cake" viewBox="0 0 24 24"><path d="M3 20h18v-8a3 3 0 0 0 -3 -3h-12a3 3 0 0 0 -3 3v8z"/><path d="M3 14.803c.312 .135 .654 .204 1 .197a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1c.35 .007 .692 -.062 1 -.197"/><path d="M12 4l1.465 1.638a2 2 0 1 1 -3.015 .099l1.55 -1.737z"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M12 7v5l3 3"/></symbol>
+<symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12l14 0"/><path d="M13 18l6 -6"/><path d="M13 6l6 6"/></symbol>
 <symbol id="i-map-pin" viewBox="0 0 24 24"><path d="M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M17.657 16.657l-4.243 4.243a2 2 0 0 1 -2.827 0l-4.244 -4.243a8 8 0 1 1 11.314 0z"/></symbol>
 <symbol id="i-calendar-event" viewBox="0 0 24 24"><path d="M4 5m0 2a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z"/><path d="M16 3l0 4"/><path d="M8 3l0 4"/><path d="M4 11l16 0"/><path d="M8 15h2v2h-2z"/></symbol>
 <symbol id="i-calendar" viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12z"/><path d="M16 3v4"/><path d="M8 3v4"/><path d="M4 11h16"/><path d="M11 15h1"/><path d="M12 15v3"/></symbol>
@@ -8869,42 +8912,75 @@ function drawAssetForm() {
     return;
   }
   if (f.type === 'event') {
+    // (2 Dec) Like the phone's own calendar: the title and its kind; All day as a switch; one start → end block; then
+    // rows (place, alerts, repeat, notes, files, whose). Alerts and Repeat open their own panel in the same pop-up
+    // (nothing is redrawn, so what's typed stays). A new one: from the next whole hour for an hour (8 to 9 am on
+    // another day), with an alert 10 minutes before; ticking All day offers "on the day at 9 am".
     const e = f.id ? DB.events.find((x) => x.id === f.id) : null;
-    const v = e || { title: '', kind: f.kind || 'event', date: f.date || state.selectedDay || todayISO(), time: f.time || '', end: '', endTime: '', place: '', notes: '', repeat: null, alerts: [{ min: 0 }], people: People.forNew() }; // a new one alerts at its time (9 am if all day)
+    let v = e;
+    if (!v) {
+      const now = new Date();
+      const day = f.date || state.selectedDay || todayISO();
+      const start = day === toISO(now) ? new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1) : new Date(`${day}T08:00`);
+      const end = new Date(start.getTime() + 3600e3);
+      v = { title: '', kind: f.kind || 'event', date: toISO(start), time: `${pad(start.getHours())}:00`, end: toISO(end), endTime: `${pad(end.getHours())}:${pad(end.getMinutes())}`, alerts: [{ min: 10 }], people: People.forNew() };
+    }
     const allDay = !v.time;
     const rp = v.repeat || {};
-    const have = new Set((v.alerts || []).map((a) => Number(a.min) || 0));
-    const presets = [[0, 'At the time (9:00 am on the day if all day)'], [10, '10 min before'], [60, '1 hour before'], [1440, '1 day before'], [10080, '1 week before']];
-    const customs = [...have].filter((m) => !presets.some(([p]) => p === m));
+    const mins = (v.alerts || []).map((a) => Number(a.min) || 0);
+    const timedHave = new Set(allDay ? [10] : mins);
+    const dayHave = allDay ? mins.map((m) => Events.allDayParts(m)) : [{ days: 0, time: '09:00' }];
+    const dayTime = dayHave[0]?.time || '09:00';
+    const timedCustom = [...timedHave].filter((m) => !Events.TIMED_ALERTS.includes(m));
+    const dayCustom = allDay ? mins.filter((m) => { const p = Events.allDayParts(m); return p.time !== dayTime || !Events.ALL_DAY_ALERTS.includes(p.days); }) : [];
     const on = People.of(v);
+    const row = (icon, inner, panel = '') => `<div class="ev-row${panel ? ' clickable' : ''}"${panel ? ` data-action="ev-panel" data-panel="${panel}" role="button" tabindex="0"` : ''}>${ic(icon, 'sm')}<div class="ev-row-body">${inner}</div>${panel ? ic('chevron-right', 'sm') : ''}</div>`;
+    const timedLabel = (m) => Events.alertText({ min: m }, false);
     $('#modal').innerHTML = box(e ? e.title || 'Event' : 'New event', `
-      <div class="row">
-        <label class="field grow">Title<input class="input" name="title" value="${esc(v.title)}" maxlength="120" required></label>
-        <label class="field">Kind<select class="input" name="kind">${Object.entries(EVENT_KINDS).map(([k, x]) => `<option value="${k}" ${Events.kind(v) === k ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+      <div class="ev-panel" data-ev-panel="main">
+        <div class="ev-title-row">
+          <input class="input ev-title" name="title" value="${esc(v.title)}" maxlength="120" placeholder="Title" aria-label="Title" required>
+          <div class="ev-kinds" role="radiogroup" aria-label="Kind">${Object.entries(EVENT_KINDS).map(([k, x]) => `<label class="ev-kind ev-${k}" title="${esc(x.name)}"><input type="radio" name="kind" value="${k}" ${Events.kind(v) === k ? 'checked' : ''}><span>${ic(x.icon)}</span><span class="sr-only">${esc(x.name)}</span></label>`).join('')}</div>
+        </div>
+        <label class="ev-row ev-switch">${ic('clock', 'sm')}<span class="ev-row-body">All day</span><input type="checkbox" class="switch" name="allDay" data-event-allday ${allDay ? 'checked' : ''}></label>
+        <div class="ev-when">
+          <div class="ev-end-at"><input class="input" type="date" name="date" value="${esc(v.date)}" data-ev-start required aria-label="Starts on"><input class="input" type="time" name="time" value="${esc(v.time || '09:00')}" data-ev-start data-event-time ${allDay ? 'hidden' : ''} aria-label="Starts at"></div>
+          <span class="ev-arrow" aria-hidden="true">${ic('arrow-right')}</span>
+          <div class="ev-end-at"><input class="input" type="date" name="end" value="${esc(v.end && v.end > v.date ? v.end : v.date)}" aria-label="Ends on"><input class="input" type="time" name="endTime" value="${esc(v.endTime || '')}" data-event-time ${allDay ? 'hidden' : ''} aria-label="Ends at"></div>
+        </div>
+        ${row('map-pin', `<input class="input ev-plain" name="place" value="${esc(v.place || '')}" maxlength="120" placeholder="Place" aria-label="Place">`)}
+        ${row('bell', `<span data-ev-alerts-text>${esc(Events.alertsSummary(mins, allDay))}</span>`, 'alerts')}
+        ${row('repeat', `<span data-ev-repeat-text>${esc(rp.freq ? `Every ${rp.interval > 1 ? `${rp.interval} ` : ''}${EVENT_REPEATS.find(([k]) => k === rp.freq)[1]}${rp.interval > 1 ? 's' : ''}${rp.until ? `, until ${fmtDay(rp.until)}` : ''}` : "Doesn't repeat")}</span>`, 'repeat')}
+        ${row('notes', `<textarea class="input ev-plain" name="notes" rows="1" placeholder="Notes" aria-label="Notes">${esc(v.notes || '')}</textarea>`)}
+        ${e ? '' : row('paperclip', `<label class="ev-file">Files <span class="meta">(kept when you save)</span><input type="file" multiple data-pending-files></label>`)}
+        ${People.several() ? `<div class="ev-row">${ic('users', 'sm')}<div class="ev-row-body check-row">${People.list().map((p) => `<label><input type="checkbox" name="ev-p-${esc(p.id)}" ${on.includes(p.id) ? 'checked' : ''}> ${avatar(p.id)}${esc(p.name)}</label>`).join('')}</div></div>` : ''}
       </div>
-      <label class="check-line"><input type="checkbox" name="allDay" data-event-allday ${allDay ? 'checked' : ''}> All day</label>
-      <div class="row">
-        <label class="field">Starts<input class="input" type="date" name="date" value="${esc(v.date)}" required></label>
-        <label class="field" data-event-time ${allDay ? 'hidden' : ''}>At<input class="input" type="time" name="time" value="${esc(v.time)}"></label>
-        <label class="field">Ends <span class="meta">(optional)</span><input class="input" type="date" name="end" value="${esc(v.end && v.end > v.date ? v.end : '')}"></label>
-        <label class="field" data-event-time ${allDay ? 'hidden' : ''}>At<input class="input" type="time" name="endTime" value="${esc(v.endTime || '')}"></label>
+      <div class="ev-panel" data-ev-panel="alerts" hidden>
+        <button type="button" class="link-btn" data-action="ev-panel" data-panel="main">${ic('chevron-left', 'sm')}Alerts</button>
+        <div class="ev-list" data-ev-timed ${allDay ? 'hidden' : ''}>
+          ${[...Events.TIMED_ALERTS, ...timedCustom].map((m) => `<label class="ev-pick"><input type="checkbox" name="al-${m}" ${timedHave.has(m) ? 'checked' : ''}> ${esc(timedLabel(m))}</label>`).join('')}
+          <div class="ev-pick ev-custom">${ic('plus', 'sm')} Custom <input class="input" type="number" name="alN" min="1" max="999" placeholder="15" aria-label="How many"><select class="input" name="alUnit" aria-label="Minutes, hours, days or weeks"><option value="1">minutes before</option><option value="60">hours before</option><option value="1440">days before</option><option value="10080">weeks before</option></select></div>
+        </div>
+        <div class="ev-list" data-ev-allday ${allDay ? '' : 'hidden'}>
+          ${Events.ALL_DAY_ALERTS.map((d) => `<label class="ev-pick"><input type="checkbox" name="ad-${d}" ${allDay && dayHave.some((p) => p.days === d && p.time === dayTime) ? 'checked' : ''}> ${d === 0 ? 'On the day' : d === 1 ? 'Day before' : d === 7 ? '1 week before' : `${d} days before`}</label>`).join('')}
+          ${dayCustom.map((m) => `<label class="ev-pick"><input type="checkbox" name="am-${m}" checked> ${esc(Events.alertText({ min: m }, true))}</label>`).join('')}
+          <label class="ev-pick">At <input class="input" type="time" name="alTime" value="${esc(dayTime)}" aria-label="At what time"></label>
+          <div class="ev-pick ev-custom">${ic('plus', 'sm')} Custom <input class="input" type="number" name="adN" min="1" max="365" placeholder="3" aria-label="How many days"> days before</div>
+        </div>
       </div>
-      <label class="field">Place<input class="input" name="place" value="${esc(v.place || '')}" maxlength="120"></label>
-      <div class="row">
-        <label class="field">Repeats<select class="input" name="freq">${EVENT_REPEATS.map(([k, l]) => `<option value="${k}" ${(rp.freq || '') === k ? 'selected' : ''}>${k ? `Every ${l}` : l}</option>`).join('')}</select></label>
-        <label class="field">Every<input class="input" type="number" name="interval" min="1" max="99" value="${esc(rp.interval || 1)}" aria-label="Every how many"></label>
-        <label class="field">Until <span class="meta">(optional)</span><input class="input" type="date" name="until" value="${esc(rp.until || '')}"></label>
-      </div>
-      <fieldset class="owner-box"><legend>Alerts <span class="meta">(as many as you like)</span></legend><div class="check-row">
-        ${presets.map(([m, l]) => `<label><input type="checkbox" name="al-${m}" ${have.has(m) ? 'checked' : ''}> ${esc(l)}</label>`).join('')}
-        ${customs.map((m) => `<label><input type="checkbox" name="al-${m}" checked> ${esc(Events.alertText({ min: m }, false))}</label>`).join('')}
-      </div>
-      <div class="row"><label class="field">Another <span class="meta">(optional)</span><input class="input" type="number" name="alN" min="1" max="999" placeholder="e.g. 3"></label><label class="field">&nbsp;<select class="input" name="alUnit" aria-label="Minutes, hours or days"><option value="1">minutes before</option><option value="60">hours before</option><option value="1440" selected>days before</option></select></label></div></fieldset>
-      <label class="field">Notes<textarea class="input" name="notes" rows="3">${esc(v.notes || '')}</textarea></label>
-      ${People.several() ? `<fieldset class="owner-box"><legend>Whose</legend><div class="check-row">${People.list().map((p) => `<label><input type="checkbox" name="ev-p-${esc(p.id)}" ${on.includes(p.id) ? 'checked' : ''}> ${avatar(p.id)}${esc(p.name)}</label>`).join('')}</div></fieldset>` : ''}`,
+      <div class="ev-panel" data-ev-panel="repeat" hidden>
+        <button type="button" class="link-btn" data-action="ev-panel" data-panel="main">${ic('chevron-left', 'sm')}Repeat</button>
+        <div class="ev-list">
+          <label class="ev-pick"><input type="radio" name="freq" value="" ${rp.freq ? '' : 'checked'}> Doesn't repeat</label>
+          ${EVENT_REPEATS.filter(([k]) => k).map(([k, l]) => `<label class="ev-pick"><input type="radio" name="freq" value="${k}" ${rp.freq === k ? 'checked' : ''}> Every <input class="input ev-n" type="number" name="interval-${k}" min="1" max="99" value="${esc(rp.freq === k ? rp.interval || 1 : 1)}" aria-label="Every how many"> ${l}${rp.freq === k && rp.interval > 1 ? 's' : ''}</label>`).join('')}
+          <label class="ev-pick" data-ev-until ${rp.freq ? '' : 'hidden'}>Until <span class="meta">(optional)</span><input class="input" type="date" name="until" value="${esc(rp.until || '')}"></label>
+        </div>
+      </div>`,
     e ? `<button type="button" class="btn danger edit-only" data-action="delete-event" data-id="${esc(e.id)}" style="margin-right:auto">Delete</button>` : '', 'Save', ro,
-    filesBlock(e, 'events'));
-    $('#modal input[name="title"]')?.focus();
+    e ? filesBlock(e, 'events') : '');
+    const evForm = $('#modal form');
+    if (evForm) { evForm.classList.add('ev-form'); evForm.dataset.evStart = `${v.date}T${v.time || '09:00'}`; }
+    if (!e) $('#modal input[name="title"]')?.focus();
     return;
   }
   if (f.type === 'rental') {
@@ -9631,25 +9707,49 @@ function eventImport(f, data) {
   render();
 }
 
-// The event pop-up saved: its fields from what was typed (an empty one is left off, so an event keeps only what it has).
+// The alerts ticked in the event pop-up, as minutes before its start (2 Dec): timed ones from their list and Custom;
+// all-day ones as days before at the time chosen (and any kept at another time).
+function eventAlertMins(data, allDay) {
+  const on = (k) => data[k] === 'on';
+  const out = [];
+  if (allDay) {
+    const t = data.alTime || '09:00';
+    for (const k of Object.keys(data)) {
+      if (/^ad-\d+$/.test(k) && on(k)) out.push(Events.allDayMin(Number(k.slice(3)), t));
+      if (/^am--?\d+$/.test(k) && on(k)) out.push(Number(k.slice(3)));
+    }
+    if (Number(data.adN) > 0) out.push(Events.allDayMin(Math.round(Number(data.adN)), t));
+  } else {
+    for (const k of Object.keys(data)) if (/^al-\d+$/.test(k) && on(k)) out.push(Number(k.slice(3)));
+    if (Number(data.alN) > 0) out.push(Math.round(Number(data.alN) * (Number(data.alUnit) || 1)));
+  }
+  return [...new Set(out)].sort((a, b) => a - b);
+}
+
+// The event pop-up saved: its fields from what was typed (an empty one is left off, so an event keeps only what it
+// has). Files picked before the first save are kept with it.
 function eventSave(f, data) {
   const title = String(data.title || '').trim();
   if (!title) return formError('Give it a title.');
   if (!data.date) return formError('When does it start?');
   const allDay = data.allDay === 'on';
-  const end = data.end && data.end > data.date ? data.end : '';
-  const time = allDay ? '' : data.time || '';
-  if (!allDay && !end && time && data.endTime && data.endTime < time) return formError('It can\'t end before it starts.');
+  const time = allDay ? '' : data.time || '09:00';
+  const endDay = data.end && data.end >= data.date ? data.end : data.date;
+  const endTime = allDay ? '' : data.endTime || '';
+  if (data.end && data.end < data.date) return formError('It can\'t end before it starts.');
+  if (!allDay && endTime && `${endDay}T${endTime}` < `${data.date}T${time}`) return formError('It can\'t end before it starts.');
   const people = People.several() ? People.list().filter((p) => data[`ev-p-${p.id}`] === 'on').map((p) => p.id) : null;
   if (people && !people.length) return formError('Pick whose it is.');
-  const mins = Object.keys(data).filter((k) => /^al-\d+$/.test(k) && data[k] === 'on').map((k) => Number(k.slice(3)));
-  if (Number(data.alN) > 0) mins.push(Math.round(Number(data.alN) * (Number(data.alUnit) || 1)));
+  const mins = eventAlertMins(data, allDay);
+  const freq = data.freq || '';
   const fields = {
-    title, kind: data.kind && data.kind !== 'event' && EVENT_KINDS[data.kind] ? data.kind : '', date: data.date, time, end,
-    endTime: allDay ? '' : data.endTime || '', place: String(data.place || '').trim(), notes: String(data.notes || '').trim(),
-    repeat: data.freq ? { freq: data.freq, interval: Math.max(1, Math.min(99, Number(data.interval) || 1)), until: data.until && data.until >= data.date ? data.until : '' } : null,
-    alerts: [...new Set(mins)].sort((a, b) => a - b).map((min) => ({ min })),
+    title, kind: data.kind && data.kind !== 'event' && EVENT_KINDS[data.kind] ? data.kind : '', date: data.date, time,
+    end: endDay > data.date ? endDay : '', endTime: endTime && endTime !== time ? endTime : '',
+    place: String(data.place || '').trim(), notes: String(data.notes || '').trim(),
+    repeat: freq ? { freq, interval: Math.max(1, Math.min(99, Number(data[`interval-${freq}`] || data.interval) || 1)), until: data.until && data.until >= data.date ? data.until : '' } : null,
+    alerts: mins.map((min) => ({ min })),
   };
+  const pending = [...($('#modal [data-pending-files]')?.files || [])];
   let e = f.id ? DB.events.find((x) => x.id === f.id) : null;
   if (!e) e = Events.add({});
   Object.assign(e, fields);
@@ -9662,8 +9762,23 @@ function eventSave(f, data) {
   const d = parseISO(e.date);
   if (state.calMonth && (d.getMonth() !== state.calMonth.getMonth() || d.getFullYear() !== state.calMonth.getFullYear())) state.calMonth = monthStart(d);
   toast(`${f.id ? 'Saved' : 'Added'} "${title}" on ${fmtDay(e.date)}${e.repeat ? `, every ${e.repeat.interval > 1 ? `${e.repeat.interval} ` : ''}${EVENT_REPEATS.find(([k]) => k === e.repeat.freq)[1]}${e.repeat.interval > 1 ? 's' : ''}` : ''}`);
-  if (f.id) closeAssetForm(); else { state.assetForm = { type: 'event', id: e.id }; renderAssetForm(); } // a new one stays open for its files
+  closeAssetForm();
+  if (pending.length) AT.add(e, pending, 'events').then(() => render());
   render();
+}
+
+// The event pop-up's rows say what's set (after a change in the Alerts or Repeat panel).
+function eventSummaries(form) {
+  const data = formValues(form);
+  const allDay = data.allDay === 'on';
+  const at = form.querySelector('[data-ev-alerts-text]');
+  if (at) at.textContent = Events.alertsSummary(eventAlertMins(data, allDay), allDay);
+  const freq = data.freq || '';
+  const n = Math.max(1, Number(data[`interval-${freq}`]) || 1);
+  const rt = form.querySelector('[data-ev-repeat-text]');
+  if (rt) rt.textContent = freq ? `Every ${n > 1 ? `${n} ` : ''}${EVENT_REPEATS.find(([k]) => k === freq)[1]}${n > 1 ? 's' : ''}${data.until ? `, until ${fmtDay(data.until)}` : ''}` : "Doesn't repeat";
+  const until = form.querySelector('[data-ev-until]');
+  if (until) until.hidden = !freq;
 }
 
 function submitAssetForm(type, data) {
@@ -11722,12 +11837,34 @@ const Events = {
   // When a showing starts (ms; an all-day one at 9 am) and when one of its alerts goes off.
   startsAt(o) { const [h, m] = (o.time || '09:00').split(':').map(Number); const d = parseISO(o.date); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime(); },
   alertAt(o, a) { return this.startsAt(o) - (Number(a.min) || 0) * 60000; },
+  // An alert's words. An all-day event's alerts are a day and a time (2 Dec, as on the phone's calendar): its start is
+  // 9 am, so "the day before at 11:55 pm" is kept as 545 minutes before (allDayMin / allDayParts).
   alertText(a, allDay) {
     const m = Number(a.min) || 0;
-    if (!m) return allDay ? '9:00 am on the day' : 'At the time';
+    if (allDay) {
+      const { days, time } = this.allDayParts(m);
+      const at = fmtTime(time);
+      return days === 0 ? `On the day at ${at}` : days === 1 ? `Day before at ${at}` : days % 7 === 0 ? `${days / 7} week${days > 7 ? 's' : ''} before at ${at}` : `${days} days before at ${at}`;
+    }
+    if (!m) return 'At the time';
     const n = (x, w) => `${x} ${w}${x === 1 ? '' : 's'} before`;
-    const t = m % 1440 === 0 ? n(m / 1440, 'day') : m % 60 === 0 ? n(m / 60, 'hour') : `${m} min before`;
-    return allDay && m % 1440 === 0 ? `${t}, 9:00 am` : t;
+    return m % 10080 === 0 ? n(m / 10080, 'week') : m % 1440 === 0 ? n(m / 1440, 'day') : m % 60 === 0 ? n(m / 60, 'hour') : `${m} min before`;
+  },
+  TIMED_ALERTS: [0, 5, 10, 15, 30, 60, 1440, 10080],
+  ALL_DAY_ALERTS: [0, 1, 2, 7], // days before
+  allDayMin(days, hhmm) { const [h, mi] = String(hhmm || '09:00').split(':').map(Number); return days * 1440 + 540 - (h * 60 + mi); },
+  allDayParts(min) {
+    const days = Math.max(0, Math.ceil((Number(min) - 540) / 1440)) || 0;
+    const t = 540 - (Number(min) - days * 1440);
+    return { days, time: `${pad(Math.floor(t / 60))}:${pad(t % 60)}` };
+  },
+  // The alerts row: "5 min, 10 min, 1 hour, 1 day before" (or "No alerts").
+  alertsSummary(mins, allDay) {
+    if (!mins.length) return 'No alerts';
+    const words = [...mins].sort((a, b) => a - b).map((m) => this.alertText({ min: m }, allDay));
+    if (allDay) return words.join(', ');
+    const before = words.filter((w) => w !== 'At the time').map((w) => w.replace(/ before$/, ''));
+    return [mins.includes(0) ? 'At the time' : '', before.length ? `${before.join(', ')} before` : ''].filter(Boolean).join(', ');
   },
   // The words under an alert: when it is.
   whenText(o) {
@@ -12478,6 +12615,14 @@ document.addEventListener('click', (e) => {
     case 'clear-done': PendingDelete.start(DB.tasks.filter((x) => x.done && !hiddenTask(x))); break; // Undo, then the Bin
     case 'delete-event': { const ev = DB.events.find((x) => x.id === id); if (ev) { closeAssetForm(true); Trash.discard([['events', ev]], `"${ev.title}"`); } render(); break; } // to the Bin, with Undo (every showing of a repeating one)
     case 'open-event': openAssetForm('event', { id }); break;
+    case 'ev-panel': { // the event pop-up's Alerts or Repeat panel, and back (nothing redrawn)
+      const form = btn.closest('form');
+      if (!form) break;
+      eventSummaries(form);
+      $$('[data-ev-panel]', form).forEach((p) => { p.hidden = p.dataset.evPanel !== btn.dataset.panel; });
+      form.querySelector(`[data-ev-panel="${btn.dataset.panel}"] input, [data-ev-panel="${btn.dataset.panel}"] button`)?.focus();
+      break;
+    }
     case 'cal-prev': state.calMonth = new Date(state.calMonth.getFullYear(), state.calMonth.getMonth() - 1, 1); render(); break;
     case 'cal-next': state.calMonth = new Date(state.calMonth.getFullYear(), state.calMonth.getMonth() + 1, 1); render(); break;
     case 'cal-today': state.calMonth = monthStart(new Date()); state.selectedDay = todayISO(); render(); break;
@@ -13052,7 +13197,32 @@ document.addEventListener('change', (e) => {
     });
     return;
   }
-  if (e.target.matches?.('[data-event-allday]')) { $('#modal [data-event-time]').forEach((x) => { x.hidden = e.target.checked; }); return; }
+  // The event pop-up: All day hides the times and switches the alerts to days at a time (On the day, if none is
+  // ticked); a new start moves the end with it, keeping how long it lasts; any change keeps the rows' words up to date.
+  if (e.target.matches?.('[data-event-allday]')) {
+    const form = e.target.form;
+    const all = e.target.checked;
+    $$('[data-event-time]', form).forEach((x) => { x.hidden = all; });
+    form.querySelector('[data-ev-timed]').hidden = all;
+    form.querySelector('[data-ev-allday]').hidden = !all;
+    if (all && !$$('[data-ev-allday] input[type="checkbox"]', form).some((x) => x.checked)) form.elements['ad-0'].checked = true;
+    eventSummaries(form);
+    return;
+  }
+  if (e.target.matches?.('[data-ev-start]')) {
+    const form = e.target.form;
+    const was = form.dataset.evStart;
+    const now = `${form.elements.date.value}T${form.elements.time.value || '09:00'}`;
+    if (was && form.elements.date.value) {
+      const shift = new Date(now) - new Date(was);
+      const end = new Date(`${form.elements.end.value || was.slice(0, 10)}T${form.elements.endTime.value || was.slice(11)}`);
+      const moved = new Date(end.getTime() + shift);
+      if (!Number.isNaN(moved.getTime())) { form.elements.end.value = toISO(moved); if (form.elements.endTime.value) form.elements.endTime.value = `${pad(moved.getHours())}:${pad(moved.getMinutes())}`; }
+    }
+    form.dataset.evStart = now;
+    return;
+  }
+  if (e.target.closest?.('form.ev-form [data-ev-panel="alerts"], form.ev-form [data-ev-panel="repeat"]')) { eventSummaries(e.target.form); return; }
   if (e.target.matches?.('[data-doc-track]')) { $('#modal').querySelectorAll('.doc-full').forEach((x) => { x.style.display = e.target.checked ? '' : 'none'; }); return; }
   if (e.target.matches?.('[data-export-key]')) { const set = new Set(DataView.picked()); if (e.target.checked) set.add(e.target.dataset.exportKey); else set.delete(e.target.dataset.exportKey); device.set('dataExport', [...set]); render(); return; }
   if (e.target.matches?.('[data-util-prop]')) { device.set('utilProp', e.target.value); render(); return; }

@@ -41,40 +41,80 @@ const at = (y, m, d, h = 0, min = 0) => new Date(y, m - 1, d, h, min).getTime();
   check(ids.includes('Trip') && ids.includes('Old style') && ids.includes('Walk'), `My Day has today's events, repeats and ones over several days (${ids.join(', ')})`);
   check(p.coming.some((x) => x.kind === 'event' && x.e.title === 'Walk' && x.date === '2027-03-11'), 'and Coming up has the next ones');
 
-  // --- The pop-up ---
+  // --- The pop-up (2 Dec: like the phone's calendar) ---
   PA.state.view = 'calendar';
   PA.state.selectedDay = '2027-03-20';
   PA.render();
   doc.querySelector('#main [data-form-type="event"]').click();
-  const form = doc.querySelector('#modal form[data-form="asset-event"]');
-  check(form && form.elements.date.value === '2027-03-20', 'With details… opens the event pop-up on the day picked');
-  form.elements.allDay.checked = false;
+  let form = doc.querySelector('#modal form[data-form="asset-event"]');
+  const shown = (p) => !form.querySelector(`[data-ev-panel="${p}"]`).hidden;
+  check(form && form.elements.date.value === '2027-03-20' && form.elements.time.value === '08:00' && form.elements.endTime.value === '09:00' && form.elements.end.value === '2027-03-20', 'a new one on another day: 8:00 to 9:00, timed');
+  check(!form.elements.allDay.checked && form.elements.allDay.classList.contains('switch') && form.elements['al-10'].checked && /^10 min before$/.test(form.querySelector('[data-ev-alerts-text]').textContent), 'All day is a switch, off; one alert, 10 min before, said on its row');
+  check([...form.querySelectorAll('input[name="kind"]')].map((x) => x.value).join() === 'event,birthday,holiday' && form.querySelector('input[name="kind"]:checked').value === 'event', 'the kind is three icons by the title');
+  check(shown('main') && !shown('alerts') && !shown('repeat'), 'Alerts and Repeat are closed panels');
+  form.querySelector('[data-action="ev-panel"][data-panel="alerts"]').click();
+  check(!shown('main') && shown('alerts') && form.querySelector('[data-ev-timed]') && !form.querySelector('[data-ev-timed]').hidden, 'tapping the alerts row opens its panel');
+  form.elements['al-5'].checked = true;
+  form.elements['al-60'].checked = true;
   form.elements['al-1440'].checked = true;
-  form.elements['al-10'].checked = true;
-  form.elements['al-0'].checked = false;
-  submitForm(win, 'asset-event', { title: 'Dentist', time: '16:30', endTime: '17:15', place: 'Clinic', freq: 'monthly', interval: '6', alN: '3', alUnit: '60', notes: 'Bring the card' });
+  form.elements.alN.value = '3';
+  form.elements.alUnit.value = '60';
+  form.querySelector('[data-ev-panel="alerts"] [data-action="ev-panel"]').click();
+  check(shown('main') && form.querySelector('[data-ev-alerts-text]').textContent === '5 min, 10 min, 1 hour, 3 hours, 1 day before', `back: the row says them all (${form.querySelector('[data-ev-alerts-text]').textContent})`);
+  form.elements.time.value = '16:30';
+  form.elements.time.dispatchEvent(new win.Event('change', { bubbles: true }));
+  check(form.elements.endTime.value === '17:30', 'moving the start moves the end, keeping the hour');
+  form.querySelector('[data-action="ev-panel"][data-panel="repeat"]').click();
+  form.querySelector('input[name="freq"][value="monthly"]').checked = true;
+  form.elements['interval-monthly'].value = '6';
+  form.querySelector('input[name="freq"][value="monthly"]').dispatchEvent(new win.Event('change', { bubbles: true }));
+  check(!form.querySelector('[data-ev-until]').hidden && form.querySelector('[data-ev-repeat-text]').textContent === 'Every 6 months', 'Repeat: every 6 months, and Until appears');
+  form.querySelector('[data-ev-panel="repeat"] [data-action="ev-panel"]').click();
+  const pick = form.querySelector('[data-pending-files]');
+  check(!!pick, 'files can be picked before the first save');
+  submitForm(win, 'asset-event', { title: 'Dentist', endTime: '17:15', place: 'Clinic', notes: 'Bring the card' });
   const den = PA.DB.events.find((x) => x.title === 'Dentist');
   check(den && den.time === '16:30' && den.endTime === '17:15' && den.place === 'Clinic' && den.notes === 'Bring the card' && den.repeat.freq === 'monthly' && den.repeat.interval === 6, 'saved with its time, end, place, notes and repeat');
-  check(JSON.stringify(den.alerts) === JSON.stringify([{ min: 10 }, { min: 180 }, { min: 1440 }]), 'several alerts: 10 min, the one typed (3 hours) and a day before');
-  check(!('kind' in den) && !('end' in den) && !('uid' in den), 'nothing kept for what wasn\'t filled in');
-  check(doc.querySelector('#modal form[data-form="asset-event"]') && /Photos and files/.test(doc.querySelector('#modal').textContent), 'a new one stays open, ready for its files');
-  win.eval('closeAssetForm')(true);
+  check(JSON.stringify(den.alerts) === JSON.stringify([{ min: 5 }, { min: 10 }, { min: 60 }, { min: 180 }, { min: 1440 }]), 'several alerts: the ticked ones and the custom one (3 hours)');
+  check(!('kind' in den) && !('end' in den) && !('uid' in den), 'nothing kept for what wasn\'t filled in (the same day is no end)');
+  check(!doc.querySelector('#modal form[data-form="asset-event"]'), 'Save closes it');
+
+  // --- All day: alerts are days at a time ---
   win.eval('openAssetForm')('event', { date: '2027-03-21' });
-  submitForm(win, 'asset-event', { title: 'Ammi birthday', kind: 'birthday', freq: 'yearly' });
+  form = doc.querySelector('#modal form[data-form="asset-event"]');
+  form.querySelector('input[name="kind"][value="birthday"]').checked = true;
+  form.elements.allDay.checked = true;
+  form.elements.allDay.dispatchEvent(new win.Event('change', { bubbles: true }));
+  check(form.elements.time.hidden && form.querySelector('[data-ev-timed]').hidden && !form.querySelector('[data-ev-allday]').hidden && form.elements['ad-0'].checked && /^On the day at 9:00\s?am$/i.test(form.querySelector('[data-ev-alerts-text]').textContent), 'All day: no times, and its alerts become On the day at 9 am');
+  form.querySelector('input[name="freq"][value="yearly"]').checked = true;
+  submitForm(win, 'asset-event', { title: 'Ammi birthday', adN: '1', alTime: '23:55' });
   const bd = PA.DB.events.find((x) => x.title === 'Ammi birthday');
   check(bd.kind === 'birthday' && !bd.time && bd.repeat.freq === 'yearly', 'a birthday: all day, every year');
+  check(JSON.stringify(bd.alerts.map((a) => E.alertText(a, true))).replace(/\s/g, ' ') === JSON.stringify(['On the day at 11:55 pm', 'Day before at 11:55 pm']).replace(/\s/g, ' ') || /Day before at 11:55/i.test(bd.alerts.map((a) => E.alertText(a, true)).join()), `the day before at 11:55 pm, as the phone has it (${bd.alerts.map((a) => E.alertText(a, true)).join(' | ')})`);
+  win.eval('openAssetForm')('event', { id: bd.id });
+  form = doc.querySelector('#modal form[data-form="asset-event"]');
+  check(form.elements.allDay.checked && form.elements['ad-1'].checked && form.elements.alTime.value === '23:55', 'opened again: All day, the day before, at 11:55 pm');
   win.eval('closeAssetForm')(true);
+
+  // --- Mistakes ---
   win.eval('openAssetForm')('event', {});
   submitForm(win, 'asset-event', { title: '' });
   check(/title/.test(doc.querySelector('#modal .form-error').textContent), 'no title: it says so');
+  submitForm(win, 'asset-event', { title: 'Backwards', time: '10:00', endTime: '09:00' });
+  check(/end before it starts/.test(doc.querySelector('#modal .form-error').textContent), 'an end before the start: it says so');
   win.eval('closeAssetForm')(true);
+  win.eval('openAssetForm')('event', { date: '2027-03-10' }); // the app's clock: 8 am on 10 March 2027
+  form = doc.querySelector('#modal form[data-form="asset-event"]');
+  check(form.elements.time.value === '09:00' && form.elements.endTime.value === '10:00', 'a new one today starts at the next whole hour');
+  win.eval('closeAssetForm')(true);
+  PA.state.selectedDay = '2027-03-20';
 
   // --- Alerts ---
   const ring = win.eval('Reminders').ringAll(at(2027, 3, 10, 8));
   const dk = ring.filter((n) => n.event === den.id).map((n) => new Date(n.at).toString().slice(0, 21));
-  check(dk.length === 3 && ring.every((n) => n.event ? n.key.startsWith(`ev:${n.event}:`) : true), `the ring list has the event's alerts (${dk.join(' | ')})`);
+  check(dk.length === 5 && ring.every((n) => n.event ? n.key.startsWith(`ev:${n.event}:`) : true), `the ring list has the event's alerts (${dk.join(' | ')})`);
   const bday = ring.filter((n) => n.event === bd.id);
-  check(bday.length === 1 && new Date(bday[0].at).getHours() === 9, 'a new all-day one alerts at 9 am on the day');
+  check(bday.length >= 1 && bday.some((n) => new Date(n.at).getHours() === 23 && new Date(n.at).getMinutes() === 55), 'an all-day alert rings at its own time');
   const soon = add({ title: 'Call', date: '2027-03-10', time: '08:05', alerts: [{ min: 0 }] });
   const popped = [];
   win.notify = (t, b) => popped.push(`${t}|${b}`);
