@@ -187,6 +187,51 @@ const local = (ms) => { const d = new Date(ms); const p = (x) => String(x).padSt
   check(app6.errors.length === 0, 'no script errors (check unreachable)' + (app6.errors[0] ? ': ' + app6.errors[0] : ''));
   app6.close();
 
+
+  // --- Version 10 (5 Dec): Butler's own Android code rings them, alarms too; tapping opens the task or event ---
+  const n10 = fakeAndroid();
+  const sent10 = [];
+  const app10 = loadApp({ fsa: false, ua: 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile ButlerAndroid/10', before: (w) => { w.Capacitor = { isNativePlatform: () => true, Plugins: { LocalNotifications: n10.plugin, ButlerWidgets: { update: async ({ data }) => { sent10.push(JSON.parse(data)); } } } }; } });
+  await tick(50);
+  const P10 = app10.win.PA;
+  const N10 = app10.win.eval('Native');
+  P10.state.readOnly = false; // as if signed in: it can edit
+  const t10 = P10.addTask({ title: 'Take medicine' });
+  P10.Reminders.add(t10, { kind: 'at', at: local(soon) });
+  app10.win.eval('changed')('tasks');
+  await tick(1700);
+  const last10 = () => sent10[sent10.length - 1] || {};
+  const r10 = (last10().ring || [])[0];
+  check(n10.scheduled.length === 0 && r10 && r10.at === soon && r10.title === 'Take medicine' && r10.link === `task=${t10.id}` && !r10.alarm, 'the reminder goes to Butler\'s own Android code with the widgets\' rows (not the plugin), with a link to its task');
+  // an alarm, from the Reminders panel
+  app10.win.eval('openTaskDrawer')(t10.id);
+  app10.doc.querySelector('#drawer [data-action="rem-panel"]').click();
+  const alarmBtn = app10.doc.querySelector(`#drawer [data-action="rem-alarm"][data-rem="${t10.reminders[0].id}"]`);
+  check(alarmBtn && alarmBtn.getAttribute('aria-pressed') === 'false', 'each reminder set has an alarm button in the Reminders panel');
+  alarmBtn.click();
+  check(t10.reminders[0].alarm === true && app10.doc.querySelector('#drawer [data-action="rem-alarm"]').classList.contains('on'), 'pressing it makes that reminder an alarm');
+  await tick(1700);
+  check((last10().ring || [])[0]?.alarm === true, 'and Android is told it rings as an alarm');
+  await N10.peek(true);
+  check((N10.held || []).some((h) => h.title === '⏰ Take medicine' && h.at === soon), '"Android will ring" lists it, marked as an alarm');
+  app10.doc.querySelector(`#drawer [data-action="rem-alarm"][data-rem="${t10.reminders[0].id}"]`).click();
+  check(!('alarm' in t10.reminders[0]), 'pressed again: a plain reminder');
+  app10.win.eval('closeTaskDrawer')();
+  // an event's alerts as alarms
+  app10.win.eval('openAssetForm')('event', { date: local(soon).slice(0, 10) });
+  const ef = app10.doc.querySelector('#modal form');
+  ef.elements.time.value = local(soon).slice(11);
+  ef.elements.alarmOn.checked = true;
+  require('./helpers').submitForm(app10.win, 'asset-event', { title: 'Flight' });
+  const flight = P10.DB.events.find((x) => x.title === 'Flight');
+  check(flight && flight.alerts.length && flight.alerts.every((a) => a.alarm === true), 'an event\'s "Ring as an alarm" marks its alerts');
+  await tick(1700);
+  const fr = (last10().ring || []).find((x) => x.title === 'Flight');
+  check(fr && fr.alarm && fr.link === `ev=${flight.id}&on=${flight.date}`, 'its alert goes as an alarm, linked to the event and its day');
+  N10.openLink(`app.butler.home://open?${fr.link}`);
+  check(P10.state.view === 'calendar' && app10.doc.querySelector('#modal form') && P10.state.selectedDay === flight.date, 'tapping it opens the event on its day');
+  check(app10.errors.length === 0, 'no script errors (version 10)' + (app10.errors[0] ? ': ' + app10.errors[0] : ''));
+  app10.close();
   // --- Not in the app: no switch, desktop notifications as before ---
   const web = loadApp({ fsa: false });
   await tick(50);

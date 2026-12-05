@@ -3,7 +3,7 @@
 // own code; the calendar's days from Native.calendarData), so the widget and the app never drift apart. Never sort,
 // filter or date tasks here.
 // Stored in SharedPreferences "butler_widgets": data = {day, myDay: [rows], lists: {bucket id: {name, rows}},
-// buckets: [{id, name}], calendar: {month, title, hijri, days: [42], rows}}, and list_<widget id> = the bucket a One
+// buckets: [{id, name}], calendar: {month, title, hijri, days: [42], rows}, ring: [reminders, see Ring]}, and list_<widget id> = the bucket a One
 // list widget shows.
 // A row is {h: heading} or {t: title, s: line under it, id: task id ('' for an event), late}.
 package app.butler.home;
@@ -41,6 +41,7 @@ public final class Widgets {
     static void save(Context c, String data) {
         prefs(c).edit().putString("data", data).remove("busy").commit();
         Digest.plan(c); // the morning and evening summary's times and words come with the rows
+        Ring.plan(c); // and the reminders to ring (round 10)
     }
 
     // The refresh button pressed: "Bringing this up to date…" until the hidden refresh is done (HiddenRefresh), for

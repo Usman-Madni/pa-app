@@ -37,6 +37,18 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- Reminders rung by Butler's own code (round 10): their alarms (set again after a restart or an update), an alarm
+             reminder's sound and full screen -->
+        <receiver android:name=".Ring" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <service android:name=".AlarmService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <activity android:name=".AlarmActivity" android:exported="false" android:excludeFromRecents="true"
+            android:launchMode="singleInstance" android:taskAffinity="" android:showWhenLocked="true" android:turnScreenOn="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
         <activity android:name=".ListConfigActivity" android:label="Which bucket?" android:exported="true"
             android:theme="@android:style/Theme.DeviceDefault.Light.Dialog">
             <intent-filter>

@@ -872,6 +872,9 @@ button.label-pill.on { opacity: 1; border-color: var(--lc); }
 .ev-custom .input { color: var(--text); }
 .ev-custom input[type="number"] { width: 72px; }
 .rem-panel { padding: 12px 16px; }
+.rem-alarm { margin-left: auto; color: var(--muted); }
+.rem-alarm.on { color: var(--accent); background: var(--accent-soft, var(--panel-2)); }
+.ev-alarm { justify-content: space-between; }
 .hijri-boxes { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0; }
 .hijri-boxes select[data-hijri="day"] { width: 64px; }
 .hijri-boxes select[data-hijri="month"] { flex: 1; min-width: 120px; }
@@ -5085,7 +5088,7 @@ const Reminders = {
         const key = `${t.id}:${r.id}`;
         if (r.fired || skip.has(key)) continue;
         const at = this.time(t, r);
-        if (at != null && at > now && at <= until) out.push({ key, at, title: fullTitle(t), body: reminderWhen(t), task: t.id });
+        if (at != null && at > now && at <= until) out.push({ key, at, title: fullTitle(t), body: reminderWhen(t), task: t.id, ...(r.alarm ? { alarm: true } : {}) });
       }
     }
     return out.sort((a, b) => a.at - b.at).slice(0, this.RING_MAX);
@@ -5970,12 +5973,14 @@ function reminderPanel(t) {
   const presets = REMINDER_PRESETS.map(([k, label, r]) => ({ k, label, r, have: t.reminders.find((x) => sameReminder(x, r)) }));
   const others = t.reminders.filter((x) => !presets.some((p) => p.have === x));
   const fired = (r) => (r && r.fired ? ' <span class="meta">gone off</span>' : '');
+  // (5 Dec) each one set can ring as an alarm on the phone: full screen, on a loop, Snooze 5 min
+  const alarm = (r) => (r ? `<button type="button" class="icon-btn rem-alarm edit-only${r.alarm ? ' on' : ''}" data-action="rem-alarm" data-rem="${esc(r.id)}" aria-pressed="${r.alarm ? 'true' : 'false'}" title="${r.alarm ? 'Rings as an alarm on the phone: tap for a plain reminder' : 'Ring as an alarm on the phone'}" aria-label="Ring as an alarm">${ic('alarm', 'sm')}</button>` : '');
   return `
     <button type="button" class="link-btn rem-back" data-action="rem-panel-close">${ic('chevron-left', 'sm')}Reminders</button>
     <div class="ev-list rem-list">
-      ${due ? presets.map((p) => `<label class="ev-pick"><input type="checkbox" data-rem-preset="${esc(p.k)}" ${p.have ? 'checked' : ''}> ${esc(p.label)}${fired(p.have)}</label>`).join('')
+      ${due ? presets.map((p) => `<label class="ev-pick"><input type="checkbox" data-rem-preset="${esc(p.k)}" ${p.have ? 'checked' : ''}> ${esc(p.label)}${fired(p.have)}${alarm(p.have)}</label>`).join('')
     : '<p class="meta rem-nodue">Give it a due date for reminders that count from it. One at a date and time works without.</p>'}
-      ${others.map((r) => `<label class="ev-pick"><input type="checkbox" data-rem-id="${esc(r.id)}" checked> ${esc(Reminders.text(t, r))}${fired(r)}</label>`).join('')}
+      ${others.map((r) => `<label class="ev-pick"><input type="checkbox" data-rem-id="${esc(r.id)}" checked> ${esc(Reminders.text(t, r))}${fired(r)}${alarm(r)}</label>`).join('')}
       ${due ? `<form class="ev-pick ev-custom edit-only" data-form="rem-before">${ic('plus', 'sm')} Custom <input class="input" type="number" name="n" min="0" max="999" placeholder="30" aria-label="How many" required>
         <select class="input" name="unit" aria-label="Minutes, hours, days or weeks"><option value="1">minutes before</option><option value="60">hours before</option><option value="1440">days before</option><option value="10080">weeks before</option></select>
         <button class="btn small">Add</button></form>
@@ -9036,6 +9041,7 @@ function drawAssetForm() {
       </div>
       <div class="ev-panel" data-ev-panel="alerts" hidden>
         <button type="button" class="link-btn" data-action="ev-panel" data-panel="main">${ic('chevron-left', 'sm')}Alerts</button>
+        <label class="ev-pick ev-alarm"><span>${ic('alarm', 'sm')} Ring as an alarm on the phone <span class="meta">(full screen, Snooze 5 min)</span></span><input type="checkbox" class="switch" name="alarmOn" ${(v.alerts || []).some((a) => a.alarm) ? 'checked' : ''}></label>
         <div class="ev-list" data-ev-timed ${allDay ? 'hidden' : ''}>
           ${[...Events.TIMED_ALERTS, ...timedCustom].map((m) => `<label class="ev-pick"><input type="checkbox" name="al-${m}" ${timedHave.has(m) ? 'checked' : ''}> ${esc(timedLabel(m))}</label>`).join('')}
           <div class="ev-pick ev-custom">${ic('plus', 'sm')} Custom <input class="input" type="number" name="alN" min="1" max="999" placeholder="15" aria-label="How many"><select class="input" name="alUnit" aria-label="Minutes, hours, days or weeks"><option value="1">minutes before</option><option value="60">hours before</option><option value="1440">days before</option><option value="10080">weeks before</option></select><button type="button" class="btn small" data-action="ev-custom-add" data-kind="timed">Add</button></div>
@@ -9829,7 +9835,7 @@ function eventSave(f, data) {
     end: endDay > data.date ? endDay : '', endTime: endTime && endTime !== time ? endTime : '',
     place: String(data.place || '').trim(), notes: String(data.notes || '').trim(),
     repeat: freq ? { freq, interval: Math.max(1, Math.min(99, Number(data[`interval-${freq}`] || data.interval) || 1)), until: data.until && data.until >= data.date ? data.until : '' } : null,
-    alerts: mins.map((min) => ({ min })),
+    alerts: mins.map((min) => ({ min, ...(data.alarmOn === 'on' ? { alarm: true } : {}) })),
   };
   const pending = [...($('#modal [data-pending-files]')?.files || [])];
   let e = f.id ? DB.events.find((x) => x.id === f.id) : null;
@@ -10609,10 +10615,10 @@ const Native = {
     const LN = this.plugin();
     try {
       const p = LN && await LN.getPending();
-      this.held = ((p && p.notifications) || []).map((x) => {
+      this.held = [...((p && p.notifications) || []).map((x) => {
         const at = new Date((x.schedule && x.schedule.at) || NaN).getTime();
         return { id: x.id, title: String(x.title || ''), at: Number.isFinite(at) ? at : null };
-      }).sort((a, b) => (a.at || 0) - (b.at || 0));
+      }), ...(this.shell >= this.OWN_RING ? this.lastPlan.map((n) => ({ id: n.id, title: `${n.alarm ? '⏰ ' : ''}${n.title}`, at: n.at })) : [])].sort((a, b) => (a.at || 0) - (b.at || 0));
     } catch { this.held = null; }
     await this.runnerSync();
     if (state.view === 'settings' && JSON.stringify([this.held, this.runLog, this.runnerNote]) !== before) render();
@@ -10730,8 +10736,16 @@ const Native = {
     ];
     return { month: first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }), title: now.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).toUpperCase(), hijri: Hijri.textOf(today), days, rows };
   },
+  // (Round 10, 5 Dec) From shell 10 Butler's own Android code rings reminders (Ring.java): this list, sent with the
+  // widgets' rows, from the open app and the hidden refresh. Each made at the time it rings (so its time is right),
+  // opens its task or event when tapped (link), and an alarm one rings full screen on a loop (AlarmService.java).
+  OWN_RING: 10,
+  ringData() {
+    return this.plan().map((n) => ({ id: n.id, at: n.at, title: n.title, body: n.body, link: n.task ? `task=${encodeURIComponent(n.task)}` : n.event ? `ev=${encodeURIComponent(n.event)}&on=${n.day || ''}` : 'view=today', ...(n.alarm ? { alarm: true } : {}) }));
+  },
   widgetData() {
     return JSON.stringify({
+      ...(this.shell >= this.OWN_RING ? { ring: this.ringData() } : {}),
       day: toISO(new Date()), myDay: this.widgetRows(), lists: this.listRows(), digest: Digest.forApp(), calendar: this.calendarData(),
       buckets: [...DB.buckets].sort((a, b) => a.order - b.order).map((b) => ({ id: b.id, name: b.name })),
     });
@@ -10772,6 +10786,8 @@ const Native = {
     if (q.get('event') === 'new') { setView('calendar'); openAssetForm('event', { date: todayISO() }); return; }
     const id = q.get('task');
     if (id && DB.tasks.some((t) => t.id === id)) { setView('tasks'); openTaskDrawer(id); return; }
+    const ev = q.get('ev'); // an event's alert tapped (round 10): its day in the Calendar, and the event
+    if (ev && DB.events.some((e) => e.id === ev)) { const d = q.get('on'); if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) { state.selectedDay = d; state.calMonth = monthStart(parseISO(d)); } setView('calendar'); openAssetForm('event', { id: ev }); return; }
     setView(['tasks', 'calendar'].includes(q.get('view')) ? q.get('view') : 'today');
   },
 
@@ -10808,13 +10824,16 @@ const Native = {
     const LN = this.plugin();
     if (!this.on || !LN) return;
     const list = this.plan();
-    const sig = JSON.stringify(list.map((n) => [n.id, n.at, n.title, n.body]));
+    const sig = JSON.stringify(list.map((n) => [n.id, n.at, n.title, n.body, !!n.alarm]));
     if (sig === this.planned) return;
     try {
       const pending = await LN.getPending();
       const old = ((pending && pending.notifications) || []).filter((n) => n.id !== this.TEST_ID); // a test ring stays
       if (old.length) await LN.cancel({ notifications: old.map((n) => ({ id: n.id })) });
-      if (list.length) {
+      if (this.shell >= this.OWN_RING) { // (round 10) Butler's own Android code rings them: sent with the widgets' rows
+        this.widgetsSent = '';
+        await this.widgets();
+      } else if (list.length) {
         await this.channel(LN);
         await LN.schedule({ notifications: list.map((n) => ({ id: n.id, title: n.title, body: n.body, channelId: this.CHANNEL, ...(this.SOUND ? { sound: this.SOUND } : {}), schedule: { at: new Date(n.at), allowWhileIdle: true }, extra: { task: n.task } })) });
       }
@@ -11676,7 +11695,7 @@ const Events = {
       (o.e.alerts || []).forEach((a, i) => {
         const key = `ev:${o.e.id}:${o.date}:${i}`;
         const at = this.alertAt(o, a);
-        if (!skip.has(key) && at > now && at <= now + days * 864e5) out.push({ key, at, title: o.e.title, body: this.whenText(o), task: '', event: o.e.id });
+        if (!skip.has(key) && at > now && at <= now + days * 864e5) out.push({ key, at, title: o.e.title, body: this.whenText(o), task: '', event: o.e.id, day: o.date, ...(a.alarm ? { alarm: true } : {}) });
       });
     }
     return out.sort((a, b) => a.at - b.at);
@@ -11866,7 +11885,7 @@ function checkReminders() {
 // ===================== Events =====================
 const EDIT_ACTIONS = new Set([
   'toggle-task', 'delete-task', 'undo-delete', 'select-mode', 'select-cancel', 'select-task', 'select-all', 'bulk-done', 'bulk-delete', 'trash-restore', 'trash-forget', 'trash-empty', 'clear-done', 'delete-event', 'new-note', 'delete-note',
-  'toggle-myday', 'task-add-bill', 'toggle-step', 'delete-step', 'promote-step',
+  'toggle-myday', 'task-add-bill', 'rem-alarm', 'toggle-step', 'delete-step', 'promote-step',
   'toggle-label', 'rename-bucket', 'delete-bucket', 'bucket-left', 'bucket-right', 'rename-label', 'delete-label',
   'repeat-day', 'at-folder', 'at-reconnect', 'at-tidy', 'remove-attach', 'board-add', 'clear-time',
   'rename-attach', 'toggle-keep', 'new-task', 'duplicate-task', 'clear-due', 'clear-repeat', 'clear-done-time',
@@ -12075,6 +12094,17 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'rem-panel-close': closeRemPanel(); break;
+    case 'rem-alarm': { // a reminder rings as an alarm on the phone, or not
+      e.preventDefault(); // (inside its tick box's label: the tick stays)
+      const t = currentTask();
+      const r = t && t.reminders.find((x) => x.id === btn.dataset.rem);
+      if (!r) break;
+      if (r.alarm) delete r.alarm; else r.alarm = true;
+      changed('tasks');
+      renderDrawer();
+      toast(r.alarm ? `It rings as an alarm on the phone${Native.on && Native.shell < Native.OWN_RING ? ': install the latest Butler app (version 10) for that' : ' (Butler app)'}` : 'A plain reminder again');
+      break;
+    }
     case 'new-task': newTaskInPanel(); break;
     case 'clear-time': {
       const t = currentTask();

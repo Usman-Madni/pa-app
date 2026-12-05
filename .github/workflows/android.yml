@@ -72,11 +72,12 @@ jobs:
           ls -l android/app/libs
 
       # Reminders ring on the minute (Android otherwise lets them drift). USE_EXACT_ALARM is granted on Android 13+
-      # for apps whose job is reminders; SCHEDULE_EXACT_ALARM covers Android 12.
+      # for apps whose job is reminders; SCHEDULE_EXACT_ALARM covers Android 12. An alarm reminder (round 10) opens full
+      # screen, plays its sound from a foreground service, and vibrates.
       - name: Exact reminders
         run: |
-          sed -i 's#<application#<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n\n    <application#' android/app/src/main/AndroidManifest.xml
-          grep -E "EXACT_ALARM|BOOT_COMPLETED" android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n\n    <application#' android/app/src/main/AndroidManifest.xml
+          grep -E "EXACT_ALARM|BOOT_COMPLETED|FULL_SCREEN|FOREGROUND_SERVICE|VIBRATE" android/app/src/main/AndroidManifest.xml
 
       # Microsoft's sign-in comes back to app.butler.home://auth (registered in Azure as a mobile app), and a widget
       # opens app.butler.home://open?…: Android hands those addresses to Butler. Added to the app's main screen.
@@ -99,7 +100,7 @@ jobs:
           cp native/*.java android/app/src/main/java/app/butler/home/
           awk -v f=native/manifest-widgets.xml '/<\/application>/ { while ((getline line < f) > 0) print line } { print }' android/app/src/main/AndroidManifest.xml > manifest.tmp
           mv manifest.tmp android/app/src/main/AndroidManifest.xml
-          grep -n "Widget\|ListConfig" android/app/src/main/AndroidManifest.xml
+          grep -n "Widget\|ListConfig\|Ring\|Alarm" android/app/src/main/AndroidManifest.xml
 
       - name: Version (one up each build, so an update installs over the last)
         run: |
