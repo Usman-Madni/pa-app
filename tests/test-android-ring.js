@@ -223,12 +223,20 @@ const local = (ms) => { const d = new Date(ms); const p = (x) => String(x).padSt
   ef.elements.time.value = local(soon).slice(11);
   ef.elements.end.value = local(soon).slice(0, 10); // (the end as the start, so the time of day the test runs never matters)
   ef.elements.endTime.value = '';
-  ef.elements.alarmOn.checked = true;
+  check(!ef.elements.alarmOn && ef.elements['alm-10'] && ef.querySelector('[data-ev-panel="alerts"] .ev-pick-row label.rem-alarm'), 'each alert has its own alarm button (6 Dec, like a task\'s reminders)');
+  ef.elements['al-60'].checked = true; // a second alert, a plain one
+  ef.elements['alm-10'].checked = true; // 10 minutes before rings as an alarm
   require('./helpers').submitForm(app10.win, 'asset-event', { title: 'Flight' });
   const flight = P10.DB.events.find((x) => x.title === 'Flight');
-  check(flight && flight.alerts.length && flight.alerts.every((a) => a.alarm === true), 'an event\'s "Ring as an alarm" marks its alerts');
+  check(flight && JSON.stringify(flight.alerts) === JSON.stringify([{ min: 10, alarm: true }, { min: 60 }]), 'only that alert is marked as an alarm');
+  app10.win.eval('openAssetForm')('event', { id: flight.id });
+  const ef2 = app10.doc.querySelector('#modal form');
+  check(ef2.elements['alm-10'].checked && !ef2.elements['alm-60'].checked, 'opened again, its button is still pressed (and the other not)');
+  app10.win.eval('closeAssetForm')(true);
   await tick(1700);
-  const fr = (last10().ring || []).find((x) => x.title === 'Flight');
+  const frs = (last10().ring || []).filter((x) => x.title === 'Flight');
+  check(frs.length === 2 && frs.filter((x) => x.alarm).length === 1, 'Android gets both alerts, one as an alarm');
+  const fr = frs.find((x) => x.alarm);
   check(fr && fr.alarm && fr.link === `ev=${flight.id}&on=${flight.date}`, 'its alert goes as an alarm, linked to the event and its day');
   N10.openLink(`app.butler.home://open?${fr.link}`);
   check(P10.state.view === 'calendar' && app10.doc.querySelector('#modal form') && P10.state.selectedDay === flight.date, 'tapping it opens the event on its day');

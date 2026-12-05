@@ -882,7 +882,10 @@ button.label-pill.on { opacity: 1; border-color: var(--lc); }
 .zk-ledger td:first-child { font-weight: 600; }
 .rem-alarm { margin-left: auto; color: var(--muted); }
 .rem-alarm.on { color: var(--accent); background: var(--accent-soft, var(--panel-2)); }
-.ev-alarm { justify-content: space-between; }
+.ev-pick-row { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--border); }
+.ev-pick-row .ev-pick { flex: 1; border-bottom: 0; min-width: 0; }
+label.rem-alarm { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+label.rem-alarm:has(input:checked) { color: var(--accent); background: var(--accent-soft); }
 .hijri-boxes { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0; }
 .hijri-boxes select[data-hijri="day"] { width: 64px; }
 .hijri-boxes select[data-hijri="month"] { flex: 1; min-width: 120px; }
@@ -9059,17 +9062,18 @@ function drawAssetForm() {
   let html = '';
   if (f.type === 'event-import') {
     const p = f.parsed || null;
-    const holidays = f.holidays != null ? f.holidays : !!(p && /holiday/i.test(p.name));
-    const groups = p ? Ics.plan(p, holidays) : [];
+    const mode = Ics.modeOf(f);
+    const holidays = mode === 'holiday';
+    const groups = p ? Ics.plan(p, mode) : [];
     const total = groups.reduce((t, g) => t + g.events.length, 0);
     const when = (g) => (g.yearly ? `every year, ${fmtDay(g.from).replace(/^\w+,?\s*/, '')}` : g.count > 1 ? `${g.count} times, ${fmtDay(g.from)} to ${fmtDay(g.to)}` : fmtDay(g.from));
     $('#modal').innerHTML = box('Import a calendar', `
       <p class="meta" style="margin:0">Bring your events from Google Calendar, once. On a computer, in Google Calendar: Settings › Import &amp; export › Export gives a zip with a file for each calendar (open the zip and pick the .ics file inside). For holidays: in Settings click your holiday calendar, and open its “public address in iCal format” to download it. Importing a file again adds nothing twice.</p>
       <label class="field">Calendar file (.ics)<input class="input" type="file" accept=".ics,text/calendar" multiple data-input="ics-file"></label>
       ${p ? `<p class="meta" style="margin:0" data-ics-summary>${esc(p.name || 'The file')}: ${plural(p.events.length, 'event')} found${p.skipped ? `; ${p.skipped} changed or cancelled single showings left out` : ''}${p.simplified ? `; ${plural(p.simplified, 'repeat')} simplified (weekly on several days keeps its first day, "the 2nd Friday" keeps the date)` : ''}.</p>
-      <label class="check-line"><input type="checkbox" data-ics-holidays ${holidays ? 'checked' : ''}> These are holidays (green, and one on the same date every year becomes a yearly holiday)</label>
-      ${!groups.length ? '<p class="meta">Everything in it is already in Butler.</p>' : holidays ? `<fieldset class="owner-box"><legend>Holidays to bring in <span class="meta">(Islamic days are left unticked: Butler marks its own, following your moon answers)</span></legend><div class="ics-list">${groups.map((g, i) => `<label class="check-line"><input type="checkbox" name="ig-${i}" ${g.islamic ? '' : 'checked'}> <span><b>${esc(g.title)}</b> <span class="meta">${esc(when(g))}${g.islamic ? ' · Butler marks this itself' : ''}</span></span></label>`).join('')}</div></fieldset>`
-        : `<p data-ics-count>${plural(total, 'event')} to add${groups.some((g) => g.events.some((e) => e.repeat)) ? `, ${groups.filter((g) => g.events.some((e) => e.repeat)).length} repeating` : ''}${groups.some((g) => g.events.some((e) => e.alerts)) ? `, ${groups.filter((g) => g.events.some((e) => e.alerts)).length} with alerts` : ''}.</p>`}` : ''}`,
+      <label class="field">These are<select class="input" data-ics-kind><option value="" ${mode === '' ? 'selected' : ''}>Events</option><option value="holiday" ${holidays ? 'selected' : ''}>Holidays (green; the same date every year becomes yearly)</option><option value="birthday" ${mode === 'birthday' ? 'selected' : ''}>Birthdays (a cake, every year)</option></select></label>
+      ${!groups.length ? '<p class="meta">Everything in it is already in Butler.</p>' : `<p data-ics-count>${plural(total, mode === 'birthday' ? 'birthday' : holidays ? 'holiday' : 'event')} to add${groups.some((g) => g.events.some((e) => e.repeat)) ? `, ${groups.filter((g) => g.events.some((e) => e.repeat)).length} repeating` : ''}${groups.some((g) => g.events.some((e) => e.alerts)) ? `, ${groups.filter((g) => g.events.some((e) => e.alerts)).length} with alerts` : ''}. Untick any to leave out.</p>
+        <fieldset class="owner-box"><legend>${mode === 'birthday' ? 'Birthdays' : holidays ? 'Holidays' : 'Events'} to bring in${holidays ? ' <span class="meta">(Islamic days are left unticked: Butler marks its own, following your moon answers)</span>' : ''} <button type="button" class="link-btn inline-link" data-action="ics-all">Tick all</button> · <button type="button" class="link-btn inline-link" data-action="ics-none">none</button></legend><div class="ics-list">${groups.map((g, i) => `<label class="check-line"><input type="checkbox" name="ig-${i}" ${g.islamic ? '' : 'checked'}> <span><b>${esc(g.title)}</b> <span class="meta">${esc(when(g))}${!g.yearly && g.events[0]?.repeat ? ' · repeats' : ''}${g.events.some((e) => e.alerts) ? ' · alerts' : ''}${g.islamic ? ' · Butler marks this itself' : ''}</span></span></label>`).join('')}</div></fieldset>`}` : ''}`,
     '', p && groups.length ? 'Import' : '', ro);
     return;
   }
@@ -9098,6 +9102,7 @@ function drawAssetForm() {
     const on = People.of(v);
     const row = (icon, inner, panel = '') => `<div class="ev-row${panel ? ' clickable' : ''}"${panel ? ` data-action="ev-panel" data-panel="${panel}" role="button" tabindex="0"` : ''}>${ic(icon, 'sm')}<div class="ev-row-body">${inner}</div>${panel ? ic('chevron-right', 'sm') : ''}</div>`;
     const timedLabel = (m) => Events.alertText({ min: m }, false);
+    const alarmed = new Set((v.alerts || []).filter((a) => a.alarm).map((a) => Number(a.min) || 0)); // (6 Dec) alerts that ring as alarms
     $('#modal').innerHTML = box(e ? e.title || 'Event' : 'New event', `
       <div class="ev-panel" data-ev-panel="main">
         <div class="ev-title-row">
@@ -9121,14 +9126,13 @@ function drawAssetForm() {
       </div>
       <div class="ev-panel" data-ev-panel="alerts" hidden>
         <button type="button" class="link-btn" data-action="ev-panel" data-panel="main">${ic('chevron-left', 'sm')}Alerts</button>
-        <label class="ev-pick ev-alarm"><span>${ic('alarm', 'sm')} Ring as an alarm on the phone <span class="meta">(full screen, Snooze 5 min)</span></span><input type="checkbox" class="switch" name="alarmOn" ${(v.alerts || []).some((a) => a.alarm) ? 'checked' : ''}></label>
         <div class="ev-list" data-ev-timed ${allDay ? 'hidden' : ''}>
-          ${[...Events.TIMED_ALERTS, ...timedCustom].map((m) => `<label class="ev-pick"><input type="checkbox" name="al-${m}" ${timedHave.has(m) ? 'checked' : ''}> ${esc(timedLabel(m))}</label>`).join('')}
+          ${[...Events.TIMED_ALERTS, ...timedCustom].map((m) => `<div class="ev-pick-row"><label class="ev-pick"><input type="checkbox" name="al-${m}" ${timedHave.has(m) ? 'checked' : ''}> ${esc(timedLabel(m))}</label>${alarmTog(`alm-${m}`, !allDay && alarmed.has(m))}</div>`).join('')}
           <div class="ev-pick ev-custom">${ic('plus', 'sm')} Custom <input class="input" type="number" name="alN" min="1" max="999" placeholder="15" aria-label="How many"><select class="input" name="alUnit" aria-label="Minutes, hours, days or weeks"><option value="1">minutes before</option><option value="60">hours before</option><option value="1440">days before</option><option value="10080">weeks before</option></select><button type="button" class="btn small" data-action="ev-custom-add" data-kind="timed">Add</button></div>
         </div>
         <div class="ev-list" data-ev-allday ${allDay ? '' : 'hidden'}>
-          ${Events.ALL_DAY_ALERTS.map((d) => `<label class="ev-pick"><input type="checkbox" name="ad-${d}" ${allDay && dayHave.some((p) => p.days === d && p.time === dayTime) ? 'checked' : ''}> ${d === 0 ? 'On the day' : d === 1 ? 'Day before' : d === 7 ? '1 week before' : `${d} days before`}</label>`).join('')}
-          ${dayCustom.map((m) => `<label class="ev-pick"><input type="checkbox" name="am-${m}" checked> ${esc(Events.alertText({ min: m }, true))}</label>`).join('')}
+          ${Events.ALL_DAY_ALERTS.map((d) => `<div class="ev-pick-row"><label class="ev-pick"><input type="checkbox" name="ad-${d}" ${allDay && dayHave.some((p) => p.days === d && p.time === dayTime) ? 'checked' : ''}> ${d === 0 ? 'On the day' : d === 1 ? 'Day before' : d === 7 ? '1 week before' : `${d} days before`}</label>${alarmTog(`alad-${d}`, allDay && alarmed.has(Events.allDayMin(d, dayTime)))}</div>`).join('')}
+          ${dayCustom.map((m) => `<div class="ev-pick-row"><label class="ev-pick"><input type="checkbox" name="am-${m}" checked> ${esc(Events.alertText({ min: m }, true))}</label>${alarmTog(`alam-${m}`, alarmed.has(m))}</div>`).join('')}
           <label class="ev-pick">At <input class="input" type="time" name="alTime" value="${esc(dayTime)}" aria-label="At what time"></label>
           <div class="ev-pick ev-custom">${ic('plus', 'sm')} Custom <input class="input" type="number" name="adN" min="1" max="365" placeholder="3" aria-label="How many days"> days before <button type="button" class="btn small" data-action="ev-custom-add" data-kind="allday">Add</button></div>
         </div>
@@ -9863,13 +9867,13 @@ async function shareSave(f, data) {
 // Import a calendar: the holidays ticked (or every event in a calendar of events), added once.
 function eventImport(f, data) {
   if (!f.parsed) return formError('Pick the calendar file first.');
-  const holidays = f.holidays != null ? f.holidays : /holiday/i.test(f.parsed.name);
-  const groups = Ics.plan(f.parsed, holidays);
-  const chosen = holidays ? groups.filter((g, i) => data[`ig-${i}`] === 'on') : groups;
+  const mode = Ics.modeOf(f);
+  const groups = Ics.plan(f.parsed, mode);
+  const chosen = groups.filter((g, i) => data[`ig-${i}`] === 'on'); // (6 Dec) every kind: only what's ticked
   const n = Ics.add(chosen);
   if (n) changed('events');
   closeAssetForm();
-  toast(n ? `Imported ${plural(n, holidays ? 'holiday' : 'event')} into the Calendar` : 'Nothing imported');
+  toast(n ? `Imported ${plural(n, mode === 'birthday' ? 'birthday' : mode === 'holiday' ? 'holiday' : 'event')} into the Calendar` : 'Nothing imported');
   render();
 }
 
@@ -9898,6 +9902,21 @@ function time12Sync(form, name) {
 
 // The alerts ticked in the event pop-up, as minutes before its start (2 Dec): timed ones from their list and Custom;
 // all-day ones as days before at the time chosen (and any kept at another time).
+// (6 Dec) Each alert as stored: {min}, and alarm: true when its alarm-clock button is pressed (an alarm on the phone).
+function eventAlertList(data, allDay) {
+  const on = (k) => data[k] === 'on';
+  const alarms = new Set();
+  if (allDay) {
+    const t = data.alTime || '09:00';
+    for (const k of Object.keys(data)) {
+      if (/^alad-\d+$/.test(k) && on(k) && on(`ad-${k.slice(5)}`)) alarms.add(Events.allDayMin(Number(k.slice(5)), t));
+      if (/^alam--?\d+$/.test(k) && on(k)) alarms.add(Number(k.slice(5)));
+    }
+  } else for (const k of Object.keys(data)) if (/^alm-\d+$/.test(k) && on(k)) alarms.add(Number(k.slice(4)));
+  return eventAlertMins(data, allDay).map((min) => ({ min, ...(alarms.has(min) ? { alarm: true } : {}) }));
+}
+// An alert's alarm-clock button in the event pop-up: a tick box behind the icon.
+const alarmTog = (name, on) => `<label class="icon-btn rem-alarm edit-only" title="Ring as an alarm on the phone (full screen, Snooze 5 min)"><input type="checkbox" name="${name}" ${on ? 'checked' : ''} hidden aria-label="Ring as an alarm">${ic('alarm', 'sm')}</label>`;
 function eventAlertMins(data, allDay) {
   const on = (k) => data[k] === 'on';
   const out = [];
@@ -9938,7 +9957,7 @@ function eventSave(f, data) {
     end: endDay > data.date ? endDay : '', endTime: endTime && endTime !== time ? endTime : '',
     place: String(data.place || '').trim(), notes: String(data.notes || '').trim(),
     repeat: freq ? { freq, interval: Math.max(1, Math.min(99, Number(data[`interval-${freq}`] || data.interval) || 1)), until: data.until && data.until >= data.date ? data.until : '' } : null,
-    alerts: mins.map((min) => ({ min, ...(data.alarmOn === 'on' ? { alarm: true } : {}) })),
+    alerts: eventAlertList(data, allDay),
   };
   const pending = [...($('#modal [data-pending-files]')?.files || [])];
   let e = f.id ? DB.events.find((x) => x.id === f.id) : null;
@@ -11923,14 +11942,23 @@ const Ics = {
     if (mins.length) e.alerts = mins.map((min) => ({ min }));
     return e;
   },
-  // What importing would do, grouped for the pop-up: [{key, title, count, from, to, islamic, kind, events}]. Holidays:
-  // one that's on the same date every year becomes a single yearly holiday.
-  plan(parsed, holidays) {
+  // What the calendar is (6 Dec): picked in the pop-up, else from its name or the file's: 'holiday', 'birthday' (Google's
+  // Birthdays calendar) or '' (events).
+  modeOf(f) {
+    if (f.mode != null) return f.mode;
+    const name = `${f.parsed?.name || ''} ${f.fileName || ''}`;
+    return /holiday/i.test(name) ? 'holiday' : /birthday/i.test(name) ? 'birthday' : '';
+  },
+  // What importing would do, grouped for the pop-up: [{key, title, count, from, to, islamic, kind, events}]. Holidays
+  // and birthdays: one that's on the same date every year becomes a single yearly one (a birthday with the cake).
+  plan(parsed, mode) {
+    const kind = mode === true || mode === 'holiday' ? 'holiday' : mode === 'birthday' ? 'birthday' : '';
+    const holidays = kind === 'holiday';
     const known = new Set(DB.events.map((e) => e.uid).filter(Boolean));
     const fresh = parsed.events.filter((e) => !e.uid || !known.has(e.uid));
     const groups = new Map();
     for (const e of fresh) {
-      const key = holidays ? e.title.toLowerCase() : e.uid || uid();
+      const key = kind ? e.title.toLowerCase() : e.uid || uid();
       if (!groups.has(key)) groups.set(key, { key, title: e.title, events: [] });
       groups.get(key).events.push(e);
     }
@@ -11938,13 +11966,14 @@ const Ics = {
     for (const g of groups.values()) {
       const evs = g.events.sort((a, b) => a.date.localeCompare(b.date));
       const islamic = holidays && this.ISLAMIC.test(g.title);
-      let list = evs.map((e) => ({ ...e, kind: holidays ? 'holiday' : '' }));
-      if (holidays && evs.length > 1 && evs.every((e) => e.date.slice(5) === evs[0].date.slice(5) && !e.repeat)) {
-        const hid = `holiday:${g.title.toLowerCase()}`;
+      let list = evs.map((e) => ({ ...e, kind }));
+      if (kind === 'birthday') list = list.map((e) => ({ ...e, time: '', endTime: '', end: '', repeat: e.repeat || { freq: 'yearly', interval: 1, until: '' } })); // a birthday is all day, every year
+      if (kind && evs.length > 1 && evs.every((e) => e.date.slice(5) === evs[0].date.slice(5) && !e.repeat)) {
+        const hid = `${kind}:${g.title.toLowerCase()}`;
         if (known.has(hid)) continue;
-        list = [{ title: g.title, date: evs[0].date, time: '', kind: 'holiday', repeat: { freq: 'yearly', interval: 1, until: '' }, uid: hid }];
+        list = [{ title: g.title, date: evs[0].date, time: '', kind, repeat: { freq: 'yearly', interval: 1, until: '' }, uid: hid }];
       }
-      out.push({ key: g.key, title: g.title, count: evs.length, from: evs[0].date, to: evs[evs.length - 1].date, islamic, yearly: list.length === 1 && !!list[0].repeat && holidays, events: list });
+      out.push({ key: g.key, title: g.title, count: evs.length, from: evs[0].date, to: evs[evs.length - 1].date, islamic, yearly: list.length === 1 && !!list[0].repeat && !!kind, events: list });
     }
     return out.sort((a, b) => a.from.localeCompare(b.from) || a.title.localeCompare(b.title));
   },
@@ -12189,6 +12218,7 @@ document.addEventListener('click', (e) => {
       $(`#main form[data-key="col-${CSS.escape(state.boardAdd)}"] [name="title"]`)?.focus();
       break;
     case 'board-add-cancel': state.boardAdd = null; render(); break;
+    case 'ics-all': case 'ics-none': $$('#modal .ics-list input[type="checkbox"]').forEach((x) => { x.checked = action === 'ics-all'; }); break;
     case 'rem-panel': state.remScroll = $('#drawer .drawer-body')?.scrollTop || 0; state.remPanel = true; renderDrawer(); break;
     case 'ev-custom-add': { // (4 Dec) the event pop-up's Custom: added as a ticked row, so several can be added before saving
       const form = btn.closest('form');
@@ -12197,7 +12227,7 @@ document.addEventListener('click', (e) => {
       if (!(n > 0)) { form.elements[allDay ? 'adN' : 'alN'].focus(); break; }
       const m = allDay ? Events.allDayMin(n, form.elements.alTime.value || '09:00') : n * (Number(form.elements.alUnit.value) || 1);
       const name = allDay ? `am-${m}` : `al-${m}`;
-      if (!form.elements[name]) btn.closest('.ev-custom').insertAdjacentHTML('beforebegin', `<label class="ev-pick"><input type="checkbox" name="${name}"> ${esc(Events.alertText({ min: m }, allDay))}</label>`);
+      if (!form.elements[name]) btn.closest('.ev-custom').insertAdjacentHTML('beforebegin', `<div class="ev-pick-row"><label class="ev-pick"><input type="checkbox" name="${name}"> ${esc(Events.alertText({ min: m }, allDay))}</label>${alarmTog(allDay ? `alam-${m}` : `alm-${m}`, false)}</div>`);
       form.elements[name].checked = true;
       form.elements[allDay ? 'adN' : 'alN'].value = '';
       eventSummaries(form);
@@ -13133,7 +13163,7 @@ document.addEventListener('change', (e) => {
     if (d) { d.assets = [...new Set([...(d.assets || []), state.assetForm.id])]; changed('docs'); vaultTasks(); renderAssetForm(); render(); }
     return;
   }
-  if (e.target.matches?.('[data-ics-holidays]') && state.assetForm) { state.assetForm.holidays = e.target.checked; renderAssetForm(); return; }
+  if (e.target.matches?.('[data-ics-kind]') && state.assetForm) { state.assetForm.mode = e.target.value; renderAssetForm(); return; }
   if (e.target.dataset?.input === 'ics-file' && state.assetForm && !state.readOnly) {
     const files = [...(e.target.files || [])];
     const f = state.assetForm;
@@ -13141,7 +13171,8 @@ document.addEventListener('change', (e) => {
     Promise.all(files.map(read)).then((texts) => {
       const all = texts.map((t) => Ics.parse(t));
       f.parsed = { name: all.map((x) => x.name).filter(Boolean).join(', '), events: all.flatMap((x) => x.events), skipped: all.reduce((t, x) => t + x.skipped, 0), simplified: all.reduce((t, x) => t + x.simplified, 0) };
-      delete f.holidays;
+      delete f.mode;
+      f.fileName = files.map((x) => x.name || '').join(' ');
       if (state.assetForm === f) renderAssetForm();
     });
     return;

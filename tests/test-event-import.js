@@ -60,11 +60,19 @@ hol.push('END:VCALENDAR');
     await tick(30);
   };
   await pick(mine, 'me.ics');
-  check(/5 events to add/.test(doc.querySelector('#modal [data-ics-count]')?.textContent || '') && !doc.querySelector('#modal [data-ics-holidays]').checked, 'it says what it will add');
+  check(/5 events to add/.test(doc.querySelector('#modal [data-ics-count]')?.textContent || '') && doc.querySelector('#modal [data-ics-kind]').value === '', 'it says what it will add');
+  const evRows = [...doc.querySelectorAll('#modal .ics-list label')];
+  check(evRows.length === 5 && evRows.every((l) => l.querySelector('input').checked), 'every event is listed, ticked');
+  check(/repeats/.test(evRows.find((l) => /Standup/.test(l.textContent)).textContent) && /alerts/.test(evRows.find((l) => /Standup/.test(l.textContent)).textContent), 'with what repeats and has alerts');
+  doc.querySelector('#modal [data-action="ics-none"]').click();
+  check(evRows.every((l) => !l.querySelector('input').checked), 'Tick none unticks them all');
+  doc.querySelector('#modal [data-action="ics-all"]').click();
+  check(evRows.every((l) => l.querySelector('input').checked), 'Tick all ticks them again');
+  evRows.find((l) => /Gym/.test(l.textContent)).querySelector('input').checked = false;
   doc.querySelector('#modal form').dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
   await tick(10);
   const got = PA.DB.events.filter((e) => e.uid && e.uid.endsWith('-test'));
-  check(got.length === 5 && got.every((e) => !('kind' in e)), 'Import adds them as events');
+  check(got.length === 4 && got.every((e) => !e.kind) && !got.some((e) => e.title === 'Gym'), 'Import adds the ticked ones as events; the unticked one is left out');
   check(PA.DB.events.find((e) => e.title === 'Family trip').end === '2027-03-20', 'kept as read');
 
   // --- Again: nothing twice ---
@@ -73,7 +81,8 @@ hol.push('END:VCALENDAR');
   Object.defineProperty(input2, 'files', { value: [new win.File([mine], 'me.ics')], configurable: true });
   input2.dispatchEvent(new win.Event('change', { bubbles: true }));
   await tick(30);
-  check(/already in Butler/.test(doc.querySelector('#modal').textContent), 'the same file again: nothing to add');
+  const left = [...doc.querySelectorAll('#modal .ics-list label')].map((l) => l.textContent);
+  check(left.length === 1 && /Gym/.test(left[0]), `the same file again: only the one left out is offered (${left.length})`);
   win.eval('closeAssetForm')(true);
 
   // --- Holidays ---
@@ -83,7 +92,7 @@ hol.push('END:VCALENDAR');
   input3.dispatchEvent(new win.Event('change', { bubbles: true }));
   await tick(30);
   const rows = [...doc.querySelectorAll('#modal .ics-list label')].map((l) => ({ t: l.textContent.replace(/\s+/g, ' ').trim(), on: l.querySelector('input').checked }));
-  check(doc.querySelector('#modal [data-ics-holidays]').checked, 'a holiday calendar is seen as holidays');
+  check(doc.querySelector('#modal [data-ics-kind]').value === 'holiday', 'a holiday calendar is seen as holidays');
   check(rows.find((r) => /^Defence Day every year/.test(r.t))?.on && rows.find((r) => /^Labour Day every year/.test(r.t))?.on, `the same date every year: one yearly holiday, ticked (${rows.map((r) => r.t).join(' | ')})`);
   check(rows.filter((r) => /Eid ul-Fitr|Prophet Muhammad/.test(r.t)).every((r) => !r.on && /Butler marks this itself/.test(r.t)), 'Google\'s Islamic days: unticked, Butler marks its own');
   check(rows.find((r) => /^Janmashtami 2 times/.test(r.t))?.on, 'one on a different date each year comes as it is, ticked');
@@ -100,6 +109,38 @@ hol.push('END:VCALENDAR');
   await tick(30);
   const again = [...doc.querySelectorAll('#modal .ics-list label')].map((l) => l.textContent);
   check(!again.some((t) => /Defence Day|Labour Day|Janmashtami/.test(t)), 'the holiday file again: what came in isn\'t offered twice');
+  win.eval('closeAssetForm')(true);
+
+  // --- Google's Birthdays calendar (6 Dec): birthdays, all day, every year ---
+  const bd = ['BEGIN:VCALENDAR', 'X-WR-CALNAME:Birthdays',
+    'BEGIN:VEVENT', 'UID:b1-test', 'DTSTART;VALUE=DATE:20270415', 'SUMMARY:Ali Example', 'RRULE:FREQ=YEARLY', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:b2-test', 'DTSTART;VALUE=DATE:20270520', 'SUMMARY:Zara Example', 'END:VEVENT',
+    'END:VCALENDAR'].join('\r\n');
+  win.eval('openAssetForm')('event-import', {});
+  const input5 = doc.querySelector('#modal [data-input="ics-file"]');
+  Object.defineProperty(input5, 'files', { value: [new win.File([bd], 'addressbook-contacts.ics')], configurable: true });
+  input5.dispatchEvent(new win.Event('change', { bubbles: true }));
+  await tick(30);
+  check(doc.querySelector('#modal [data-ics-kind]').value === 'birthday' && /2 birthdays to add/.test(doc.querySelector('#modal [data-ics-count]').textContent), 'Google\'s Birthdays calendar is seen as birthdays');
+  doc.querySelector('#modal form').dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
+  await tick(10);
+  const bds = PA.DB.events.filter((e) => /Example$/.test(e.title));
+  check(bds.length === 2 && bds.every((e) => e.kind === 'birthday' && e.repeat?.freq === 'yearly' && !e.time), 'they come in as birthdays, all day, every year');
+
+  // --- Picking the kind by hand ---
+  win.eval('openAssetForm')('event-import', {});
+  const input6 = doc.querySelector('#modal [data-input="ics-file"]');
+  const other = bd.replace('X-WR-CALNAME:Birthdays', 'X-WR-CALNAME:Friends').replace(/b(\d)-test/g, 'c$1-test').replace(/Example/g, 'Sample');
+  Object.defineProperty(input6, 'files', { value: [new win.File([other], 'friends.ics')], configurable: true });
+  input6.dispatchEvent(new win.Event('change', { bubbles: true }));
+  await tick(30);
+  const sel = doc.querySelector('#modal [data-ics-kind]');
+  check(sel.value === '', 'a calendar with no telling name: events');
+  sel.value = 'birthday';
+  sel.dispatchEvent(new win.Event('change', { bubbles: true }));
+  await tick(10);
+  check(doc.querySelector('#modal [data-ics-kind]').value === 'birthday' && /2 birthdays/.test(doc.querySelector('#modal [data-ics-count]').textContent), 'picked as birthdays by hand');
+  win.eval('closeAssetForm')(true);
   check(app.errors.length === 0, 'no script errors' + (app.errors[0] ? ': ' + app.errors[0] : ''));
   app.close();
   done();
