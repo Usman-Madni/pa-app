@@ -2,7 +2,7 @@
 // (a dip within that year starts the count again); after that only the zakat day itself counts. Below the nisab on a
 // zakat day: nothing due and that zakat day ends, until the wealth is above it again. Butler suggests the day from the
 // balances and rates entered; Make record lists every zakat day since with no record, and warns about balances or
-// rates out of date for the day; an "Update balances and rates" task comes on the zakat day; Due by can be changed.
+// rates out of date for the day; a "Zakat" task (first step: Update balances) comes on the zakat day; Due by can be changed.
 const { loadApp, check, done, submitForm } = require('./helpers');
 
 (async () => {
@@ -64,8 +64,8 @@ const { loadApp, check, done, submitForm } = require('./helpers');
   const today = PA.toISO(new Date());
   const near = Z.around('me', today);
   win.eval('zakatTasks')();
-  const upd = PA.DB.tasks.find((t) => t.id.startsWith('zk-update-me-'));
-  check(!near.last || near.last.date < PA.toISO(new Date(Date.now() - 330 * 864e5)) || (upd && /^Update balances and rates for /.test(upd.title) && upd.due.startsWith(near.last.date)), 'an "Update balances and rates" task comes on the zakat day');
+  const upd = near.last && PA.DB.tasks.find((t) => t.id === `zk-year-me-${near.last.hyear}`);
+  check(!near.last || near.last.date < PA.toISO(new Date(Date.now() - 330 * 864e5)) || (upd && upd.title === `Zakat ${near.last.hyear}` && upd.checklist[0].text === 'Update balances' && upd.due.startsWith(near.last.date)), 'a "Zakat" task comes on the zakat day, its first step Update balances');
 
   // Make the first record: above the nisab, due by the next zakat day; Due by can be changed
   submitForm(win, 'asset-zakat-make', {});

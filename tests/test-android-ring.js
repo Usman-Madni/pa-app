@@ -221,6 +221,8 @@ const local = (ms) => { const d = new Date(ms); const p = (x) => String(x).padSt
   app10.win.eval('openAssetForm')('event', { date: local(soon).slice(0, 10) });
   const ef = app10.doc.querySelector('#modal form');
   ef.elements.time.value = local(soon).slice(11);
+  ef.elements.end.value = local(soon).slice(0, 10); // (the end as the start, so the time of day the test runs never matters)
+  ef.elements.endTime.value = '';
   ef.elements.alarmOn.checked = true;
   require('./helpers').submitForm(app10.win, 'asset-event', { title: 'Flight' });
   const flight = P10.DB.events.find((x) => x.title === 'Flight');

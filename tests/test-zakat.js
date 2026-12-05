@@ -42,9 +42,32 @@ const { loadApp, check, done, answer, submitForm } = require('./helpers');
   check(Z.problems(noRate).some((x) => /silver rate/.test(x)), 'no silver rate that day: it can\'t be marked done');
 
   // --- Tasks for the zakat day ---
-  check(win.eval('zakatTasks')() === undefined && PA.DB.tasks.some((t) => t.id === 'zk-make-me-1447' && t.due.startsWith('2026-02-03')), 'a day that has come with no record gets a "Make zakat record" task, due that day');
-  const makeTask = PA.DB.tasks.find((t) => t.id === 'zk-make-me-1447');
-  check(win.eval('People').mine(makeTask) && makeTask.title === 'Make zakat record 1447', 'it\'s yours (so it reaches your To Do)');
+  // (6 Dec) one task, "Zakat 1447", with three steps; one from before (three tasks) is tidied away
+  PA.DB.tasks.push(PA.normalizeTask({ id: 'zk-update-me-1447', title: 'Update balances and rates for 15th Sha\'ban 1447', due: '2026-02-03T23:59', people: ['me'] }));
+  check(win.eval('zakatTasks')() === undefined && PA.DB.tasks.some((t) => t.id === 'zk-year-me-1447' && t.due.startsWith('2026-02-03')), 'a day that has come with no record gets a "Zakat 1447" task, due that day');
+  const makeTask = PA.DB.tasks.find((t) => t.id === 'zk-year-me-1447');
+  check(win.eval('People').mine(makeTask) && makeTask.title === 'Zakat 1447' && makeTask.checklist.map((c) => c.text).join('|') === 'Update balances|Add that day\'s rates|Make the record', 'it\'s yours, with three steps: balances, that day\'s rates, the record');
+  check(makeTask.hijri && makeTask.hijri.day === 15 && makeTask.hijri.month === 8 && makeTask.hijri.year === 1447, 'it keeps its Islamic date (so it moves with the moon)');
+  check(PA.DB.tasks.find((t) => t.id === 'zk-update-me-1447').done, 'the "Update balances and rates" task from before is ticked away');
+  // A step ticked: what it needs opens on the zakat day, and the step ticks when saved
+  win.eval('openTaskDrawer')(makeTask.id);
+  doc.querySelector('#drawer [data-action="toggle-step"][data-step="zk-rates"]').click();
+  check(modal() && modal().dataset.form === 'asset-rates' && modal().elements.date.value === '2026-02-03' && !makeTask.checklist[1].done, 'ticking "Add that day\'s rates" opens + Rates on the zakat day (the step not ticked yet)');
+  win.eval('closeAssetForm')(true); // (saving rates here would change this year's figures, checked below)
+  win.eval('zakatStepDone')({ zkStep: { task: makeTask.id, step: 'zk-rates' } }); // what saving the rates does
+  check(makeTask.checklist[1].done, 'saved: the step is ticked');
+  win.eval('openTaskDrawer')(makeTask.id);
+  doc.querySelector('#drawer [data-action="toggle-step"][data-step="zk-bal"]').click();
+  check(modal() && modal().dataset.form === 'asset-balances' && modal().elements.date.value === '2026-02-03', '"Update balances" opens Update balances on the zakat day');
+  win.eval('closeAssetForm')(true); // (saving would change this year's figures, checked below)
+  win.eval('zakatStepDone')({ zkStep: { task: makeTask.id, step: 'zk-bal' } });
+  check(makeTask.checklist[0].done, 'saved: ticked');
+  win.eval('openTaskDrawer')(makeTask.id);
+  doc.querySelector('#drawer [data-action="toggle-step"][data-step="zk-rec"]').click();
+  check(modal() && modal().dataset.form === 'asset-zakat-make' && modal().elements.hyear.value === '1447', '"Make the record" opens Make record for that year');
+  win.eval('closeAssetForm')(true);
+  check(win.eval('taskSource')(makeTask).label === 'Zakat: ' + win.eval('People').name('me'), 'its panel says where it\'s from: Zakat, and whose');
+  check(win.eval('tickAsks')(makeTask)?.form === 'zakat-make', 'ticking it with no record yet opens Make record');
 
   // --- The page: make a record ---
   doc.querySelector('[data-view="zakat"]').click();
@@ -54,7 +77,7 @@ const { loadApp, check, done, answer, submitForm } = require('./helpers');
   submitForm(win, 'asset-zakat-make', { date: '2026-02-04' }); // the moon was seen a day later
   const r = PA.DB.zakat[0];
   check(r && r.status === 'draft' && r.date === '2026-02-04' && modal().dataset.form === 'asset-zakat-record', 'it makes a draft on the date chosen and opens it');
-  check(PA.DB.tasks.find((t) => t.id === 'zk-make-me-1447').done, 'the "Make zakat record" task is ticked');
+  check(PA.DB.tasks.find((t) => t.id === 'zk-year-me-1447').done, 'the "Zakat 1447" task is ticked');
 
   // Changes in the draft are worked out and saved as they're made
   const form = () => modal();
@@ -86,7 +109,12 @@ const { loadApp, check, done, answer, submitForm } = require('./helpers');
   changed('assets', 'rates');
   Z.revalue(r);
   check(r.due === 23000 && Math.round(r.total) === Math.round(900000 + (5 + 11.7) / 11.7 * 14000), 'later changes to assets or rates don\'t touch a done record');
-  check(PA.DB.tasks.some((t) => t.id === 'zk-pay-me-1447' && !t.done && t.due.startsWith('2027-01-16')), 'a "Pay zakat" task, due a week before the next zakat day');
+  const payTask = PA.DB.tasks.find((t) => t.id === 'zk-pay-me-1447');
+  check(payTask && !payTask.done && payTask.due.startsWith('2027-01-16') && payTask.hijri && payTask.hijri.day === 8 && payTask.hijri.month === 8, 'a "Pay zakat" task, due a week before the next zakat day: 8 Shaban, kept as an Islamic date');
+  check(win.eval('tickAsks')(payTask)?.form === 'zakat-pay', 'ticking it opens a payment');
+  win.eval('openTaskDrawer')(payTask.id);
+  check(/Rs 23,000 left/.test(doc.querySelector('#drawer [data-zk-pay]')?.textContent || ''), 'its panel has Add payment, with what is left');
+  win.eval('closeTaskDrawer')();
   check(Z.dueBy(r) === '2027-01-23', 'it\'s due by the next zakat day');
 
   // --- Payments ---
@@ -130,12 +158,27 @@ const { loadApp, check, done, answer, submitForm } = require('./helpers');
   submitForm(win, 'asset-zakat-record', {});
   check(r.status === 'done', 'and it can be marked done again');
 
+  // --- The Overview: a card per person (6 Dec), like a connection's ---
+  doc.querySelector('[data-zakat-tab="overview"]').click();
+  const myCard = doc.querySelector('#main [data-zk-card="me"]');
+  check(myCard && myCard.querySelector('.util-head [data-form-type="zakat-make"][data-person="me"]') && myCard.querySelector('.util-head [data-view="settings"]'), 'your card: + Record (and + Payment) beside a pencil that opens your zakat day');
+  check(myCard.querySelector(`.zk-ledger [data-action="open-zakat"][data-id="${r.id}"]`) && /1447/.test(myCard.querySelector('.zk-ledger').textContent), 'its records as a table; a row opens the record');
+  check(myCard.querySelector('[data-action="files-go"][data-key="tasks"]') && /Pay zakat 1448/.test(myCard.textContent), 'and its open zakat tasks, as links');
+  check(/Below the nisab on .*1448.*zakat year ended/.test(myCard.querySelector('[data-zk-ended]')?.textContent || ''), 'the 1448 record was below the nisab: the card says the zakat year ended');
+
   // --- Other people: their own day, their own tasks, not yours ---
   const kim = People.add('Kim Lee');
   People.setZakat(kim.id, 1, 9);
   win.eval('zakatTasks')();
-  const kimTask = PA.DB.tasks.find((t) => t.id === `zk-make-${kim.id}-1447`);
-  check(kimTask && kimTask.title === 'Kim Lee: Make zakat record 1447' && !People.mine(kimTask) && People.of(kimTask).join() === kim.id, 'someone else\'s task carries their name and is only theirs (not your To Do)');
+  const kimTask = PA.DB.tasks.find((t) => t.id === `zk-year-${kim.id}-1447`);
+  check(kimTask && kimTask.title === 'Zakat 1447' && !People.mine(kimTask) && People.of(kimTask).join() === kim.id, 'someone else\'s task is only theirs, with no name in the title (their tag shows whose)');
+  check(win.eval('whoseLine')(kimTask, 'Due today') === 'Kim Lee · Due today', 'where no tag shows (notifications, widgets) its line starts with their name');
+  People.setRemind(kim.id, true);
+  win.eval('zakatTasks')();
+  check(People.of(kimTask).join() === `${kim.id},me` && People.mine(kimTask), '"Remind me about their zakat": their zakat tasks include you');
+  People.setRemind(kim.id, false);
+  win.eval('zakatTasks')();
+  check(!People.mine(kimTask), 'unticked: theirs only again');
   PA.DB.tasks = PA.DB.tasks.filter((t) => t !== kimTask);
   changed('tasks');
   win.eval('zakatTasks')();

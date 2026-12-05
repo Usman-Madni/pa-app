@@ -88,7 +88,7 @@ const FILES = [
   check(Z.recordFor(robin.id, 1447).due === 5000 && Z.remaining(Z.recordFor(robin.id, 1447)) === 5000, 'Robin\'s year, still to pay');
   check(PA.DB.zakatPay.length === 6, 'a payment without a year is left out (and said so)');
   check(PA.DB.tasks.some((t) => t.id === `zk-pay-${robin.id}-1447` && !People.mine(t)), 'Robin gets a "Pay zakat" task, not in your To Do');
-  check(!PA.DB.tasks.some((t) => t.id === 'zk-make-me-1447'), 'no "Make zakat record" for a year already brought in');
+  check(!PA.DB.tasks.some((t) => t.id === 'zk-year-me-1447' && !t.done), 'no open "Zakat" task for a year already brought in');
   check(JSON.parse(win.localStorage.getItem('pa_zakat')).length === 4 && JSON.parse(win.localStorage.getItem('pa_zakatPay')).length === 6, 'all of it saved (through changed)');
 
   // An imported year opens to look at: what was due, payments, no Reopen

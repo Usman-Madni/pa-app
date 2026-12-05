@@ -872,6 +872,14 @@ button.label-pill.on { opacity: 1; border-color: var(--lc); }
 .ev-custom .input { color: var(--text); }
 .ev-custom input[type="number"] { width: 72px; }
 .rem-panel { padding: 12px 16px; }
+.time12 { display: flex; align-items: center; gap: 4px; }
+.time12[hidden] { display: none; }
+.time12 .input { flex: 1 1 0; width: auto; min-width: 2.4em; padding: 6px 2px; text-align: center; text-align-last: center; font-weight: 600; font-variant-numeric: tabular-nums; appearance: none; -webkit-appearance: none; background-image: none; }
+.t12-colon { font-weight: 600; }
+.person-remind { margin: -2px 0 8px 44px; font-size: var(--t-sm); }
+.zk-card { margin-bottom: 14px; }
+.zk-tasks { display: flex; flex-direction: column; gap: 4px; margin: 10px 0 4px; }
+.zk-ledger td:first-child { font-weight: 600; }
 .rem-alarm { margin-left: auto; color: var(--muted); }
 .rem-alarm.on { color: var(--accent); background: var(--accent-soft, var(--panel-2)); }
 .ev-alarm { justify-content: space-between; }
@@ -1409,7 +1417,15 @@ const People = {
     if (!p) return;
     const keep = since === undefined ? p.zakat?.since || '' : since || '';
     const skip = p.zakat?.skip?.length ? { skip: p.zakat.skip } : {}; // years with no record (Zakat.skip) stay skipped
-    p.zakat = day && month ? { day: Number(day), month: Number(month), ...(keep ? { since: keep } : {}), ...skip } : null;
+    const remind = p.zakat?.remind ? { remind: true } : {}; // and "Remind me about their zakat" stays
+    p.zakat = day && month ? { day: Number(day), month: Number(month), ...(keep ? { since: keep } : {}), ...skip, ...remind } : null;
+    changed('people');
+  },
+  // (6 Dec) Someone else's zakat tasks include you too, so they remind you (Zakat.whose).
+  setRemind(id, on) {
+    const p = this.stored(id);
+    if (!p || !p.zakat || id === ME) return;
+    if (on) p.zakat.remind = true; else delete p.zakat.remind;
     changed('people');
   },
   // What would be left with nobody if this person went (those records become yours), assets they own outright included.
@@ -2066,44 +2082,62 @@ const Zakat = {
     }
     return made;
   },
-  // ----- The two tasks a year, for that person only -----
-  // "Make zakat record" due on the zakat day (made up to 60 days ahead; ticked once the record exists), and "Pay
-  // zakat" due a week before the next zakat day once a record is done (ticked when nothing is left). Their ids come
-  // from the person and the year, so the laptop and the phone never make two, and one the user deleted (its 30-day
-  // marker) isn't made again. Returns true if any task changed (the caller saves).
+  // ----- The two tasks a year (6 Dec) -----
+  // "Zakat 1448", due on the zakat day (made up to 400 days ahead), with three steps: update balances, add that day's
+  // rates, make the record. Ticking a step opens what it needs (zakatStep); Butler ticks the rates step when that day's
+  // rates are there and the whole task once the record exists. "Pay zakat 1448", due 7 days before the next zakat day
+  // (by the Islamic calendar, like the zakat day), once a record is done with something due; ticked when nothing is
+  // left. Both keep their Islamic date (`hijri`), so they move with the moon. Their ids come from the person and the
+  // year, so the laptop and the phone never make two, and one the user deleted (its 30-day marker) isn't made again.
+  // They're the person's, and yours too when you've ticked "Remind me about their zakat" (zakat.remind). No name in the
+  // title: the person's tag shows whose (notifications and widget rows add it). Until 6 Dec it was three tasks: "Update
+  // balances and rates" and "Make zakat record" (zk-update-, zk-make-), and those still open are ticked quietly.
+  // Returns true if any task changed (the caller saves).
   TASK_AHEAD_DAYS: 400, // next year's is there as soon as this year's is done, like any repeating task
+  STEPS: [['zk-bal', 'Update balances'], ['zk-rates', "Add that day's rates"], ['zk-rec', 'Make the record']],
+  whose(p) { return p.id !== ME && p.zakat && p.zakat.remind ? [p.id, ME] : [p.id]; },
+  // A zakat task's person and year, and which it is ('year' or 'pay'), or null.
+  taskOf(t) {
+    const m = String(t?.id || '').match(/^zk-(year|pay|make|update)-(.+)-(\d{4})$/);
+    return m ? { kind: m[1], person: m[2], hyear: Number(m[3]) } : null;
+  },
   ensureTasks(now = new Date()) {
     if (state.readOnly) return false;
     const today = toISO(now);
     const gone = new Set(DB.deleted.filter((m) => m.key === 'tasks').map((m) => m.id));
     let changedAny = false;
-    const prefix = (p) => (p.id === ME ? '' : `${p.name}: `);
-    const ensure = (id, title, due, person, note) => {
+    const ensure = (id, title, due, p, note, hijri, steps = []) => {
       if (gone.has(id) || PendingDelete.has(id)) return null;
       let t = DB.tasks.find((x) => x.id === id);
       if (!t) {
-        t = normalizeTask({ id, title, due: `${due}T${ALL_DAY}`, people: [person], notes: note, created: Date.now(), bucket: ButlerTasks.bucketFor('zakat') });
+        t = normalizeTask({ id, title, due: `${due}T${ALL_DAY}`, people: this.whose(p), notes: note, created: Date.now(), bucket: ButlerTasks.bucketFor('zakat'), hijri, checklist: steps.map(([sid, text]) => ({ id: sid, text, done: false })) });
         DB.tasks.push(t);
         changedAny = true;
+        return t;
       }
+      if (t.done) return t;
+      if (t.title !== title) { Series.quietly(t, 'title', title); changedAny = true; } // a name dropped, or now overdue
+      const want = this.whose(p);
+      if (JSON.stringify(People.of(t)) !== JSON.stringify(want)) { t.people = want; changedAny = true; } // the Remind me tick
+      if (hijri && !t.hijri) { t.hijri = hijri; changedAny = true; } // from before 6 Dec: it keeps its Islamic date now
       return t;
     };
     const finish = (t) => { if (t && !t.done) { Series.tick(t, now, true); changedAny = true; } };
+    const step = (t, sid) => { const x = t && !t.done && t.checklist.find((c) => c.id === sid); if (x && !x.done) { x.done = true; changedAny = true; } };
     for (const p of People.list().filter((x) => x.zakat)) {
       const around = this.around(p.id, today);
       const ended = this.ended(p.id);
       for (const d of [around.last, around.next].filter(Boolean)) {
-        const id = `zk-make-${p.id}-${d.hyear}`;
-        const upd = `zk-update-${p.id}-${d.hyear}`; // on the day: bring balances and rates up to date for it
+        for (const old of ['make', 'update']) finish(DB.tasks.find((x) => x.id === `zk-${old}-${p.id}-${d.hyear}`)); // the three tasks from before
+        const id = `zk-year-${p.id}-${d.hyear}`;
         const rec = this.recordFor(p.id, d.hyear);
-        if (rec) { finish(DB.tasks.find((x) => x.id === id)); finish(DB.tasks.find((x) => x.id === upd)); continue; }
+        if (rec) { const t = DB.tasks.find((x) => x.id === id); for (const [sid] of this.STEPS) step(t, sid); finish(t); continue; }
         if (ended && d.date > ended.date) continue; // below the nisab on the last zakat day: none until a new one
         if (p.zakat.since && d.date <= p.zakat.since) continue;
         if (d.date > toISO(addDays(now, this.TASK_AHEAD_DAYS))) continue;
         if (d === around.last && d.date < toISO(addDays(now, -330))) continue; // an old year with no record: let it be
-        const when = `${Hijri.text(d.hyear, p.zakat.month, p.zakat.day)} (${fmtDate(d.date)})`;
-        ensure(upd, `${prefix(p)}Update balances and rates for ${when}`, d.date, p.id, `The zakat record uses what Butler has for that day: type each account's balance (Assets › Update balances) and that day's gold and silver rates (+ Rates).`);
-        ensure(id, `${prefix(p)}Make zakat record ${d.hyear}`, d.date, p.id, `${Hijri.text(d.hyear, p.zakat.month, p.zakat.day)}. Make it on Butler's Zakat page (+ Zakat record); it uses that day's balances and rates.`);
+        const t = ensure(id, `Zakat ${d.hyear}`, d.date, p, `${Hijri.text(d.hyear, p.zakat.month, p.zakat.day)}. The record uses that day's balances and rates: each step opens what it needs.`, { year: d.hyear, month: p.zakat.month, day: p.zakat.day }, this.STEPS);
+        if (DB.rates.some((r) => r.date === d.date)) step(t, 'zk-rates');
       }
     }
     for (const rec of DB.zakat.filter((r) => r.status === 'done')) {
@@ -2112,13 +2146,34 @@ const Zakat = {
       if (rec.due <= 0 && !this.paid(rec)) continue; // nothing due (below the nisab): nothing to pay
       const id = `zk-pay-${rec.person}-${rec.hyear}`;
       if (this.remaining(rec) <= 0) { finish(DB.tasks.find((x) => x.id === id)); continue; }
-      const title = `${prefix(p)}Pay zakat ${rec.hyear}${this.state(rec, today) === 'overdue' ? ' (overdue)' : ''}`;
-      const t = ensure(id, title, toISO(addDays(parseISO(this.dueBy(rec)), -7)), rec.person, `Due by ${fmtDate(this.dueBy(rec))}. Add payments on Butler's Zakat page.`);
-      if (t && !t.done && t.title !== title) { TaskEdit.rename(t, title); changedAny = true; } // past its Due by: the title says so
+      const title = `Pay zakat ${rec.hyear}${this.state(rec, today) === 'overdue' ? ' (overdue)' : ''}`;
+      const due = toISO(addDays(parseISO(this.dueBy(rec)), -7)); // a week before the next zakat day, as an Islamic date
+      ensure(id, title, due, p, `Due by ${fmtDate(this.dueBy(rec))}. Add payment opens it for this year's record.`, HijriDates.of(due));
     }
     return changedAny;
   },
 };
+// A step of a "Zakat 1448" task ticked (6 Dec): what it needs opens, like a bill task's bill: Update balances and Add
+// rates on the zakat day (the step ticks when saved: zakatStepDone), Make the record for that person and year (the
+// task ticks itself once the record exists). True if one opened.
+function zakatStep(t, s) {
+  const z = Zakat.taskOf(t);
+  if (!z || z.kind !== 'year' || state.readOnly) return false;
+  const date = taskDate(t);
+  const zkStep = { task: t.id, step: s.id };
+  const open = s.id === 'zk-bal' ? ['balances', { date, zkStep }] : s.id === 'zk-rates' ? ['rates', { date, zkStep }]
+    : s.id === 'zk-rec' ? ['zakat-make', { person: z.person, hyear: z.hyear }] : null;
+  if (!open) return false;
+  closeTaskDrawer();
+  closeAssetForm(true);
+  openAssetForm(...open);
+  return true;
+}
+function zakatStepDone(f) {
+  const t = f && f.zkStep && DB.tasks.find((x) => x.id === f.zkStep.task);
+  const s = t && t.checklist.find((x) => x.id === f.zkStep.step);
+  if (s && !s.done) { s.done = true; changed('tasks'); }
+}
 // After anything that can change the zakat tasks: make or tick them, and save.
 function zakatTasks() { if (Zakat.ensureTasks()) changed('tasks'); }
 
@@ -2397,7 +2452,7 @@ const TASK_AREAS = [
   { id: 'rentals', name: 'Rentals' }, { id: 'utilities', name: 'Utilities' },
 ];
 const ButlerTasks = {
-  is(t) { return /^(zk-(make|update|pay)-|doc-renew-|rent-renew-|up-)/.test(t?.id || ''); },
+  is(t) { return /^(zk-(year|make|update|pay)-|doc-renew-|rent-renew-|up-)/.test(t?.id || ''); },
   // Which area a task belongs to (its bucket), or '' for your own.
   areaOf(t) {
     const id = t?.id || '';
@@ -2420,8 +2475,8 @@ const ButlerTasks = {
   bucket(t) { return this.bucketFor(this.areaOf(t)); },
   // How often it comes back, in words.
   every(t) {
-    const zk = t.id.match(/^zk-(make|update|pay)-(.+)-\d{4}$/);
-    if (zk) { const z = People.get(zk[2])?.zakat; return z ? `Every year, ${ordinal(z.day)} ${HIJRI_MONTHS[z.month - 1]}` : 'Every year'; }
+    const zk = Zakat.taskOf(t);
+    if (zk) { const z = People.get(zk.person)?.zakat; return z ? `Every year, ${ordinal(z.day)} ${HIJRI_MONTHS[z.month - 1]}` : 'Every year'; }
     if (t.id.startsWith('doc-renew-')) return 'Each time the document is renewed';
     if (t.id.startsWith('rent-renew-')) return 'Each time the agreement is renewed';
     const job = Upkeep.jobOfTask(t);
@@ -5088,7 +5143,7 @@ const Reminders = {
         const key = `${t.id}:${r.id}`;
         if (r.fired || skip.has(key)) continue;
         const at = this.time(t, r);
-        if (at != null && at > now && at <= until) out.push({ key, at, title: fullTitle(t), body: reminderWhen(t), task: t.id, ...(r.alarm ? { alarm: true } : {}) });
+        if (at != null && at > now && at <= until) out.push({ key, at, title: fullTitle(t), body: whoseLine(t, reminderWhen(t)), task: t.id, ...(r.alarm ? { alarm: true } : {}) });
       }
     }
     return out.sort((a, b) => a.at - b.at).slice(0, this.RING_MAX);
@@ -5780,7 +5835,7 @@ function peopleCard() {
           ${p.id === ME ? '<span class="person-color-gap"></span>' : colorSelect(People.colorOf(p.id), `data-person-color="${esc(p.id)}" ${ro} title="${esc(p.name)}'s colour"`)}
           <button type="button" class="icon-btn edit-only" data-action="rename-person" data-id="${esc(p.id)}" title="Rename" aria-label="Rename ${esc(p.name)}">${ic('pencil')}</button>
           ${p.id === ME ? `<span class="icon-btn edit-only" aria-hidden="true" style="visibility:hidden">${ic('x')}</span>` : `<button type="button" class="icon-btn edit-only" data-action="remove-person" data-id="${esc(p.id)}" title="Remove" aria-label="Remove ${esc(p.name)}">${ic('x')}</button>`}
-        </div>`).join('')}
+        </div>${p.id !== ME && p.zakat ? `<label class="check-line person-remind"><input type="checkbox" data-zakat-remind="${esc(p.id)}" ${p.zakat.remind ? 'checked' : ''} ${ro}> Remind me about ${esc(p.name)}'s zakat <span class="meta">(their zakat tasks include you)</span></label>` : ''}`).join('')}
       <form class="row edit-only" data-form="add-person" style="margin-top:8px"><input class="input grow" name="title" placeholder="Add a person, e.g. a family member" autocomplete="off" maxlength="40" aria-label="New person's name"><button class="btn small">Add</button></form>
     </div>`;
 }
@@ -6164,6 +6219,9 @@ function finishDonePrompt(data) {
 // filled in. The widgets (28 Nov) send
 // such a task to Butler to tick instead of ticking it unseen (Native.widgetRows: ask).
 function tickAsks(t) {
+  const zk = Zakat.taskOf(t); // (6 Dec) Pay zakat: a payment for that year; Zakat 1448 with no record yet: Make record
+  if (zk && zk.kind === 'pay') { const rec = Zakat.recordFor(zk.person, zk.hyear); if (rec && Zakat.remaining(rec) > 0) return { form: 'zakat-pay', opts: (date) => ({ person: zk.person, record: rec.id, values: { date } }) }; }
+  if (zk && zk.kind === 'year' && !Zakat.recordFor(zk.person, zk.hyear)) return { form: 'zakat-make', opts: () => ({ person: zk.person, hyear: zk.hyear }) };
   const renewed = t.id.match(/^doc-renew-(.+)-\d{4}-\d{2}-\d{2}$/);
   if (renewed && DB.docs.some((d) => d.id === renewed[1])) return { form: 'doc', opts: () => ({ id: renewed[1], renewed: true }) };
   if (Upkeep.jobOfTask(t)) return { form: 'upkeep', opts: () => Upkeep.logFor(t) };
@@ -6556,7 +6614,8 @@ function taskSource(t) {
   if (d) return { label: d.name, icon: 'id', go: () => openAssetForm('doc', { id: d.id }) };
   const a = t.id.startsWith('up-') && DB.assets.find((x) => t.id.startsWith(`up-${x.id}-`));
   if (a) return { label: a.name, icon: Assets.kind(a.kind).icon, go: () => filesGo('assets', a.id) };
-  if (t.id.startsWith('zk-')) return { label: 'Zakat', icon: 'coins', go: () => setView('zakat') };
+  const zk = Zakat.taskOf(t);
+  if (zk) return { label: `Zakat: ${People.name(zk.person)}`, icon: 'coins', go: () => { device.set('zakatTab', 'overview'); setView('zakat'); $(`[data-zk-card="${CSS.escape(zk.person)}"]`)?.scrollIntoView({ block: 'start' }); } };
   return null;
 }
 function taskSourceRow(t) {
@@ -6564,12 +6623,15 @@ function taskSourceRow(t) {
   if (!src) return '';
   // A bill task (4 Dec): its bill can be added before paying (saved unpaid, the task stays open); once added, it's shown
   // here, and ticking the task opens it to say when it was paid.
+  const zk = Zakat.taskOf(t);
+  const zrec = zk && zk.kind === 'pay' && Zakat.recordFor(zk.person, zk.hyear);
+  const pay = zrec ? `<button class="p-row p-click edit-only" data-action="asset-form" data-form-type="zakat-pay" data-person="${esc(zk.person)}" data-record="${esc(zrec.id)}" data-zk-pay><span class="p-ico">${ic('plus')}</span><span class="p-text">Add payment <span class="meta">${Zakat.remaining(zrec) ? `${rupees(Zakat.remaining(zrec))} left` : 'all paid'}</span></span></button>` : '';
   const c = t.utility && DB.utilities.find((x) => x.id === t.utility);
   const b = c && Utilities.billOfTask(t);
   const bill = !c ? '' : b
     ? `<button class="p-row p-click" data-action="asset-form" data-form-type="bill" data-id="${esc(b.id)}" data-task-bill><span class="p-ico">${ic('receipt')}</span><span class="p-text"><span class="meta">Bill</span> ${rupees(Utilities.figures(b).eff)} for ${esc(b.period)}${b.date ? `, paid ${esc(fmtDate(b.date))}` : ', not paid yet'}</span>${ic('arrow-up-right', 'sm')}</button>`
     : `<button class="p-row p-click edit-only" data-action="task-add-bill" data-id="${esc(t.id)}" data-task-bill><span class="p-ico">${ic('plus')}</span><span class="p-text">Add bill <span class="meta">before paying</span></span></button>`;
-  return `<section class="p-card"><button class="p-row p-click task-source" data-action="task-source" data-id="${esc(t.id)}"><span class="p-ico">${ic(src.icon)}</span><span class="p-text"><span class="meta">From</span> ${esc(src.label)}</span>${ic('arrow-up-right', 'sm')}</button>${bill}</section>`;
+  return `<section class="p-card"><button class="p-row p-click task-source" data-action="task-source" data-id="${esc(t.id)}"><span class="p-ico">${ic(src.icon)}</span><span class="p-text"><span class="meta">From</span> ${esc(src.label)}</span>${ic('arrow-up-right', 'sm')}</button>${bill}${pay}</section>`;
 }
 function repeatBlock(t) {
   if (ButlerTasks.is(t)) { // Butler keeps these going itself
@@ -7182,20 +7244,38 @@ function zakatOverview(who) {
   }
   const card = (title, big, sub = '') => `<div class="card stat-card"><div class="stat-label">${title}</div><div class="stat">${big}</div>${sub ? `<div class="meta">${sub}</div>` : ''}</div>`;
   const today = todayISO();
+  // (6 Dec) One card per person, like a connection's on Utilities: their zakat day with + Record, + Payment and the
+  // pencil (Settings › People); their figures; their open zakat tasks; their records as a table (a row opens it).
   const cardsFor = (p) => {
     const near = Zakat.around(p.id);
     const recs = Zakat.records(p.id);
     const left = recs.reduce((s, r) => s + Zakat.remaining(r), 0);
-    const last = recs.filter((r) => r.status === 'done').pop();
     const { wealth, nisab } = Zakat.wealthOn(p.id, today); // what's ticked Zakatable
     const days = near.next ? Math.round((parseISO(near.next.date) - parseISO(today)) / 864e5) : 0;
+    const ended = Zakat.ended(p.id);
+    const tasks = DB.tasks.filter((t) => !t.done && Zakat.taskOf(t)?.person === p.id && !PendingDelete.has(t.id)).sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
+    const anyDone = recs.some((r) => r.status === 'done');
+    const sum = (title, big, sub = '') => `<div><span class="meta">${title}</span><b>${big}</b>${sub ? `<span class="meta">${sub}</span>` : ''}</div>`;
     return `
-      ${people.length > 1 ? `<h2 class="zk-person">${avatar(p.id)}${esc(p.name)}</h2>` : ''}
-      <div class="stat-grid">
-        ${Zakat.ended(p.id) ? card('Next zakat day', 'None for now', 'Below the nisab on the last one') : card('Next zakat day', near.next ? esc(Hijri.text(near.next.hyear, p.zakat.month, p.zakat.day)) : 'Not set', near.next ? `${esc(fmtDate(near.next.date))}, in ${plural(days, 'day')}${p.zakat.since ? `. Sahib-e-nisab since ${esc(fmtDate(p.zakat.since))}` : ''}` : '')}
-        ${card('Left to pay', rupees(left), left ? (Zakat.overdue(p.id) ? `<span class="pill zk-over">${rupees(Zakat.overdue(p.id))} overdue</span>` : '<span class="pill zk-left">None overdue yet</span>') : '<span class="pill zk-paid">All paid</span>')}
-        ${last ? card(`${last.hyear} due`, rupees(last.due), `Paid ${rupees(Zakat.paid(last))}${Zakat.carriedIn(last) ? `, ${rupees(Zakat.carriedIn(last))} carried in` : ''}`) : ''}
-        ${card('Today', nisab ? (wealth > nisab ? 'Above the nisab' : 'Below the nisab') : 'No silver rate', nisab ? `Zakatable wealth ${rupees(wealth)}, nisab ${rupees(nisab)}` : 'Add rates to see')}
+      <div class="card zk-card" data-zk-card="${esc(p.id)}">
+        <div class="row util-head">
+          <span class="tl-mark">${avatar(p.id) || ic('coins')}</span>
+          <div class="grow"><div class="title"><b>${esc(p.name)}</b>${p.id === ME && People.several() ? ' <span class="meta">(you)</span>' : ''}</div>
+            <div class="meta">Zakat day ${esc(`${ordinal(p.zakat.day)} ${HIJRI_MONTHS[p.zakat.month - 1]}`)}${p.zakat.since ? `. Sahib-e-nisab since ${esc(fmtDate(p.zakat.since))}` : ''}</div></div>
+          <button type="button" class="btn small edit-only" data-action="asset-form" data-form-type="zakat-make" data-person="${esc(p.id)}">${ic('plus', 'sm')}Record</button>
+          ${anyDone ? `<button type="button" class="btn small edit-only" data-action="asset-form" data-form-type="zakat-pay" data-person="${esc(p.id)}">${ic('plus', 'sm')}Payment</button>` : ''}
+          <button type="button" class="icon-btn" data-view="settings" aria-label="Change ${esc(p.name)}'s zakat day" title="Change the zakat day (Settings › People)">${ic('pencil', 'sm')}</button>
+        </div>
+        ${ended ? `<p class="banner warn" style="margin:8px 0" data-zk-ended>${ic('alert-triangle', 'sm')} Below the nisab on ${esc(bothDates(ended.date))}: zakat year ended. Butler suggests a new zakat day if ${p.id === ME && !People.several() ? 'your' : 'their'} wealth goes above the nisab again.</p>` : ''}
+        <div class="upkeep-sum">
+          ${sum('Next zakat day', ended ? 'None for now' : near.next ? esc(Hijri.text(near.next.hyear, p.zakat.month, p.zakat.day)) : 'Not set', ended || !near.next ? '' : `${esc(fmtDate(near.next.date))}, in ${plural(days, 'day')}`)}
+          ${sum('Left to pay', rupees(left), left ? (Zakat.overdue(p.id) ? `<span class="pill zk-over">${rupees(Zakat.overdue(p.id))} overdue</span>` : '') : '<span class="pill zk-paid">All paid</span>')}
+          ${sum('Today', nisab ? (wealth > nisab ? 'Above the nisab' : 'Below the nisab') : 'No silver rate', nisab ? `${rupees(wealth)} of ${rupees(nisab)}` : 'Add rates to see')}
+        </div>
+        ${tasks.length ? `<div class="zk-tasks">${tasks.map((t) => `<div class="meta util-task">${ic(t.hijri ? 'moon' : 'calendar-event', 'sm')} <button type="button" class="link-btn inline-link" data-action="files-go" data-key="tasks" data-id="${esc(t.id)}">${esc(fullTitle(t))}</button>${t.due ? `<span>due ${esc(HijriDates.approx(t) + fmtDate(t.due))}</span>` : ''}${t.checklist.length ? `<span>${t.checklist.filter((c) => c.done).length}/${t.checklist.length} steps</span>` : ''}</div>`).join('')}</div>` : ''}
+        ${recs.length ? `<div class="value-history"><div class="ledger-wrap"><table class="ledger zk-ledger"><thead><tr><th>Year</th><th>Date</th><th>Due</th><th>Paid</th><th>Left</th><th></th></tr></thead><tbody>
+          ${recs.slice().reverse().map((r) => `<tr class="clickable" data-action="open-zakat" data-id="${esc(r.id)}"><td>${r.hyear}</td><td>${r.date ? esc(fmtDate(r.date)) : ''}</td><td>${r.status === 'done' ? rupees(r.due) : '<span class="meta">draft</span>'}</td><td>${rupees(Zakat.paid(r))}</td><td>${r.status === 'done' ? rupees(Zakat.remaining(r)) : ''}</td><td>${zakatStatus(r)}</td></tr>`).join('')}
+        </tbody></table></div></div>` : '<p class="meta" style="margin:8px 0 0">No records yet.</p>'}
       </div>`;
   };
   const recs = Zakat.records(who).filter((r) => r.status === 'done').slice(-6);
@@ -9026,9 +9106,9 @@ function drawAssetForm() {
         </div>
         <label class="ev-row ev-switch">${ic('clock', 'sm')}<span class="ev-row-body">All day</span><input type="checkbox" class="switch" name="allDay" data-event-allday ${allDay ? 'checked' : ''}></label>
         <div class="ev-when">
-          <div class="ev-end-at"><input class="input" type="date" name="date" value="${esc(v.date)}" data-ev-start required aria-label="Starts on"><input class="input" type="time" name="time" value="${esc(v.time || '09:00')}" data-ev-start data-event-time ${allDay ? 'hidden' : ''} aria-label="Starts at"></div>
+          <div class="ev-end-at"><input class="input" type="date" name="date" value="${esc(v.date)}" data-ev-start required aria-label="Starts on">${time12('time', v.time || '09:00', { wrap: `data-event-time ${allDay ? 'hidden' : ''}`, input: 'data-ev-start', label: 'Starts at' })}</div>
           <span class="ev-arrow" aria-hidden="true">${ic('arrow-right')}</span>
-          <div class="ev-end-at"><input class="input" type="date" name="end" value="${esc(v.end && v.end > v.date ? v.end : v.date)}" aria-label="Ends on"><input class="input" type="time" name="endTime" value="${esc(v.endTime || '')}" data-event-time ${allDay ? 'hidden' : ''} aria-label="Ends at"></div>
+          <div class="ev-end-at"><input class="input" type="date" name="end" value="${esc(v.end && v.end > v.date ? v.end : v.date)}" aria-label="Ends on">${time12('endTime', v.endTime || '', { wrap: `data-event-time ${allDay ? 'hidden' : ''}`, blank: true, label: 'Ends at' })}</div>
         </div>
         <label class="ev-row ev-switch">${ic('moon', 'sm')}<span class="ev-row-body">By the Islamic date</span><input type="checkbox" class="switch" name="hijriOn" data-ev-hijri ${v.hijri ? 'checked' : ''}></label>
         <div class="ev-row" data-ev-hijri-pick ${v.hijri ? '' : 'hidden'}>${ic('moon', 'sm')}<div class="ev-row-body">${hijriBoxes(v.hijri || HijriDates.of(v.date), true)}${HijriDates.approx(v) ? `<p class="meta" style="margin:4px 0 0" data-hijri-approx>≈ a guess until the moon of ${esc(HIJRI_MONTHS[v.hijri.month - 1])} is sighted; it moves if need be.</p>` : ''}<p class="meta" style="margin:4px 0 0">A monthly or yearly repeat follows the Islamic calendar.</p></div></div>
@@ -9465,12 +9545,12 @@ function drawAssetForm() {
     const list = Assets.list().filter((a) => !Assets.metal(a) && !a.closed);
     html = box('Update balances', `
       <p class="meta" style="margin:0">Type the amounts as they are on the day. Leave one as it is to keep it.</p>
-      <label class="field">On<input class="input" type="date" name="date" value="${todayISO()}" required></label>
+      <label class="field">On<input class="input" type="date" name="date" value="${esc(f.date || todayISO())}" required></label>
       <div class="balance-list">${list.map((a) => `<label class="bal-row"><span>${ic(Assets.kind(a.kind).icon, 'sm')}${esc(a.name)} <span class="meta">${esc(a.currency || 'PKR')}</span></span><input class="input" ${amountAttrs(Assets.latest(a) ? Assets.latest(a).amount : '')} name="bal-${esc(a.id)}"></label>`).join('')}</div>`);
   } else if (f.type === 'rates') {
     const editing = f.id ? DB.rates.find((x) => x.id === f.id) : null; // a day's rates opened from the list: change them
     const last = editing || Assets.ratesOn(todayISO()) || {};
-    const day = editing ? editing.date : todayISO();
+    const day = editing ? editing.date : f.date || todayISO(); // a zakat task's step: the zakat day
     const cur = [...new Set([...Assets.foreign(), ...Object.keys(editing?.fx || {})])].sort();
     html = box(editing ? `Rates of ${bothDates(editing.date)}` : 'Add rates', `
       <p class="meta" style="margin:0">Rupees per tola for gold and silver, and rupees for one of each other currency, on the day.${editing ? '' : ' Filled in from the last rates.'}</p>
@@ -9633,7 +9713,7 @@ function zakatDraftChanged(form) {
     r.dueBy = '';
     r.dueBy = data.zdue && data.zdue !== Zakat.dueBy(r) ? data.zdue : '';
     if (r.dueBy !== (keep || '')) {
-      if (r.status === 'done') { const t = DB.tasks.find((x) => x.id === `zk-pay-${r.person}-${r.hyear}` && !x.done); if (t) TaskEdit.setDue(t, toISO(addDays(parseISO(Zakat.dueBy(r)), -7))); }
+      if (r.status === 'done') { const t = DB.tasks.find((x) => x.id === `zk-pay-${r.person}-${r.hyear}` && !x.done); if (t) { TaskEdit.setDue(t, toISO(addDays(parseISO(Zakat.dueBy(r)), -7))); t.hijri = HijriDates.of(taskDate(t)); } }
       changed('zakat', 'tasks');
       renderAssetForm();
       render();
@@ -9793,6 +9873,29 @@ function eventImport(f, data) {
   render();
 }
 
+// (Step 7, 6 Dec) A time as 12-hour boxes (hour, minutes, am or pm) over a hidden HH:mm box, which is what the form
+// reads: a phone's own time picker can show 24 hours. blank: a "no time" choice (an event's end). Minutes go by 5, plus
+// the one it has. time12Sync puts the boxes back in step after the HH:mm box is changed in code.
+function time12(name, value, { wrap = '', input = '', blank = false, label = 'Time' } = {}) {
+  const [h, m] = value ? value.split(':').map(Number) : [null, null];
+  const h12 = h == null ? '' : ((h + 11) % 12) + 1;
+  const mins = [...new Set([...Array.from({ length: 12 }, (_, i) => i * 5), ...(m != null ? [m] : [])])].sort((a, b) => a - b);
+  const opt = (val, text, cur) => `<option value="${val}" ${String(cur) === String(val) ? 'selected' : ''}>${text}</option>`;
+  return `<span class="time12" data-time12="${esc(name)}" ${wrap}><input type="hidden" name="${esc(name)}" value="${esc(value || '')}" ${input}>
+    <select class="input" data-t12="h" aria-label="${esc(label)}: hour">${blank ? opt('', '–', h12) : ''}${Array.from({ length: 12 }, (_, i) => opt(i + 1, i + 1, h12)).join('')}</select><span class="t12-colon">:</span><select class="input" data-t12="m" aria-label="${esc(label)}: minutes">${mins.map((x) => opt(x, pad(x), m ?? 0)).join('')}</select><select class="input" data-t12="ap" aria-label="${esc(label)}: am or pm">${opt('am', 'am', h == null || h < 12 ? 'am' : 'pm')}${opt('pm', 'pm', h != null && h >= 12 ? 'pm' : 'am')}</select></span>`;
+}
+function time12Sync(form, name) {
+  const w = form.querySelector(`[data-time12="${name}"]`);
+  if (!w) return;
+  const v = form.elements[name].value;
+  const [h, m] = v ? v.split(':').map(Number) : [null, 0];
+  const mm = w.querySelector('[data-t12="m"]');
+  if (![...mm.options].some((o) => Number(o.value) === m)) mm.insertAdjacentHTML('beforeend', `<option value="${m}">${pad(m)}</option>`);
+  w.querySelector('[data-t12="h"]').value = h == null ? '' : String(((h + 11) % 12) + 1);
+  mm.value = String(m);
+  w.querySelector('[data-t12="ap"]').value = h != null && h >= 12 ? 'pm' : 'am';
+}
+
 // The alerts ticked in the event pop-up, as minutes before its start (2 Dec): timed ones from their list and Custom;
 // all-day ones as days before at the time chosen (and any kept at another time).
 function eventAlertMins(data, allDay) {
@@ -9926,6 +10029,7 @@ function submitAssetForm(type, data) {
       n++;
     }
     if (n) { changed('assets'); toast(`${plural(n, 'balance')} saved for ${fmtDate(data.date)}`); }
+    zakatStepDone(f);
   } else if (type === 'rental') {
     const people = People.several() ? People.list().filter((p) => data[`r-p-${p.id}`] === 'on').map((p) => p.id) : [ME];
     if (!people.length) return formError('Pick whose it is.');
@@ -10237,6 +10341,7 @@ function submitAssetForm(type, data) {
       if (editing && data.date !== editing.date) DB.rates = DB.rates.filter((x) => x !== editing); // moved to another day
       Assets.setRates({ date: data.date, gold, silver: data.silver, fx });
       changed('rates');
+      zakatStepDone(f);
       zakatTasks();
       toast(`Rates saved for ${fmtDate(data.date)}`);
       closeAssetForm();
@@ -10690,7 +10795,7 @@ const Native = {
     const p = todayPlan(now);
     const rows = [];
     const section = (h, items) => { if (items.length) rows.push({ h }, ...items); };
-    const task = (t, s = '', late = false) => ({ t: fullTitle(t), s, id: t.id, late, ask: !!tickAsks(t) });
+    const task = (t, s = '', late = false) => ({ t: fullTitle(t), s: whoseLine(t, s), id: t.id, late, ask: !!tickAsks(t) });
     const event = (e, s = '') => ({ t: e.title, s, id: '', late: false });
     const at = (x) => (x.time ? fmtTime(x.time) : '');
     const row = (x, s) => (x.kind === 'task' ? task(x.t, s) : event(x.e, s));
@@ -10706,7 +10811,7 @@ const Native = {
     const due = (t) => (t.due ? `${taskDate(t) === todayISO() ? 'Today' : fmtDay(taskDate(t))}${taskTime(t) ? ` ${fmtTime(taskTime(t))}` : ''}` : '');
     for (const b of DB.buckets) {
       const open = DB.tasks.filter((t) => !t.done && t.bucket === b.id && !hiddenTask(t));
-      out[b.id] = { name: b.name, rows: sortTasks(open, 'due').slice(0, 60).map((t) => ({ t: fullTitle(t), s: due(t), id: t.id, late: isOverdue(t), ask: !!tickAsks(t) })) };
+      out[b.id] = { name: b.name, rows: sortTasks(open, 'due').slice(0, 60).map((t) => ({ t: fullTitle(t), s: whoseLine(t, due(t)), id: t.id, late: isOverdue(t), ask: !!tickAsks(t) })) };
     }
     return out;
   },
@@ -11590,6 +11695,11 @@ function digestCard() {
 // Reminders whose time has come pop up. Ones over 10 minutes late were missed while PA App was closed or the laptop
 // slept: the Butler app on the phone has rung for them already, so they're named in one message instead.
 const MISSED_MS = 10 * 60000;
+// (6 Dec) Where no person's tag shows (notifications, widget rows), a zakat task's line starts with whose it is.
+function whoseLine(t, line) {
+  const z = People.several() && Zakat.taskOf(t);
+  return z ? [People.name(z.person), line].filter(Boolean).join(' · ') : line;
+}
 // The line under a reminder's title: when the task is due.
 const reminderWhen = (t) => (t.due ? `Due ${taskDate(t) === todayISO() ? 'today' : fmtDay(taskDate(t))}${taskTime(t) ? ' at ' + fmtTime(taskTime(t)) : ''}` : 'Reminder');
 // ===================== Calendar events =====================
@@ -11867,7 +11977,7 @@ function checkReminders() {
   const missed = due.filter((d) => d.at < now - MISSED_MS).sort((a, b) => a.at - b.at);
   for (const { t, r, at } of due) {
     if (at >= now - MISSED_MS) {
-      notify(fullTitle(t), reminderWhen(t), t.id);
+      notify(fullTitle(t), whoseLine(t, reminderWhen(t)), t.id);
     }
     if (state.readOnly) state.remindedHere.add(`${t.id}:${r.id}`);
     else { r.fired = true; changedAny = true; }
@@ -12201,6 +12311,7 @@ document.addEventListener('click', (e) => {
       const t = currentTask();
       const s = t && t.checklist.find((x) => x.id === btn.dataset.step);
       if (!s) break;
+      if (action === 'toggle-step' && !s.done && zakatStep(t, s)) break; // a zakat task's step: its form opens instead
       if (action === 'toggle-step') s.done = !s.done;
       else {
         t.checklist = t.checklist.filter((x) => x !== s);
@@ -13047,6 +13158,14 @@ document.addEventListener('change', (e) => {
     eventSummaries(form);
     return;
   }
+  if (e.target.matches?.('[data-t12]')) { // a 12-hour box changed: the HH:mm it stands for
+    const w = e.target.closest('[data-time12]');
+    const h = w.querySelector('[data-t12="h"]').value;
+    const hidden = w.querySelector('input[type="hidden"]');
+    hidden.value = h === '' ? '' : `${pad((Number(h) % 12) + (w.querySelector('[data-t12="ap"]').value === 'pm' ? 12 : 0))}:${pad(Number(w.querySelector('[data-t12="m"]').value))}`;
+    hidden.dispatchEvent(new Event('change', { bubbles: true }));
+    return;
+  }
   if (e.target.matches?.('[data-ev-hijri]')) { // (5 Dec) set by the Islamic date: its boxes, from the date as it is
     const form = e.target.form;
     form.querySelector('[data-ev-hijri-pick]').hidden = !e.target.checked;
@@ -13073,7 +13192,7 @@ document.addEventListener('change', (e) => {
       const shift = new Date(now) - new Date(was);
       const end = new Date(`${form.elements.end.value || was.slice(0, 10)}T${form.elements.endTime.value || was.slice(11)}`);
       const moved = new Date(end.getTime() + shift);
-      if (!Number.isNaN(moved.getTime())) { form.elements.end.value = toISO(moved); if (form.elements.endTime.value) form.elements.endTime.value = `${pad(moved.getHours())}:${pad(moved.getMinutes())}`; }
+      if (!Number.isNaN(moved.getTime())) { form.elements.end.value = toISO(moved); if (form.elements.endTime.value) { form.elements.endTime.value = `${pad(moved.getHours())}:${pad(moved.getMinutes())}`; time12Sync(form, 'endTime'); } }
     }
     form.dataset.evStart = now;
     return;
@@ -13140,6 +13259,7 @@ document.addEventListener('change', (e) => {
     if (r && e.target.value && People.toggle(r, e.target.value)) { changed(kind); render(); if (kind === 'tasks') renderDrawer(); }
     return;
   }
+  if (e.target.dataset?.zakatRemind && !state.readOnly) { People.setRemind(e.target.dataset.zakatRemind, e.target.checked); zakatTasks(); render(); return; }
   if ((e.target.dataset?.zakatDay || e.target.dataset?.zakatMonth) && !state.readOnly) {
     const id = e.target.dataset.zakatDay || e.target.dataset.zakatMonth;
     const row = e.target.closest('[data-person-row]');
