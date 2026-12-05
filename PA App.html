@@ -620,6 +620,13 @@ body.readonly .edit-only { display: none !important; }
 .tl-date { width: 92px; flex-shrink: 0; font-size: var(--t-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
 .tl-mark { width: 20px; flex-shrink: 0; display: grid; place-items: center; color: var(--c-event); }
 .tl-event .title { color: var(--text); }
+.ev-list .toolbar { flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+.ev-list .toolbar .input { min-width: 160px; }
+.ev-list .meta { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.ev-list .meta > span { display: inline-flex; align-items: center; gap: 4px; }
+.ev-list .ev-past .title { color: var(--muted); }
+.ev-past-line { margin: 12px 4px 4px; }
+.ev-list .check-space { margin: 3px 3px 3px 4px; } /* lines up with the tick boxes' own margins */
 .tl-now { display: flex; align-items: center; gap: 12px; padding: 2px 4px 2px 36px; list-style: none; }
 .tl-now .time { color: var(--accent); font-weight: 600; }
 .tl-rule { flex: 1; height: 2px; border-radius: 2px; background: var(--accent); }
@@ -6889,7 +6896,51 @@ function addStep(text) {
   changed('tasks');
 }
 
+// The Calendar page's heading: Month | List, Import and + Event.
+function calHead(mode) {
+  const tab = (k, icon, label) => `<button class="tab ${mode === k ? 'active' : ''}" data-action="cal-mode" data-mode="${k}" aria-pressed="${mode === k}">${ic(icon, 'sm')}${label}</button>`;
+  return `
+    <div class="page-head"><div><h1>Calendar</h1><p class="sub">Events, birthdays, holidays and task due dates</p></div>
+      <div class="row page-actions"><div class="tabs">${tab('month', 'calendar', 'Month')}${tab('list', 'list', 'List')}</div><button class="btn act edit-only" data-action="asset-form" data-form-type="event-import" title="Bring events and holidays in from Google Calendar">${ic('download', 'sm')}Import</button><button class="btn primary edit-only" data-action="asset-form" data-form-type="event" aria-label="Add an event">${ic('plus', 'sm')}Event</button></div></div>`;
+}
+
+// (6 Dec) The Calendar as a list: every event, birthday and holiday once, soonest first (EventList), with filters,
+// a search, Show past, and ticks to delete several at once (into the Bin, with Undo).
+function renderEventList() {
+  const kind = EventList.KINDS[state.calKind] ? state.calKind : 'all';
+  const { coming, gone, past } = EventList.rows(kind, !!state.calPast);
+  const q = String(state.calQ || '').trim().toLowerCase();
+  const row = (r) => {
+    const e = r.e;
+    const when = r.next ? `${r.next === todayISO() ? 'Today' : fmtDay(r.next)}${e?.time ? ` ${fmtTime(e.time)}` : ''}` : Events.repeats(e) ? `Ended ${fmtDay(r.ended)}` : `Was on ${fmtDay(e.date)}`;
+    const rep = e ? EventList.repeatWords(e) : 'Every year, by the Islamic date';
+    const alerts = e?.alerts || [];
+    const al = alerts.length ? `<span title="${alerts.some((a) => a.alarm) ? 'Alerts, ringing as an alarm' : 'Alerts'}">${ic(alerts.some((a) => a.alarm) ? 'alarm' : 'bell', 'sm')}${plural(alerts.length, 'alert')}</span>` : '';
+    const open = e ? `data-action="open-event" data-id="${esc(e.id)}"` : `data-action="list-day" data-on="${r.next}"`;
+    return `
+      <li class="item tl-event ev-${r.kind} ${r.next ? '' : 'ev-past'}" data-q="${esc(r.title.toLowerCase())}" ${q && !r.title.toLowerCase().includes(q) ? 'hidden' : ''}>
+        ${e ? `<input type="checkbox" class="check edit-only" data-ev-pick="${esc(e.id)}" aria-label="Select ${esc(r.title)}">` : '<span class="check-space edit-only"></span>'}
+        <span class="tl-mark" title="${r.islamic ? 'Islamic day (Butler marks it)' : EVENT_KINDS[r.kind].name}">${ic(r.islamic ? 'moon' : EVENT_KINDS[r.kind].icon, 'sm')}</span>
+        <div class="body clickable" ${open}><div class="title"><span class="tt">${esc(r.title)}</span></div>
+          <div class="meta"><span>${esc(when)}</span>${rep ? `<span>${ic('repeat', 'sm')}${esc(rep)}</span>` : ''}${al}</div></div>
+      </li>`;
+  };
+  const tabs = Object.entries(EventList.KINDS).map(([k, label]) => `<button class="tab ${k === kind ? 'active' : ''}" data-action="cal-kind" data-kind="${k}" aria-pressed="${k === kind}">${label}</button>`).join('');
+  return `${calHead('list')}
+    <div class="card ev-list">
+      <div class="row toolbar">
+        <div class="tabs">${tabs}</div>
+        <input class="input grow" type="search" data-cal-q value="${esc(state.calQ || '')}" placeholder="Search by name" aria-label="Search the calendar list" autocomplete="off">
+        <button class="btn small danger edit-only" data-action="ev-delete-picked" disabled>${ic('trash', 'sm')}Delete</button>
+      </div>
+      <ul class="list">${coming.map(row).join('') || `<li class="empty">Nothing coming up${kind === 'all' ? '' : ` in ${EventList.KINDS[kind].toLowerCase()}`}</li>`}</ul>
+      ${past ? `<p class="meta ev-past-line"><button type="button" class="link-btn inline-link" data-action="cal-past" title="One-off events gone by and repeats that have ended">${state.calPast ? 'Hide past' : `Show past (${past})`}</button></p>` : ''}
+      ${gone.length ? `<ul class="list">${gone.map(row).join('')}</ul>` : ''}
+    </div>`;
+}
+
 function renderCalendar() {
+  if (device.get('calView', 'month') === 'list') return renderEventList();
   const m = state.calMonth;
   // Monday first, Sunday last in the late colour (1 Dec, as on the phone's calendar)
   const start = new Date(m.getFullYear(), m.getMonth(), 1 - ((m.getDay() + 6) % 7));
@@ -6941,9 +6992,7 @@ function renderCalendar() {
   }
   const dows = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<div class="cal-dow ${d === 'Sun' ? 'sun' : ''}">${d}</div>`).join('');
   const sel = state.selectedDay;
-  return `
-    <div class="page-head"><div><h1>Calendar</h1><p class="sub">Events, birthdays, holidays and task due dates</p></div>
-      <div class="row page-actions"><button class="btn act edit-only" data-action="asset-form" data-form-type="event-import" title="Bring events and holidays in from Google Calendar">${ic('download', 'sm')}Import</button><button class="btn primary edit-only" data-action="asset-form" data-form-type="event" aria-label="Add an event">${ic('plus', 'sm')}Event</button></div></div>
+  return `${calHead('month')}
     <div class="cal-layout">
       <div class="card">
         <div class="cal-head">
@@ -11856,6 +11905,46 @@ const Events = {
   },
 };
 
+// ===================== The Calendar's list (6 Dec) =====================
+// Every event, birthday and holiday once (a repeating one is one row) with its next date, soonest first, and Butler's
+// own Islamic days as holidays. An ended repeat or a past one-off shows only with Show past.
+const EventList = {
+  KINDS: { all: 'All', event: 'Events', birthday: 'Birthdays', holiday: 'Holidays' },
+  // Its next showing on or after a day (the showing's start; one still going counts), or '' when there's none.
+  next(e, from) {
+    if (!Events.repeats(e)) return Events.last(e) >= from ? e.date : '';
+    if (e.repeat.until && e.repeat.until < from) return '';
+    const iv = Math.max(1, Number(e.repeat.interval) || 1);
+    const ahead = ({ daily: iv, weekly: 7 * iv, monthly: 32 * iv, yearly: 367 * iv }[e.repeat.freq] || 367) + Events.span(e) + 1;
+    return Events.occurrences(from, toISO(addDays(parseISO(from), ahead)), [e]).map((o) => o.date).sort()[0] || '';
+  },
+  // When it stopped: an ended repeat's until, a past one-off's last day.
+  ended(e) { return Events.repeats(e) ? e.repeat.until || e.date : Events.last(e); },
+  // Butler's own Islamic days in the year ahead, each once: [{name, date}].
+  islamic(from) {
+    const out = new Map();
+    for (let i = 0; i < 390; i++) {
+      const d = toISO(addDays(parseISO(from), i));
+      for (const n of IslamicDays.on(d)) if (!out.has(n)) out.set(n, d);
+    }
+    return [...out].map(([name, date]) => ({ name, date }));
+  },
+  // {coming: rows with a next date, soonest first; gone: (with past) the ended ones, latest first; past: how many ended}.
+  // A row: {e (none for an Islamic day), islamic, title, kind, next, ended}.
+  rows(kind = 'all', past = false, from = todayISO()) {
+    const rows = DB.events.filter((e) => e && e.date && People.shows(e) && (kind === 'all' || Events.kind(e) === kind)).map((e) => {
+      const next = this.next(e, from);
+      return { e, title: e.title || 'Untitled', kind: Events.kind(e), next, ended: next ? '' : this.ended(e) };
+    });
+    if (kind === 'all' || kind === 'holiday') rows.push(...this.islamic(from).map((h) => ({ islamic: true, title: h.name, kind: 'holiday', next: h.date, ended: '' })));
+    const coming = rows.filter((r) => r.next).sort((a, b) => a.next.localeCompare(b.next) || (a.e?.time || '').localeCompare(b.e?.time || '') || a.title.localeCompare(b.title));
+    const ended = rows.filter((r) => !r.next);
+    return { coming, gone: past ? ended.sort((a, b) => b.ended.localeCompare(a.ended) || a.title.localeCompare(b.title)) : [], past: ended.length };
+  },
+  // How it repeats, with its end: "Yearly until 3 Mar 2027" ('' when it doesn't).
+  repeatWords(e) { return Events.repeats(e) ? `${repeatText(e.repeat, e)}${e.repeat.until ? ` until ${fmtDay(e.repeat.until)}` : ''}` : ''; },
+};
+
 // ===================== Importing a calendar (.ics) =====================
 // (1 Dec) A one-time move from Google Calendar: its export (one .ics file per calendar) and its holiday calendar's
 // iCal file. Each event becomes a Butler event, with its time, end, place, notes, repeat and alerts, and remembers
@@ -11967,8 +12056,15 @@ const Ics = {
       const evs = g.events.sort((a, b) => a.date.localeCompare(b.date));
       const islamic = holidays && this.ISLAMIC.test(g.title);
       let list = evs.map((e) => ({ ...e, kind }));
-      if (kind === 'birthday') list = list.map((e) => ({ ...e, time: '', endTime: '', end: '', repeat: e.repeat || { freq: 'yearly', interval: 1, until: '' } })); // a birthday is all day, every year
-      if (kind && evs.length > 1 && evs.every((e) => e.date.slice(5) === evs[0].date.slice(5) && !e.repeat)) {
+      if (kind === 'birthday') {
+        // (6 Dec) A birthday is one record, all day, every year with no end: pieces with the same name (Google splits a
+        // repeat that was edited "this and following") join into one, from the first; a corrected date wins.
+        const lastE = evs[evs.length - 1];
+        const same = evs.every((e) => e.date.slice(5) === evs[0].date.slice(5));
+        const bid = evs.length > 1 ? `birthday:${g.title.toLowerCase()}` : lastE.uid;
+        if (evs.length > 1 && known.has(bid)) continue;
+        list = [{ ...lastE, kind, date: same ? evs[0].date : lastE.date, time: '', endTime: '', end: '', repeat: { freq: 'yearly', interval: 1, until: '' }, uid: bid }];
+      } else if (kind && evs.length > 1 && evs.every((e) => e.date.slice(5) === evs[0].date.slice(5) && !e.repeat)) {
         const hid = `${kind}:${g.title.toLowerCase()}`;
         if (known.has(hid)) continue;
         list = [{ title: g.title, date: evs[0].date, time: '', kind, repeat: { freq: 'yearly', interval: 1, until: '' }, uid: hid }];
@@ -12024,7 +12120,7 @@ function checkReminders() {
 // ===================== Events =====================
 const EDIT_ACTIONS = new Set([
   'toggle-task', 'delete-task', 'undo-delete', 'select-mode', 'select-cancel', 'select-task', 'select-all', 'bulk-done', 'bulk-delete', 'trash-restore', 'trash-forget', 'trash-empty', 'clear-done', 'delete-event', 'new-note', 'delete-note',
-  'toggle-myday', 'task-add-bill', 'rem-alarm', 'toggle-step', 'delete-step', 'promote-step',
+  'toggle-myday', 'task-add-bill', 'rem-alarm', 'ev-delete-picked', 'toggle-step', 'delete-step', 'promote-step',
   'toggle-label', 'rename-bucket', 'delete-bucket', 'bucket-left', 'bucket-right', 'rename-label', 'delete-label',
   'repeat-day', 'at-folder', 'at-reconnect', 'at-tidy', 'remove-attach', 'board-add', 'clear-time',
   'rename-attach', 'toggle-keep', 'new-task', 'duplicate-task', 'clear-due', 'clear-repeat', 'clear-done-time',
@@ -12594,6 +12690,16 @@ document.addEventListener('click', (e) => {
     case 'cal-prev': state.calMonth = new Date(state.calMonth.getFullYear(), state.calMonth.getMonth() - 1, 1); render(); break;
     case 'cal-next': state.calMonth = new Date(state.calMonth.getFullYear(), state.calMonth.getMonth() + 1, 1); render(); break;
     case 'cal-today': state.calMonth = monthStart(new Date()); state.selectedDay = todayISO(); render(); break;
+    case 'cal-mode': device.set('calView', btn.dataset.mode === 'list' ? 'list' : 'month'); render(); break;
+    case 'cal-kind': state.calKind = btn.dataset.kind; render(); break;
+    case 'cal-past': state.calPast = !state.calPast; render(); break;
+    case 'list-day': { const d = btn.dataset.on; state.selectedDay = d; state.calMonth = monthStart(parseISO(d)); state.daySheet = true; device.set('calView', 'month'); render(); break; } // an Islamic day: open it on the month
+    case 'ev-delete-picked': {
+      const ids = new Set($$('[data-ev-pick]:checked').map((x) => x.dataset.evPick));
+      const list = DB.events.filter((e) => ids.has(e.id));
+      if (list.length) Trash.discard([['events', list]], list.length === 1 ? `"${list[0].title}"` : plural(list.length, 'event')); // to the Bin, with Undo
+      break;
+    }
     case 'new-note': newNote(); break;
     case 'delete-note': {
       const n = DB.notes.find((x) => x.id === state.activeNote);
@@ -12834,6 +12940,20 @@ document.addEventListener('change', (e) => {
   const name = to ? (DB.buckets.find((b) => b.id === to) || {}).name : 'no bucket';
   Selection.stop();
   toast(`Moved ${plural(list.length, 'task')} to ${name}`);
+});
+// The Calendar list (6 Dec): the search hides rows as you type (no redraw, so the box keeps its place); ticks count
+// on the Delete button.
+document.addEventListener('input', (e) => {
+  if (!e.target.matches?.('[data-cal-q]')) return;
+  state.calQ = e.target.value;
+  const q = e.target.value.trim().toLowerCase();
+  $$('.ev-list li[data-q]').forEach((li) => { li.hidden = !!q && !li.dataset.q.includes(q); });
+});
+document.addEventListener('change', (e) => {
+  if (!e.target.matches?.('[data-ev-pick]')) return;
+  const n = $$('[data-ev-pick]:checked').length;
+  const b = $('[data-action="ev-delete-picked"]');
+  if (b) { b.disabled = !n; b.lastChild.textContent = n ? `Delete ${n}` : 'Delete'; }
 });
 // Quick add: preview what was understood as you type or pick.
 document.addEventListener('input', (e) => {
