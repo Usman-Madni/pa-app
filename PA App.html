@@ -872,6 +872,14 @@ button.label-pill.on { opacity: 1; border-color: var(--lc); }
 .ev-custom .input { color: var(--text); }
 .ev-custom input[type="number"] { width: 72px; }
 .rem-panel { padding: 12px 16px; }
+.hijri-boxes { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.hijri-boxes select[data-hijri="day"] { width: 64px; }
+.hijri-boxes select[data-hijri="month"] { flex: 1; min-width: 120px; }
+[data-hijri-row] { flex-wrap: wrap; }
+[data-hijri-row] .hijri-boxes { order: 3; flex-basis: 100%; padding-left: 34px; }
+[data-hijri-row] .p-lbl { flex: 1; }
+.hijri-boxes .input { width: auto; padding: 4px 8px; }
+.hijri-boxes input[type="number"] { width: 76px; }
 .rem-panel .rem-back { font-weight: 600; flex: none; align-self: flex-start; }
 .rem-nodue { margin: 8px 0; }
 .ev-file { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; cursor: pointer; }
@@ -1169,7 +1177,7 @@ body.drawer-over .drawer-backdrop { z-index: 69; }
 <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M4 12v-3a3 3 0 0 1 3 -3h13m-3 -3l3 3l-3 3"/><path d="M20 12v3a3 3 0 0 1 -3 3h-13m3 3l-3 -3l3 -3"/></symbol>
 <symbol id="i-settings" viewBox="0 0 24 24"><path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/></symbol>
 <symbol id="i-sun-moon" viewBox="0 0 24 24"><path d="M9.173 14.83a4 4 0 1 1 5.657 -5.657"/><path d="M11.294 12.707l.174 .247a7.5 7.5 0 0 0 8.845 2.492a9 9 0 0 1 -14.671 2.914"/><path d="M3 12h1"/><path d="M12 3v1"/><path d="M5.6 5.6l.7 .7"/><path d="M3 21l18 -18"/></symbol>
-<symbol id="i-sun" viewBox="0 0 24 24"><path d="M12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/><path d="M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><path d="M12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/><path d="M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7"/></symbol>
 <symbol id="i-tag" viewBox="0 0 24 24"><path d="M7.5 7.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3z"/></symbol>
 <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7l16 0"/><path d="M10 11l0 6"/><path d="M14 11l0 6"/><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12"/><path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3"/></symbol>
 <symbol id="i-upload" viewBox="0 0 24 24"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 9l5 -5l5 5"/><path d="M12 4l0 12"/></symbol>
@@ -1692,6 +1700,47 @@ const Hijri = {
     return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
   },
   text(hy, hm, hd) { return `${ordinal(hd)} ${HIJRI_MONTHS[hm - 1]} ${hy}`; },
+};
+
+// ===================== Tasks and events by the Islamic calendar =====================
+// (5 Dec, a data change agreed 4 Dec) A task or event can be set by its Islamic date: it keeps `hijri` {year, month,
+// day}, and its normal date (a task's due, an event's date) is worked out from it, so it moves when a moon answer or a
+// correction moves the month (`follow`). Until its month's start is known here the date is the best guess, shown with
+// ≈ (`approx`). A monthly or yearly repeat steps by Islamic months (`step`). A 30th in a month of 29 days is its 29th.
+const HijriDates = {
+  of(iso) { const p = Hijri.parts(iso); return { year: p.year, month: p.month, day: p.day }; },
+  iso(h) {
+    const d = Hijri.toISO(h.year, h.month, h.day);
+    return h.day >= 30 && Hijri.parts(d).month !== h.month ? Hijri.toISO(h.year, h.month, 29) : d;
+  },
+  step(h, months) { const m = Hijri.step(h.year, h.month, months); return { year: m.year, month: m.month, day: h.day }; },
+  sure(h) { return !!h && Hijri.known(h.year, h.month); },
+  approx(rec) { return rec && rec.hijri && !this.sure(rec.hijri) ? '≈ ' : ''; },
+  text(h) { return `${h.day} ${HIJRI_MONTHS[h.month - 1]} ${h.year}`; },
+  // Months a monthly or yearly repeat moves by; 0 when the repeat isn't one (then a copy just takes its own date's).
+  months(r) { const n = Math.min(999, Math.max(1, Math.floor(Number(r && r.interval)) || 1)); return r && r.freq === 'monthly' ? n : r && r.freq === 'yearly' ? 12 * n : 0; },
+  // Every open task and every event with an Islamic date onto the day it falls on now. True if any moved.
+  follow() {
+    if (state.readOnly || HIDDEN) return false;
+    let tasks = false;
+    let events = false;
+    for (const t of DB.tasks) {
+      if (!t.hijri || t.done || !t.due) continue;
+      const d = this.iso(t.hijri);
+      if (d !== t.due.slice(0, 10)) { TaskEdit.setDue(t, d); tasks = true; }
+    }
+    for (const e of DB.events) {
+      if (!e.hijri) continue;
+      const d = this.iso(e.hijri);
+      if (d === e.date) continue;
+      const span = Events.span(e);
+      e.date = d;
+      if (e.end) e.end = toISO(addDays(parseISO(d), span));
+      events = true;
+    }
+    if (tasks || events) changed(...(tasks ? ['tasks'] : []), ...(events ? ['events'] : []));
+    return tasks || events;
+  },
 };
 
 // ===================== Islamic days =====================
@@ -3195,10 +3244,10 @@ const SCHEMA = {
     ['priority', 'Priority', 'text'], ['progress', 'Progress', 'text'], ['bucket', 'Bucket', 'ref:buckets'], ['labels', 'Labels', 'refs:labels'], ['people', 'Whose', 'people'],
     ['repeat', 'Repeat', 'obj'], ['reminders', 'Reminders', 'list'], ['checklist', 'Checklist', 'list'], ['attachments', 'Files', 'list'], ['notes', 'Notes', 'text', false],
     ['myDay', 'My Day', 'date', false], ['completedAllDay', 'Done on a day', 'bool', false], ['seriesId', 'Series', 'text', false], ['seriesIndex', 'Copy', 'num', false], ['spawnedNext', 'Next copy', 'text', false],
-    ['fileTo', 'Files go to', 'text', false], ['utility', 'Connection', 'ref:utilities', false], ['rental', 'Agreement', 'ref:rentals', false], ['rentKind', 'Rent task', 'text', false],
+    ['fileTo', 'Files go to', 'text', false], ['utility', 'Connection', 'ref:utilities', false], ['hijri', 'Islamic date', 'obj', false], ['rental', 'Agreement', 'ref:rentals', false], ['rentKind', 'Rent task', 'text', false],
     ['spawnSig', 'Next copy as made', 'obj', false], ['created', 'Added', 'ms', false]] },
   events: { label: 'Events', kind: 'entry', fields: [['title', 'Title', 'text'], ['kind', 'Kind', 'text'], ['date', 'Date', 'date'], ['time', 'Time', 'text'], ['end', 'Ends', 'date', false], ['endTime', 'End time', 'text', false],
-    ['place', 'Place', 'text'], ['repeat', 'Repeats', 'obj', false], ['alerts', 'Alerts', 'list', false], ['notes', 'Notes', 'text', false], ['attachments', 'Files', 'list'], ['uid', 'Imported as', 'text', false], ['people', 'Whose', 'people']] },
+    ['place', 'Place', 'text'], ['hijri', 'Islamic date', 'obj', false], ['repeat', 'Repeats', 'obj', false], ['alerts', 'Alerts', 'list', false], ['notes', 'Notes', 'text', false], ['attachments', 'Files', 'list'], ['uid', 'Imported as', 'text', false], ['people', 'Whose', 'people']] },
   notes: { label: 'Notes', kind: 'entry', fields: [['title', 'Title', 'text'], ['body', 'Text', 'text', false], ['people', 'Whose', 'people']] },
   bills: { label: 'Bills', kind: 'entry', open: 'bill', fields: [
     ['month', 'Month', 'month'], ['utility', 'Connection', 'ref:utilities'], ['units', 'Units', 'num'], ['amount', 'Amount', 'money'], ['credit', 'Credit', 'money'], ['date', 'Paid on', 'date'],
@@ -3482,6 +3531,7 @@ function changed(...keys) {
   if (state.phone) OD.markDirty(); else DF.markDirty();
   if (keys.includes('tasks') || keys.includes('events')) Native.later(); // the Android app's reminders (and events' alerts) follow
   if (keys.some((k) => FILE_KEYS.has(k))) AT.later(); // a person, owner or name changed: files follow to their folder
+  if (keys.includes('hijriFix')) queueMicrotask(() => { if (HijriDates.follow()) render(); }); // dates set by the Islamic calendar move with it
 }
 // A path in someone's Vault ('Me/Vault/…'): those files show in the Vault's own view.
 // A path in one of Butler's own folders (Assets, Tasks, Upkeep, Musings) of a person's folder; the rest are documents'.
@@ -5065,12 +5115,12 @@ function taskSummary(t, { noDue = false } = {}) {
   const meta = [];
   if (t.due && !noDue) {
     const when = `${taskDate(t) === todayISO() ? 'Today' : fmtDay(taskDate(t))}${taskTime(t) ? ' ' + fmtTime(taskTime(t)) : ''}`;
-    meta.push(`<span class="${isOverdue(t) ? 'overdue' : ''}">${ic('calendar-event', 'sm')}${isOverdue(t) ? 'Overdue: ' : ''}${esc(when)}</span>`);
+    meta.push(`<span class="${isOverdue(t) ? 'overdue' : ''}"${t.hijri ? ` title="${esc(HijriDates.text(t.hijri))}${HijriDates.approx(t) ? ': the date is a guess until the moon is sighted' : ''}"` : ''}>${ic(t.hijri ? 'moon' : 'calendar-event', 'sm')}${isOverdue(t) ? 'Overdue: ' : ''}${esc(HijriDates.approx(t) + when)}</span>`);
   }
   if (lateText(t)) meta.push(`<span class="late">${lateText(t)}</span>`);
   if (t.start && t.start > todayISO() && !t.done) meta.push(`<span>Starts ${esc(fmtDay(t.start))}</span>`);
   if (t.reminders.length && !t.done) meta.push(`<span title="Reminder">${ic('bell', 'sm')}${esc(Reminders.text(t, t.reminders[0]))}${t.reminders.length > 1 ? ` +${t.reminders.length - 1}` : ''}</span>`);
-  if (t.repeat) meta.push(`<span title="Repeats">${ic('repeat', 'sm')}${esc(repeatText(t.repeat))}</span>`);
+  if (t.repeat) meta.push(`<span title="Repeats">${ic('repeat', 'sm')}${esc(repeatText(t.repeat, t))}</span>`);
   else if (ButlerTasks.is(t)) meta.push(`<span title="Repeats (Butler keeps it)">${ic('repeat', 'sm')}${esc(ButlerTasks.every(t))}</span>`);
   if (t.progress === 'doing' && !t.done) meta.push('<span class="pill doing">In progress</span>');
   if (inMyDay(t)) meta.push(`<span>${ic('sun', 'sm')}My Day</span>`);
@@ -5841,6 +5891,7 @@ function drawDrawer() {
           ${taskTime(t) ? '<button type="button" class="p-mini edit-only" data-action="clear-time" title="No time: any time that day">no time</button>' : ''}
           ${t.due ? '<button type="button" class="icon-btn edit-only" data-action="clear-due" title="Remove the due date" aria-label="Remove the due date"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>' : ''}</span></span>
         </div>
+        ${hijriRow(t)}
         ${reminderBlock(t)}
         ${repeatBlock(t)}
       </section>
@@ -5881,6 +5932,25 @@ const fmtSize = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : b >= 1
 // can't be shown); other files their icon. key/rec: the record it's on, to find it.
 const fileMark = (a, key, rec) => (isImage(a) && rec ? `<span class="file-mark">${fileIcon(a)}<img class="file-thumb" data-thumb="${key}:${esc(rec.id)}:${esc(a.id)}" alt=""></span>` : fileIcon(a));
 const fileIcon = (a) => ic(/^image\//.test(a.type) ? 'photo' : /pdf/.test(a.type) || /\.pdf$/i.test(a.name) ? 'file-type-pdf' : 'file-text');
+
+// The task panel's Islamic date (5 Dec): a switch under Due. On, the due date is set by its Islamic date (picked
+// here) and moves with the moon; off, it's an ordinary date and the row just says which Islamic day it is.
+function hijriRow(t) {
+  if (!t.due) return '';
+  const on = !!t.hijri;
+  const h = t.hijri || HijriDates.of(taskDate(t));
+  return `<div class="p-row${on ? ' on' : ''}" data-hijri-row><span class="p-ico">${ic('moon')}</span><span class="p-lbl">Islamic</span>
+      ${on ? hijriBoxes(h) : `<span class="p-text meta">${esc(Hijri.text(h.year, h.month, h.day))}</span>`}
+      <input type="checkbox" class="switch edit-only" data-task-hijri ${on ? 'checked' : ''} aria-label="Set it by the Islamic date" title="Set it by the Islamic date"></div>
+    ${on && HijriDates.approx(t) ? `<p class="p-sub meta" data-hijri-approx>≈ ${esc(fmtDay(taskDate(t)))} is a guess until the moon of ${esc(HIJRI_MONTHS[h.month - 1])} is sighted; it moves if need be.</p>` : ''}`;
+}
+// Day, month and year boxes for an Islamic date (the task panel and the event pop-up; not hijriPick, the moon correction).
+function hijriBoxes(h, named = false) {
+  const nm = (k) => (named ? ` name="h${k}"` : '');
+  return `<span class="hijri-boxes"><select class="input" data-hijri="day"${nm('d')} aria-label="Islamic day">${Array.from({ length: 30 }, (_, i) => `<option value="${i + 1}" ${h.day === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select>
+    <select class="input" data-hijri="month"${nm('m')} aria-label="Islamic month">${HIJRI_MONTHS.map((m, i) => `<option value="${i + 1}" ${h.month === i + 1 ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>
+    <input class="input" type="number" data-hijri="year"${nm('y')} min="1400" max="1600" value="${h.year}" aria-label="Islamic year"></span>`;
+}
 
 // The task panel's reminders (4 Dec, like the event pop-up's Alerts): one bell row saying what's set, which slides the
 // Reminders panel over the task panel. There each preset is a tick box, every other reminder the task has is a ticked
@@ -6136,6 +6206,7 @@ function setTaskField(field, value) {
   } else if (field === 'dueDate' || field === 'dueTime') {
     if (field === 'dueTime' && !t.due) return;
     say(field === 'dueDate' ? TaskEdit.setDue(t, value) : TaskEdit.setDue(t, taskDate(t), value));
+    if (t.hijri) { if (t.due) t.hijri = HijriDates.of(taskDate(t)); else delete t.hijri; } // a new date typed: its Islamic date follows (no date: none)
     changed('tasks');
     render();
     renderDrawer(); // date/time fields and the "next one is due…" line depend on it
@@ -6343,6 +6414,7 @@ const Series = {
     const due = nextDue(t, doneAt);
     if (!due) return null; // the repeat's end date has passed
     const copy = this.fresh(t, { due, myDay: '', seriesId: t.seriesId || t.id, seriesIndex: index + 1 });
+    if (t.hijri) copy.hijri = HijriDates.months(t.repeat) ? HijriDates.step(t.hijri, HijriDates.months(t.repeat)) : HijriDates.of(due.slice(0, 10)); // its own Islamic date
     if (t.period && t.due) copy.period = rollPeriod(t.period, parseISO(t.due.slice(0, 10)), parseISO(due.slice(0, 10))); // the title never changes
     // An exact-time reminder moves by as many days as the due date did.
     const shiftDays = t.due ? Math.round((parseISO(due.slice(0, 10)) - parseISO(t.due.slice(0, 10))) / DAY_MS) : 0;
@@ -6396,6 +6468,10 @@ function nthWeekday(y, m, weekday, nth) {
 function nextDue(t, doneOn = new Date()) {
   const r = t.repeat;
   if (!r) return null;
+  if (t.hijri && t.due && HijriDates.months(r)) { // by the Islamic calendar (5 Dec)
+    const key = HijriDates.iso(HijriDates.step(t.hijri, HijriDates.months(r)));
+    return r.until && endModeOf(r) === 'date' && key > r.until ? null : key + t.due.slice(10);
+  }
   const n = Math.min(999, Math.max(1, Math.floor(Number(r.interval)) || 1));
   const time = t.due ? t.due.slice(10) : '';
   const base = t.due ? parseISO(t.due.slice(0, 10)) : parseISO(toISO(doneOn));
@@ -6437,8 +6513,9 @@ function nextDue(t, doneOn = new Date()) {
 }
 
 
-function repeatText(r) {
+function repeatText(r, t = null) {
   if (!r) return '';
+  if (t && t.hijri && HijriDates.months(r)) { const n = Math.max(1, Math.floor(Number(r.interval)) || 1); return `${r.freq === 'monthly' ? (n === 1 ? 'Monthly' : `Every ${n} months`) : n === 1 ? 'Yearly' : `Every ${n} years`} (Islamic)`; }
   const n = Math.max(1, Math.floor(Number(r.interval)) || 1);
   switch (r.freq) {
     case 'daily': return n === 1 ? 'Daily' : `Every ${n} days`;
@@ -6508,7 +6585,8 @@ function repeatBlock(t) {
           <select class="input" data-repeat="unitFreq" aria-label="Unit">${opt('daily', 'day(s)', f)}${opt('weekly', 'week(s)', f)}${opt('monthly', 'month(s)', f)}${opt('yearly', 'year(s)', f)}</select>
         </div>
         ${f === 'weekly' ? `<div class="row weekdays">${WEEKDAYS.map((w, i) => `<button class="day-btn ${r.days.includes(i) ? 'on' : ''}" data-action="repeat-day" data-weekday="${i}" title="${w}" aria-pressed="${r.days.includes(i)}">${w[0]}</button>`).join('')}</div>` : ''}
-        ${f === 'monthly' && r.anchorDay ? `<select class="input" data-repeat="monthMode" aria-label="Which day">
+        ${t.hijri && HijriDates.months(r) ? `<p class="meta" style="margin:0" data-hijri-repeat>By the Islamic calendar: on the ${esc(ordinal(t.hijri.day))} of ${f === 'yearly' ? esc(HIJRI_MONTHS[t.hijri.month - 1]) : 'each month'}.</p>` : ''}
+        ${f === 'monthly' && r.anchorDay && !t.hijri ? `<select class="input" data-repeat="monthMode" aria-label="Which day">
           ${opt('date', `On day ${r.anchorDay}${r.anchorDay > 28 ? " (or the month's last day)" : ''}`, r.monthMode)}
           ${opt('weekday', `On the ${r.nth === -1 ? 'last' : ORDINALS[r.nth]} ${WEEKDAYS[r.weekday]}`, r.monthMode)}
         </select>` : ''}
@@ -6525,7 +6603,7 @@ function repeatBlock(t) {
     else if (f === 'after') next = `When you tick this off, the next one is due ${r.interval} ${esc(r.unit)} after that day.`;
     else {
       const nd = nextDue(t);
-      next = nd ? `When you tick this off, the next one is due <b>${esc(fmtDay(nd.slice(0, 10)))}</b>${endModeOf(r) === 'count' ? ` (${index + 1} of ${r.count})` : ''}.` : 'This is the last one: the end date comes before the next repeat.';
+      next = nd ? `When you tick this off, the next one is due <b>${t.hijri ? `${esc(HijriDates.text(HijriDates.of(nd.slice(0, 10))))}, ` : ''}${esc(fmtDay(nd.slice(0, 10)))}</b>${endModeOf(r) === 'count' ? ` (${index + 1} of ${r.count})` : ''}.` : 'This is the last one: the end date comes before the next repeat.';
     }
   }
   return `
@@ -8947,6 +9025,8 @@ function drawAssetForm() {
           <span class="ev-arrow" aria-hidden="true">${ic('arrow-right')}</span>
           <div class="ev-end-at"><input class="input" type="date" name="end" value="${esc(v.end && v.end > v.date ? v.end : v.date)}" aria-label="Ends on"><input class="input" type="time" name="endTime" value="${esc(v.endTime || '')}" data-event-time ${allDay ? 'hidden' : ''} aria-label="Ends at"></div>
         </div>
+        <label class="ev-row ev-switch">${ic('moon', 'sm')}<span class="ev-row-body">By the Islamic date</span><input type="checkbox" class="switch" name="hijriOn" data-ev-hijri ${v.hijri ? 'checked' : ''}></label>
+        <div class="ev-row" data-ev-hijri-pick ${v.hijri ? '' : 'hidden'}>${ic('moon', 'sm')}<div class="ev-row-body">${hijriBoxes(v.hijri || HijriDates.of(v.date), true)}${HijriDates.approx(v) ? `<p class="meta" style="margin:4px 0 0" data-hijri-approx>≈ a guess until the moon of ${esc(HIJRI_MONTHS[v.hijri.month - 1])} is sighted; it moves if need be.</p>` : ''}<p class="meta" style="margin:4px 0 0">A monthly or yearly repeat follows the Islamic calendar.</p></div></div>
         ${row('map-pin', `<input class="input ev-plain" name="place" value="${esc(v.place || '')}" maxlength="120" placeholder="Place" aria-label="Place">`)}
         ${row('bell', `<span data-ev-alerts-text>${esc(Events.alertsSummary(mins, allDay))}</span>`, 'alerts')}
         ${row('repeat', `<span data-ev-repeat-text>${esc(rp.freq ? `Every ${rp.interval > 1 ? `${rp.interval} ` : ''}${EVENT_REPEATS.find(([k]) => k === rp.freq)[1]}${rp.interval > 1 ? 's' : ''}${rp.until ? `, until ${fmtDay(rp.until)}` : ''}` : "Doesn't repeat")}</span>`, 'repeat')}
@@ -9742,6 +9822,8 @@ function eventSave(f, data) {
   if (people && !people.length) return formError('Pick whose it is.');
   const mins = eventAlertMins(data, allDay);
   const freq = data.freq || '';
+  // By the Islamic date (5 Dec): kept as it was picked (a 30th stays the 30th), the date from it
+  const hijri = data.hijriOn === 'on' && Number(data.hy) > 0 ? { year: Math.round(Number(data.hy)), month: Number(data.hm), day: Number(data.hd) } : null;
   const fields = {
     title, kind: data.kind && data.kind !== 'event' && EVENT_KINDS[data.kind] ? data.kind : '', date: data.date, time,
     end: endDay > data.date ? endDay : '', endTime: endTime && endTime !== time ? endTime : '',
@@ -9754,6 +9836,7 @@ function eventSave(f, data) {
   if (!e) e = Events.add({});
   Object.assign(e, fields);
   if (people) e.people = people;
+  if (hijri) e.hijri = hijri; else delete e.hijri;
   for (const k of ['kind', 'end', 'endTime', 'place', 'notes', 'repeat', 'uid']) if (e[k] === '' || e[k] == null || (k === 'repeat' && !e.repeat)) delete e[k];
   if (!e.alerts.length) delete e.alerts;
   changed('events');
@@ -11511,6 +11594,7 @@ const Events = {
     const d = parseISO(e.date);
     const k = n * Math.max(1, Number(e.repeat.interval) || 1);
     const f = e.repeat.freq;
+    if (e.hijri && (f === 'monthly' || f === 'yearly')) return n ? HijriDates.iso(HijriDates.step(e.hijri, f === 'yearly' ? 12 * k : k)) : e.date;
     if (f === 'daily') return toISO(addDays(d, k));
     if (f === 'weekly') return toISO(addDays(d, 7 * k));
     const y = d.getFullYear() + (f === 'yearly' ? k : 0);
@@ -11903,6 +11987,7 @@ document.addEventListener('click', (e) => {
       const t = currentTask();
       if (!t) break;
       if (!say(TaskEdit.setDue(t, '')).ok) break;
+      delete t.hijri; // no date, no Islamic date
       changed('tasks'); render(); renderDrawer();
       break;
     }
@@ -12844,6 +12929,21 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', (e) => {
   if (e.target.dataset?.field && e.target.closest('#drawer')) return setTaskField(e.target.dataset.field, e.target.value);
   if (e.target.dataset?.repeat && e.target.closest('#drawer')) return setRepeat(e.target.dataset.repeat, e.target.type === 'checkbox' ? e.target.checked : e.target.value);
+  if (e.target.matches?.('[data-task-hijri], [data-hijri]') && e.target.closest('#drawer') && !state.readOnly) { // the task's Islamic date
+    const t = currentTask();
+    if (!t || !t.due) return;
+    if (e.target.matches('[data-task-hijri]')) { if (e.target.checked) t.hijri = HijriDates.of(taskDate(t)); else delete t.hijri; }
+    else if (t.hijri) {
+      const n = Math.round(Number(e.target.value));
+      if (!(n > 0)) return;
+      t.hijri = { ...t.hijri, [e.target.dataset.hijri]: n };
+      say(TaskEdit.setDue(t, HijriDates.iso(t.hijri)));
+    }
+    changed('tasks');
+    render();
+    renderDrawer();
+    return;
+  }
   if (e.target.matches?.('[data-rem-preset], [data-rem-id]') && e.target.closest('#drawer') && !state.readOnly) {
     const t = currentTask();
     if (!t) return;
@@ -12917,8 +13017,26 @@ document.addEventListener('change', (e) => {
     eventSummaries(form);
     return;
   }
+  if (e.target.matches?.('[data-ev-hijri]')) { // (5 Dec) set by the Islamic date: its boxes, from the date as it is
+    const form = e.target.form;
+    form.querySelector('[data-ev-hijri-pick]').hidden = !e.target.checked;
+    if (e.target.checked && form.elements.date.value) { const h = HijriDates.of(form.elements.date.value); form.elements.hd.value = h.day; form.elements.hm.value = h.month; form.elements.hy.value = h.year; }
+    return;
+  }
+  if (e.target.matches?.('form.ev-form [data-hijri]')) { // an Islamic day picked: the start moves to it (the end with it)
+    const form = e.target.form;
+    const h = { year: Math.round(Number(form.elements.hy.value)), month: Number(form.elements.hm.value), day: Number(form.elements.hd.value) };
+    if (!(h.year > 0)) return;
+    form.elements.date.value = HijriDates.iso(h);
+    form.elements.date.dispatchEvent(new Event('change', { bubbles: true }));
+    return;
+  }
   if (e.target.matches?.('[data-ev-start]')) {
     const form = e.target.form;
+    if (e.target.name === 'date' && form.elements.hijriOn?.checked && form.elements.date.value) { // a date typed: the Islamic boxes follow
+      const was = { year: Math.round(Number(form.elements.hy.value)), month: Number(form.elements.hm.value), day: Number(form.elements.hd.value) };
+      if (!(was.year > 0) || HijriDates.iso(was) !== form.elements.date.value) { const h = HijriDates.of(form.elements.date.value); form.elements.hd.value = h.day; form.elements.hm.value = h.month; form.elements.hy.value = h.year; } // (a 30th that falls on the 29th stays the 30th)
+    }
     const was = form.dataset.evStart;
     const now = `${form.elements.date.value}T${form.elements.time.value || '09:00'}`;
     if (was && form.elements.date.value) {
@@ -13101,8 +13219,8 @@ else {
   DF.init();
   for (const k of ['msAuth', 'todoList', 'todoLast']) device.remove(k); // To Do's sign-in and list, gone since 4 Dec
   AT.init();
-  if (!HIDDEN) { checkReminders(); setInterval(checkReminders, 20000); setTimeout(() => { Digest.check(); Moon.check(); }, 3000); setInterval(() => { Digest.check(); Moon.check(); }, 60000); } // (no screen: nothing to remind on)
-  setInterval(() => { zakatTasks(); vaultTasks(); upkeepTasks(); rentalTasks(); autoRates(); }, 15 * 60000); // a zakat day coming into range, or a phone that could only look at first
+  if (!HIDDEN) { checkReminders(); setInterval(checkReminders, 20000); setTimeout(() => { Digest.check(); Moon.check(); if (HijriDates.follow()) render(); }, 3000); setInterval(() => { Digest.check(); Moon.check(); }, 60000); } // (no screen: nothing to remind on)
+  setInterval(() => { zakatTasks(); vaultTasks(); upkeepTasks(); rentalTasks(); autoRates(); if (HijriDates.follow()) render(); }, 15 * 60000); // a zakat day coming into range, or a phone that could only look at first
   setInterval(() => { if (DF.status === 'ok' && !document.hidden && !DF.saving) DF.check(); }, DF.POLL_MS);
   setInterval(() => { if (state.view === 'today' && !document.querySelector(':focus')) render(); }, 60000);
   Native.finishSignIn(); // the Android app, back from Microsoft's sign-in
