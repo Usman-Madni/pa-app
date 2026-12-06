@@ -106,7 +106,10 @@ const at = (y, m, d, h = 0, min = 0) => new Date(y, m - 1, d, h, min).getTime();
   form.elements.allDay.dispatchEvent(new win.Event('change', { bubbles: true }));
   check(form.querySelector('[data-time12="time"]').hidden && form.querySelector('[data-ev-timed]').hidden && !form.querySelector('[data-ev-allday]').hidden && form.elements['ad-0'].checked && /^On the day at 9:00\s?am$/i.test(form.querySelector('[data-ev-alerts-text]').textContent), 'All day: no times, and its alerts become On the day at 9 am');
   form.querySelector('input[name="freq"][value="yearly"]').checked = true;
-  check(form.elements['adt-0'].value === '09:00' && form.elements['adt-1'].value === '23:00' && form.elements['adt-7'].value === '09:00', 'each all-day row has its own time: on the day 9 am, the day before 11 pm');
+  check(form.elements['adt-0'].value === '09:00' && form.elements['adt-1'].value === '17:00' && form.elements['adt-2'].value === '23:50' && form.elements['adt-4'].value === '09:00' && /Day before/.test(form.elements['ad-2'].parentNode.textContent), 'each all-day row has its own time: on the day 9 am, the day before 5 pm and 11:50 pm, a week 9 am');
+  // the day before at 5 pm and at 11:50 pm together, opened again on their own rows
+  const two = E.dayRowsFor([E.allDayMin(1, '23:50'), E.allDayMin(1, '17:00'), E.allDayMin(1, '20:00')]);
+  check(two.rows[1] === E.allDayMin(1, '17:00') && two.rows[2] === E.allDayMin(1, '23:50') && two.left.length === 1, 'two alerts the day before land on their own rows; a third is a Custom');
   form.elements['ad-1'].checked = true;
   submitForm(win, 'asset-event', { title: 'Ammi birthday', 'adt-1': '23:55' });
   const bd = PA.DB.events.find((x) => x.title === 'Ammi birthday');

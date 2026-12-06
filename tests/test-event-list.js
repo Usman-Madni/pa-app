@@ -107,12 +107,43 @@ const at = (y, m, d, h = 0) => new Date(y, m - 1, d, h).getTime();
   win.eval('changed')('events');
   check(I.plan(I.parse(ics), 'birthday').length === 0, 'the same file again: nothing twice');
 
+  // --- (6 Dec) The Islamic days become real holiday events, once ---
+  const ID = win.eval('IslamicDays');
+  const before = PA.DB.events.length;
+  check(PA.DF.status === 'ok' && ID.ensure() && ID.made(), 'with the data file there, Butler makes them');
+  const isl = PA.DB.events.filter((e) => e.id.startsWith('isl-'));
+  check(isl.length === 15 && PA.DB.events.length === before + 15 && isl.every((e) => e.kind === 'holiday' && e.hijri && e.repeat.freq === 'yearly'), `every Islamic day as a yearly holiday by the Islamic date (${isl.length})`);
+  const miraj = isl.find((e) => e.hijri.month === 7 && e.hijri.day === 26);
+  check(miraj.title === 'Shab-e-Miraj' && /evening/.test(miraj.notes), 'a night is named plainly, its evening in the notes');
+  check(!ID.ensure() && PA.DB.events.filter((e) => e.id.startsWith('isl-')).length === 15, 'made once');
+  check(ID.on('2027-03-10').length === 0 && EventList_rows().length === 15, 'the built-in ones aren\'t drawn any more: they\'re events');
+  function EventList_rows() { return win.eval('EventList').rows('holiday').coming.filter((r) => r.e && r.e.id.startsWith('isl-')); }
+  doc.querySelector('[data-action="cal-kind"][data-kind="holiday"]').click();
+  const mr = rows().find((l) => l.querySelector('.tt').textContent === 'Shab-e-Miraj');
+  check(mr && mr.querySelector('[data-ev-pick]') && /26 Rajab 1449 · ≈ /.test(text(mr)), `in the list with a tick and its Islamic date, ≈ or = the day (${mr && text(mr)})`);
+  win.eval('Hijri').settle(1449, 7, win.eval('Hijri').toISO(1449, 7, 1));
+  win.eval('changed')('hijriFix');
+  PA.render();
+  check(/26 Rajab 1449 · = /.test(text(rows().find((l) => l.querySelector('.tt').textContent === 'Shab-e-Miraj'))), 'a month settled by a moon answer: =');
+  rows().find((l) => l.querySelector('.tt').textContent === 'Shab-e-Miraj').querySelector('.body').click();
+  check(doc.querySelector('#modal form[data-form="asset-event"]')?.elements.title.value === 'Shab-e-Miraj', 'it opens like any event, to rename or give alerts');
+  win.eval('closeAssetForm')(true);
+  PA.DB.events = PA.DB.events.filter((e) => e !== miraj);
+  win.eval('changed')('events');
+  PA.DB.deleted = [];
+  check(!ID.ensure() && !PA.DB.events.some((e) => e.id === miraj.id), 'one deleted never comes back, even once the deletion marks are gone');
+  doc.querySelector('[data-action="cal-kind"][data-kind="all"]').click();
+
   // --- Read-only: no ticks ---
   app.close();
   const ro = loadApp({ now: at(2027, 3, 10, 9), query: '?readonly' });
   ro.PA.device.set('calView', 'list');
   ro.PA.state.view = 'calendar';
   ro.PA.render();
+  check(!ro.win.eval('IslamicDays').ensure() && !ro.PA.DB.events.length, 'a read-only copy doesn\'t make the Islamic days');
+  const fresh = loadApp({ now: at(2027, 3, 10, 9) });
+  check(!fresh.win.eval('IslamicDays').ensure() && !fresh.PA.DB.events.length && fresh.win.eval('IslamicDays').on(fresh.win.eval('Hijri').toISO(1448, 10, 1)).includes('Eid ul-Fitr'), 'nor a fresh browser with no data file (it still draws them)');
+  fresh.close();
   check(ro.doc.querySelector('.ev-list') && ro.win.getComputedStyle(ro.doc.querySelector('[data-action="ev-delete-picked"]')).display === 'none', 'read-only: the list shows, Delete doesn\'t');
   check(app.errors.length === 0 && ro.errors.length === 0, 'no script errors' + (app.errors[0] || ro.errors[0] ? ': ' + (app.errors[0] || ro.errors[0]) : ''));
   ro.close();

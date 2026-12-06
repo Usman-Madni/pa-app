@@ -1784,8 +1784,32 @@ const ISLAMIC_DAYS = [
   [10, 1, 'Eid ul-Fitr'], [10, 2, 'Eid ul-Fitr (2nd day)'], [10, 3, 'Eid ul-Fitr (3rd day)'],
   [12, 9, 'Day of Arafah'], [12, 10, 'Eid ul-Adha'], [12, 11, 'Eid ul-Adha (2nd day)'], [12, 12, 'Eid ul-Adha (3rd day)'],
 ];
+// (6 Dec) Once, Butler makes them real holiday events (id 'isl-<month>-<day>', every year by the Islamic date), so each
+// can be opened, renamed, given alerts or deleted like any event; the 'made' store remembers it was done, so one deleted
+// never comes back. Until then (a read-only copy that hasn't had them made) the list above is drawn as before.
 const IslamicDays = {
-  on(iso) { const p = Hijri.parts(iso); return ISLAMIC_DAYS.filter(([m, d]) => m === p.month && d === p.day).map(([, , name]) => name); },
+  MADE_ID: 'islamic-days',
+  made() { return (DB.made || []).some((m) => m.id === this.MADE_ID); },
+  on(iso) { if (this.made()) return []; const p = Hijri.parts(iso); return ISLAMIC_DAYS.filter(([m, d]) => m === p.month && d === p.day).map(([, , name]) => name); },
+  // Make them once (not read-only). True if it did.
+  ensure() {
+    // only on the laptop with its data file connected (a fresh browser making them would look as if it had data of its
+    // own, and a phone would write to OneDrive just by opening): the phone gets them in the file, and until then draws
+    // the list above as before
+    if (state.readOnly || HIDDEN || state.phone || this.made() || DF.status !== 'ok') return false;
+    const hy = Hijri.parts(todayISO()).year;
+    for (const [month, day, name] of ISLAMIC_DAYS) {
+      const id = `isl-${month}-${day}`;
+      if (DB.events.some((e) => e.id === id)) continue;
+      const hijri = { year: hy, month, day };
+      const night = / \(tonight\)$/.test(name);
+      DB.events.push({ id, title: name.replace(/ \(tonight\)$/, ''), kind: 'holiday', date: HijriDates.iso(hijri), time: '', hijri, repeat: { freq: 'yearly', interval: 1, until: '' },
+        ...(night ? { notes: 'The night begins on the evening of this day.' } : {}) });
+    }
+    DB.made = [...(DB.made || []), { id: this.MADE_ID, at: Date.now() }];
+    changed('events', 'made');
+    return true;
+  },
   ramadan(iso) { return Hijri.parts(iso).month === 9; },
 };
 
@@ -3297,8 +3321,10 @@ const deviceName = () => device.get('name', /Android|iPhone|iPad/i.test(navigato
 //           carry rental (and rentKind 'collect').
 // hijriFix: {id 'hf-<hyear>-<month>', hyear, month, shift} — an Islamic month that began a day later (+1) or
 //           earlier (-1) here than Umm al-Qura says (see Hijri)
+// made: {id, at} — something Butler did once and must not do again, even after what it made is deleted (6 Dec:
+//           'islamic-days', the Islamic days made into events; see IslamicDays)
 // Every record above also gets `updated` (ms): when it last changed (see Stamps; notes already had it).
-const DATA_KEYS = ['tasks', 'notes', 'events', 'buckets', 'labels', 'notices', 'trash', 'people', 'assets', 'rates', 'zakat', 'zakatPay', 'docs', 'hijriFix', 'upkeep', 'musings', 'folders', 'utilities', 'bills', 'rentals', 'deleted'];
+const DATA_KEYS = ['tasks', 'notes', 'events', 'buckets', 'labels', 'notices', 'trash', 'people', 'assets', 'rates', 'zakat', 'zakatPay', 'docs', 'hijriFix', 'upkeep', 'musings', 'folders', 'utilities', 'bills', 'rentals', 'made', 'deleted'];
 const RECORD_KEYS = DATA_KEYS.filter((k) => k !== 'deleted'); // lists of records, merged record by record
 // The schema: every store Butler keeps, as a table. Each says what it is (an entry: something that happens on a day;
 // a list: things you add to and pick from; system: Butler's own bookkeeping, not shown on the Data page), the pop-up
@@ -3354,6 +3380,7 @@ const SCHEMA = {
   hijriFix: { label: 'Moon corrections', kind: 'list', fields: [['hyear', 'Islamic year', 'num'], ['month', 'Month', 'num'], ['shift', 'Shift (days)', 'num']] },
   notices: { label: 'Notifications', kind: 'system', fields: [['at', 'When', 'ms'], ['text', 'Text', 'text'], ['task', 'Task', 'ref:tasks'], ['read', 'Read', 'bool']] },
   trash: { label: 'Bin', kind: 'system', fields: [['kind', 'Kind', 'text'], ['item', 'Record', 'obj'], ['at', 'Deleted', 'ms']] },
+  made: { label: 'Done once', kind: 'system', fields: [['at', 'When', 'ms']] },
   deleted: { label: 'Deleted markers', kind: 'system', fields: [['key', 'Store', 'text'], ['at', 'When', 'ms']] },
 };
 // Every record also has these (shown last, faded): its id, and when it last changed (for the merge between devices).
@@ -3400,7 +3427,7 @@ function normalizeTask(t) {
 }
 
 const DB = {
-  tasks: [], notes: [], events: [], buckets: [], labels: [], notices: [], trash: [], people: [], assets: [], rates: [], zakat: [], zakatPay: [], docs: [], hijriFix: [], upkeep: [], musings: [], folders: [], utilities: [], bills: [], rentals: [], deleted: [],
+  tasks: [], notes: [], events: [], buckets: [], labels: [], notices: [], trash: [], people: [], assets: [], rates: [], zakat: [], zakatPay: [], docs: [], hijriFix: [], upkeep: [], musings: [], folders: [], utilities: [], bills: [], rentals: [], made: [], deleted: [],
   load() {
     for (const k of DATA_KEYS) {
       try { this[k] = JSON.parse(localStorage.getItem('pa_' + k)) || []; } catch { this[k] = []; }
@@ -3793,6 +3820,7 @@ const DF = {
         this.conflict = file;
       }
     } catch (e) { this.fail(e); } finally {
+      if (this.status === 'ok') IslamicDays.ensure(); // (6 Dec) once the file's data is here
       renderStatus();
     }
   },
@@ -5548,7 +5576,7 @@ function renderToday() {
   const nothing = !p.late.length && !p.timed.length && !p.anyTime.length && !p.doneToday.length;
   return `
     <div class="page-head">
-      <div><h1>My Day</h1><p class="sub">${greet}. ${now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}, <button type="button" class="link-btn hijri-today" data-action="hijri-today" title="Moon sighted on a different day here? Correct this month">${esc(Hijri.textOf(toISO(now)))}</button>${IslamicDays.on(toISO(now)).map((h) => `, <span class="ev-holiday-t">${esc(h)}</span>`).join('')}. ${summary}${lateNote}.</p></div>
+      <div><h1>My Day</h1><p class="sub">${greet}. ${now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}, <button type="button" class="link-btn hijri-today" data-action="hijri-today" title="Moon sighted on a different day here? Correct this month">${esc(Hijri.textOf(toISO(now)))}</button>${[...IslamicDays.on(toISO(now)), ...Events.on(toISO(now)).filter((o) => o.kind === 'holiday').map((o) => o.e.title)].map((h) => `, <span class="ev-holiday-t">${esc(h)}</span>`).join('')}. ${summary}${lateNote}.</p></div>
       <div class="row page-actions"><button class="btn primary edit-only" data-action="new-task" title="Add a task and fill in its details" aria-label="Add a task">${ic('plus', 'sm')}Task</button></div>
     </div>
     ${unloggedBanners(Upkeep.unlogged(Assets.list(People.viewing())))}
@@ -6913,7 +6941,10 @@ function renderEventList() {
   const q = String(state.calQ || '').trim().toLowerCase();
   const row = (r) => {
     const e = r.e;
-    const when = r.next ? `${r.next === todayISO() ? 'Today' : fmtDay(r.next)}${e?.time ? ` ${fmtTime(e.time)}` : ''}` : Events.repeats(e) ? `Ended ${fmtDay(r.ended)}` : `Was on ${fmtDay(e.date)}`;
+    // (6 Dec) by the Islamic date: that date first, then the day it falls on, = when the month is settled by a moon
+    // answer, ≈ when it may still move a day
+    const hd = r.next && (e?.hijri || r.islamic) ? HijriDates.of(r.next) : null;
+    const when = r.next ? `${hd ? `${HijriDates.text(hd)} · ${Hijri.known(hd.year, hd.month) ? '=' : '≈'} ` : ''}${r.next === todayISO() ? 'Today' : fmtDay(r.next)}${e?.time ? ` ${fmtTime(e.time)}` : ''}` : Events.repeats(e) ? `Ended ${fmtDay(r.ended)}` : `Was on ${fmtDay(e.date)}`;
     const rep = e ? EventList.repeatWords(e) : 'Every year, by the Islamic date';
     const alerts = e?.alerts || [];
     const al = alerts.length ? `<span title="${alerts.some((a) => a.alarm) ? 'Alerts, ringing as an alarm' : 'Alerts'}">${ic(alerts.some((a) => a.alarm) ? 'alarm' : 'bell', 'sm')}${plural(alerts.length, 'alert')}</span>` : '';
@@ -9147,9 +9178,9 @@ function drawAssetForm() {
     const timedHave = new Set(allDay ? [10] : mins);
     // (6 Dec) all day: each row (on the day, day before…) has its own time; the first alert on that day fills it, others
     // on the same day are Custom rows
-    const dayRow = Object.fromEntries(Events.ALL_DAY_ALERTS.map((d) => [d, allDay ? mins.find((m) => Events.allDayParts(m).days === d) : undefined]));
+    const { rows: dayRow, left: dayLeft } = Events.dayRowsFor(allDay ? mins : []);
     const timedCustom = [...timedHave].filter((m) => !Events.TIMED_ALERTS.includes(m));
-    const dayCustom = allDay ? mins.filter((m) => !Object.values(dayRow).includes(m)) : [];
+    const dayCustom = dayLeft;
     const on = People.of(v);
     const row = (icon, inner, panel = '') => `<div class="ev-row${panel ? ' clickable' : ''}"${panel ? ` data-action="ev-panel" data-panel="${panel}" role="button" tabindex="0"` : ''}>${ic(icon, 'sm')}<div class="ev-row-body">${inner}</div>${panel ? ic('chevron-right', 'sm') : ''}</div>`;
     const timedLabel = (m) => Events.alertText({ min: m }, false);
@@ -9182,7 +9213,7 @@ function drawAssetForm() {
           <div class="ev-pick ev-custom">${ic('plus', 'sm')} Custom <input class="input" type="number" name="alN" min="1" max="999" placeholder="15" aria-label="How many"><select class="input" name="alUnit" aria-label="Minutes, hours, days or weeks"><option value="1">minutes before</option><option value="60">hours before</option><option value="1440">days before</option><option value="10080">weeks before</option></select><button type="button" class="btn small" data-action="ev-custom-add" data-kind="timed">Add</button></div>
         </div>
         <div class="ev-list" data-ev-allday ${allDay ? '' : 'hidden'}>
-          ${Events.ALL_DAY_ALERTS.map((d) => `<div class="ev-pick-row"><label class="ev-pick"><input type="checkbox" name="ad-${d}" ${dayRow[d] != null ? 'checked' : ''}> ${d === 0 ? 'On the day' : d === 1 ? 'Day before' : d === 7 ? '1 week before' : `${d} days before`}</label><input class="input ev-at" type="time" name="adt-${d}" value="${esc(dayRow[d] != null ? Events.allDayParts(dayRow[d]).time : Events.DAY_TIMES[d])}" aria-label="At what time">${alarmTog(`alad-${d}`, dayRow[d] != null && alarmed.has(dayRow[d]))}</div>`).join('')}
+          ${Events.DAY_ROWS.map(([d, def], i) => `<div class="ev-pick-row"><label class="ev-pick"><input type="checkbox" name="ad-${i}" ${dayRow[i] != null ? 'checked' : ''}> ${Events.dayRowText(d)}</label><input class="input ev-at" type="time" name="adt-${i}" value="${esc(dayRow[i] != null ? Events.allDayParts(dayRow[i]).time : def)}" aria-label="At what time">${alarmTog(`alad-${i}`, dayRow[i] != null && alarmed.has(dayRow[i]))}</div>`).join('')}
           ${dayCustom.map((m) => `<div class="ev-pick-row"><label class="ev-pick"><input type="checkbox" name="am-${m}" checked> ${esc(Events.alertText({ min: m }, true))}</label>${alarmTog(`alam-${m}`, alarmed.has(m))}</div>`).join('')}
           <div class="ev-pick ev-custom">${ic('plus', 'sm')} Custom <input class="input" type="number" name="adN" min="0" max="365" placeholder="3" aria-label="How many days"> days before at <input class="input" type="time" name="adT" value="09:00" aria-label="At what time"> <button type="button" class="btn small" data-action="ev-custom-add" data-kind="allday">Add</button></div>
         </div>
@@ -9958,7 +9989,7 @@ function eventAlertList(data, allDay) {
   const alarms = new Set();
   if (allDay) {
     for (const k of Object.keys(data)) {
-      if (/^alad-\d+$/.test(k) && on(k) && on(`ad-${k.slice(5)}`)) alarms.add(Events.allDayMin(Number(k.slice(5)), Events.dayTime(data, Number(k.slice(5)))));
+      if (/^alad-\d+$/.test(k) && on(k) && on(`ad-${k.slice(5)}`)) alarms.add(Events.dayRowMin(data, Number(k.slice(5))));
       if (/^alam--?\d+$/.test(k) && on(k)) alarms.add(Number(k.slice(5)));
     }
   } else for (const k of Object.keys(data)) if (/^alm-\d+$/.test(k) && on(k)) alarms.add(Number(k.slice(4)));
@@ -9971,7 +10002,7 @@ function eventAlertMins(data, allDay) {
   const out = [];
   if (allDay) {
     for (const k of Object.keys(data)) {
-      if (/^ad-\d+$/.test(k) && on(k)) out.push(Events.allDayMin(Number(k.slice(3)), Events.dayTime(data, Number(k.slice(3)))));
+      if (/^ad-\d+$/.test(k) && on(k)) out.push(Events.dayRowMin(data, Number(k.slice(3))));
       if (/^am--?\d+$/.test(k) && on(k)) out.push(Number(k.slice(3)));
     }
     if (data.adN != null && String(data.adN).trim() !== '' && Number(data.adN) >= 0) out.push(Events.allDayMin(Math.round(Number(data.adN)), data.adT || '09:00'));
@@ -11843,11 +11874,26 @@ const Events = {
     return m % 10080 === 0 ? n(m / 10080, 'week') : m % 1440 === 0 ? n(m / 1440, 'day') : m % 60 === 0 ? n(m / 60, 'hour') : `${m} min before`;
   },
   TIMED_ALERTS: [0, 5, 10, 15, 30, 60, 1440, 10080],
-  ALL_DAY_ALERTS: [0, 1, 2, 7], // days before
-  // (6 Dec) each all-day row's own time, until it's changed: on the day 9 am, the day before 11 pm, else 9 am
-  DAY_TIMES: { 0: '09:00', 1: '23:00', 2: '09:00', 7: '09:00' },
-  // The time typed for an all-day row in the pop-up (its default when there's none).
-  dayTime(data, d) { return /^\d{2}:\d{2}$/.test(data[`adt-${d}`] || '') ? data[`adt-${d}`] : this.DAY_TIMES[d] || '09:00'; },
+  // (6 Dec) An all-day event's alert rows in the pop-up: [days before, time to start with]; each row's time can be changed
+  // (row i: ad-i ticked, adt-i its time, alad-i its alarm button).
+  DAY_ROWS: [[0, '09:00'], [1, '17:00'], [1, '23:50'], [2, '09:00'], [7, '09:00']],
+  dayRowText(d) { return d === 0 ? 'On the day' : d === 1 ? 'Day before' : d === 7 ? '1 week before' : `${d} days before`; },
+  // The minutes of row i, from the time typed for it (its own when there's none).
+  dayRowMin(data, i) {
+    const [d, def] = this.DAY_ROWS[i] || [0, '09:00'];
+    const t = /^\d{2}:\d{2}$/.test(data[`adt-${i}`] || '') ? data[`adt-${i}`] : def;
+    return this.allDayMin(d, t);
+  },
+  // An all-day event's alerts onto the rows: one at a row's own time goes there first, then any on that day; the rest
+  // are Custom rows. [{min} for each row (or undefined)], and the left-over minutes.
+  dayRowsFor(mins) {
+    const left = [...mins];
+    const rows = this.DAY_ROWS.map(() => undefined);
+    const take = (i, m) => { rows[i] = m; left.splice(left.indexOf(m), 1); };
+    this.DAY_ROWS.forEach(([d, t], i) => { const m = left.find((x) => x === this.allDayMin(d, t)); if (m != null) take(i, m); });
+    this.DAY_ROWS.forEach(([d], i) => { if (rows[i] != null) return; const m = left.find((x) => this.allDayParts(x).days === d); if (m != null) take(i, m); });
+    return { rows, left };
+  },
   allDayMin(days, hhmm) { const [h, mi] = String(hhmm || '09:00').split(':').map(Number); return days * 1440 + 540 - (h * 60 + mi); },
   allDayParts(min) {
     const days = Math.max(0, Math.ceil((Number(min) - 540) / 1440)) || 0;
@@ -11953,6 +11999,7 @@ const EventList = {
   ended(e) { return Events.repeats(e) ? e.repeat.until || e.date : Events.last(e); },
   // Butler's own Islamic days in the year ahead, each once: [{name, date}].
   islamic(from) {
+    if (IslamicDays.made()) return [];
     const out = new Map();
     for (let i = 0; i < 390; i++) {
       const d = toISO(addDays(parseISO(from), i));
@@ -13542,6 +13589,7 @@ else {
   utilityTasks(); // bill tasks and bills kept in their Vault folder
   rentalTasks(); // a renew task for each rental agreement's term
   holidayTasks(); // (6 Dec) Import holidays from Google, a month before the moving ones run out
+  IslamicDays.ensure(); // (6 Dec) the Islamic days as real holiday events, once
   autoRates(); // today's world prices, if no rate is typed yet
   ButlerTasks.placeOld(); // tasks made before they had a bucket go in it
   // The offline copy (sw.js), where the browser allows one: the live site, or this computer's test server.
@@ -13562,7 +13610,7 @@ else {
   for (const k of ['msAuth', 'todoList', 'todoLast']) device.remove(k); // To Do's sign-in and list, gone since 4 Dec
   AT.init();
   if (!HIDDEN) { checkReminders(); setInterval(checkReminders, 20000); setTimeout(() => { Digest.check(); Moon.check(); if (HijriDates.follow()) render(); }, 3000); setInterval(() => { Digest.check(); Moon.check(); }, 60000); } // (no screen: nothing to remind on)
-  setInterval(() => { zakatTasks(); vaultTasks(); upkeepTasks(); rentalTasks(); holidayTasks(); autoRates(); if (HijriDates.follow()) render(); }, 15 * 60000); // a zakat day coming into range, or a phone that could only look at first
+  setInterval(() => { zakatTasks(); vaultTasks(); upkeepTasks(); rentalTasks(); holidayTasks(); IslamicDays.ensure(); autoRates(); if (HijriDates.follow()) render(); }, 15 * 60000); // a zakat day coming into range, or a phone that could only look at first
   setInterval(() => { if (DF.status === 'ok' && !document.hidden && !DF.saving) DF.check(); }, DF.POLL_MS);
   setInterval(() => { if (state.view === 'today' && !document.querySelector(':focus')) render(); }, 60000);
   Native.finishSignIn(); // the Android app, back from Microsoft's sign-in
