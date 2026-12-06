@@ -891,6 +891,7 @@ button.label-pill.on { opacity: 1; border-color: var(--lc); }
 .rem-alarm.on { color: var(--accent); background: var(--accent-soft, var(--panel-2)); }
 .ev-pick-row { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--border); }
 .ev-pick-row .ev-pick { flex: 1; border-bottom: 0; min-width: 0; }
+.ev-pick-row .ev-at { flex: none; width: auto; min-width: 0; padding: 4px 8px; }
 label.rem-alarm { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 label.rem-alarm:has(input:checked) { color: var(--accent); background: var(--accent-soft); }
 .hijri-boxes { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0; }
@@ -9122,7 +9123,7 @@ function drawAssetForm() {
       ${p ? `<p class="meta" style="margin:0" data-ics-summary>${esc(p.name || 'The file')}: ${plural(p.events.length, 'event')} found${p.skipped ? `; ${p.skipped} changed or cancelled single showings left out` : ''}${p.simplified ? `; ${plural(p.simplified, 'repeat')} simplified (weekly on several days keeps its first day, "the 2nd Friday" keeps the date)` : ''}.</p>
       <label class="field">These are<select class="input" data-ics-kind><option value="" ${mode === '' ? 'selected' : ''}>Events</option><option value="holiday" ${holidays ? 'selected' : ''}>Holidays (green; the same date every year becomes yearly)</option><option value="birthday" ${mode === 'birthday' ? 'selected' : ''}>Birthdays (a cake, every year)</option></select></label>
       ${!groups.length ? '<p class="meta">Everything in it is already in Butler.</p>' : `<p data-ics-count>${plural(total, mode === 'birthday' ? 'birthday' : holidays ? 'holiday' : 'event')} to add${groups.some((g) => g.events.some((e) => e.repeat)) ? `, ${groups.filter((g) => g.events.some((e) => e.repeat)).length} repeating` : ''}${groups.some((g) => g.events.some((e) => e.alerts)) ? `, ${groups.filter((g) => g.events.some((e) => e.alerts)).length} with alerts` : ''}. Untick any to leave out.</p>
-        <fieldset class="owner-box"><legend>${mode === 'birthday' ? 'Birthdays' : holidays ? 'Holidays' : 'Events'} to bring in${holidays ? ' <span class="meta">(Islamic days are left unticked: Butler marks its own, following your moon answers)</span>' : ''} <button type="button" class="link-btn inline-link" data-action="ics-all">Tick all</button> · <button type="button" class="link-btn inline-link" data-action="ics-none">none</button></legend><div class="ics-list">${groups.map((g, i) => `<label class="check-line"><input type="checkbox" name="ig-${i}" ${g.islamic ? '' : 'checked'}> <span><b>${esc(g.title)}</b> <span class="meta">${esc(when(g))}${!g.yearly && g.events[0]?.repeat ? ' · repeats' : ''}${g.events.some((e) => e.alerts) ? ' · alerts' : ''}${g.islamic ? ' · Butler marks this itself' : ''}</span></span></label>`).join('')}</div></fieldset>`}` : ''}`,
+        <fieldset class="owner-box"><legend>${mode === 'birthday' ? 'Birthdays' : holidays ? 'Holidays' : 'Events'} to bring in${holidays ? ' <span class="meta">(Islamic days are left unticked: Butler marks its own, following your moon answers)</span>' : ''} <button type="button" class="link-btn inline-link" data-action="ics-all">Tick all</button> · <button type="button" class="link-btn inline-link" data-action="ics-none">none</button></legend><div class="ics-list">${groups.map((g, i) => `<label class="check-line"><input type="checkbox" name="ig-${i}" ${g.islamic || g.old ? '' : 'checked'}> <span><b>${esc(g.title)}</b> <span class="meta">${esc(when(g))}${!g.yearly && g.events[0]?.repeat ? ' · repeats' : ''}${g.events.some((e) => e.alerts) ? ' · alerts' : ''}${g.islamic ? ' · Butler marks this itself' : ''}${g.old ? ' · gone by, not in Butler (deleted?)' : ''}</span></span></label>`).join('')}</div></fieldset>`}` : ''}`,
     '', p && groups.length ? 'Import' : '', ro);
     return;
   }
@@ -9144,10 +9145,11 @@ function drawAssetForm() {
     const rp = v.repeat || {};
     const mins = (v.alerts || []).map((a) => Number(a.min) || 0);
     const timedHave = new Set(allDay ? [10] : mins);
-    const dayHave = allDay ? mins.map((m) => Events.allDayParts(m)) : [{ days: 0, time: '09:00' }];
-    const dayTime = dayHave[0]?.time || '09:00';
+    // (6 Dec) all day: each row (on the day, day before…) has its own time; the first alert on that day fills it, others
+    // on the same day are Custom rows
+    const dayRow = Object.fromEntries(Events.ALL_DAY_ALERTS.map((d) => [d, allDay ? mins.find((m) => Events.allDayParts(m).days === d) : undefined]));
     const timedCustom = [...timedHave].filter((m) => !Events.TIMED_ALERTS.includes(m));
-    const dayCustom = allDay ? mins.filter((m) => { const p = Events.allDayParts(m); return p.time !== dayTime || !Events.ALL_DAY_ALERTS.includes(p.days); }) : [];
+    const dayCustom = allDay ? mins.filter((m) => !Object.values(dayRow).includes(m)) : [];
     const on = People.of(v);
     const row = (icon, inner, panel = '') => `<div class="ev-row${panel ? ' clickable' : ''}"${panel ? ` data-action="ev-panel" data-panel="${panel}" role="button" tabindex="0"` : ''}>${ic(icon, 'sm')}<div class="ev-row-body">${inner}</div>${panel ? ic('chevron-right', 'sm') : ''}</div>`;
     const timedLabel = (m) => Events.alertText({ min: m }, false);
@@ -9180,10 +9182,9 @@ function drawAssetForm() {
           <div class="ev-pick ev-custom">${ic('plus', 'sm')} Custom <input class="input" type="number" name="alN" min="1" max="999" placeholder="15" aria-label="How many"><select class="input" name="alUnit" aria-label="Minutes, hours, days or weeks"><option value="1">minutes before</option><option value="60">hours before</option><option value="1440">days before</option><option value="10080">weeks before</option></select><button type="button" class="btn small" data-action="ev-custom-add" data-kind="timed">Add</button></div>
         </div>
         <div class="ev-list" data-ev-allday ${allDay ? '' : 'hidden'}>
-          ${Events.ALL_DAY_ALERTS.map((d) => `<div class="ev-pick-row"><label class="ev-pick"><input type="checkbox" name="ad-${d}" ${allDay && dayHave.some((p) => p.days === d && p.time === dayTime) ? 'checked' : ''}> ${d === 0 ? 'On the day' : d === 1 ? 'Day before' : d === 7 ? '1 week before' : `${d} days before`}</label>${alarmTog(`alad-${d}`, allDay && alarmed.has(Events.allDayMin(d, dayTime)))}</div>`).join('')}
+          ${Events.ALL_DAY_ALERTS.map((d) => `<div class="ev-pick-row"><label class="ev-pick"><input type="checkbox" name="ad-${d}" ${dayRow[d] != null ? 'checked' : ''}> ${d === 0 ? 'On the day' : d === 1 ? 'Day before' : d === 7 ? '1 week before' : `${d} days before`}</label><input class="input ev-at" type="time" name="adt-${d}" value="${esc(dayRow[d] != null ? Events.allDayParts(dayRow[d]).time : Events.DAY_TIMES[d])}" aria-label="At what time">${alarmTog(`alad-${d}`, dayRow[d] != null && alarmed.has(dayRow[d]))}</div>`).join('')}
           ${dayCustom.map((m) => `<div class="ev-pick-row"><label class="ev-pick"><input type="checkbox" name="am-${m}" checked> ${esc(Events.alertText({ min: m }, true))}</label>${alarmTog(`alam-${m}`, alarmed.has(m))}</div>`).join('')}
-          <label class="ev-pick">At <input class="input" type="time" name="alTime" value="${esc(dayTime)}" aria-label="At what time"></label>
-          <div class="ev-pick ev-custom">${ic('plus', 'sm')} Custom <input class="input" type="number" name="adN" min="1" max="365" placeholder="3" aria-label="How many days"> days before <button type="button" class="btn small" data-action="ev-custom-add" data-kind="allday">Add</button></div>
+          <div class="ev-pick ev-custom">${ic('plus', 'sm')} Custom <input class="input" type="number" name="adN" min="0" max="365" placeholder="3" aria-label="How many days"> days before at <input class="input" type="time" name="adT" value="09:00" aria-label="At what time"> <button type="button" class="btn small" data-action="ev-custom-add" data-kind="allday">Add</button></div>
         </div>
       </div>
       <div class="ev-panel" data-ev-panel="repeat" hidden>
@@ -9920,7 +9921,7 @@ function eventImport(f, data) {
   const groups = Ics.plan(f.parsed, mode);
   const chosen = groups.filter((g, i) => data[`ig-${i}`] === 'on'); // (6 Dec) every kind: only what's ticked
   const n = Ics.add(chosen);
-  if (n) changed('events');
+  if (n) { changed('events'); holidayTasks(); }
   closeAssetForm();
   toast(n ? `Imported ${plural(n, mode === 'birthday' ? 'birthday' : mode === 'holiday' ? 'holiday' : 'event')} into the Calendar` : 'Nothing imported');
   render();
@@ -9956,9 +9957,8 @@ function eventAlertList(data, allDay) {
   const on = (k) => data[k] === 'on';
   const alarms = new Set();
   if (allDay) {
-    const t = data.alTime || '09:00';
     for (const k of Object.keys(data)) {
-      if (/^alad-\d+$/.test(k) && on(k) && on(`ad-${k.slice(5)}`)) alarms.add(Events.allDayMin(Number(k.slice(5)), t));
+      if (/^alad-\d+$/.test(k) && on(k) && on(`ad-${k.slice(5)}`)) alarms.add(Events.allDayMin(Number(k.slice(5)), Events.dayTime(data, Number(k.slice(5)))));
       if (/^alam--?\d+$/.test(k) && on(k)) alarms.add(Number(k.slice(5)));
     }
   } else for (const k of Object.keys(data)) if (/^alm-\d+$/.test(k) && on(k)) alarms.add(Number(k.slice(4)));
@@ -9970,12 +9970,11 @@ function eventAlertMins(data, allDay) {
   const on = (k) => data[k] === 'on';
   const out = [];
   if (allDay) {
-    const t = data.alTime || '09:00';
     for (const k of Object.keys(data)) {
-      if (/^ad-\d+$/.test(k) && on(k)) out.push(Events.allDayMin(Number(k.slice(3)), t));
+      if (/^ad-\d+$/.test(k) && on(k)) out.push(Events.allDayMin(Number(k.slice(3)), Events.dayTime(data, Number(k.slice(3)))));
       if (/^am--?\d+$/.test(k) && on(k)) out.push(Number(k.slice(3)));
     }
-    if (Number(data.adN) > 0) out.push(Events.allDayMin(Math.round(Number(data.adN)), t));
+    if (data.adN != null && String(data.adN).trim() !== '' && Number(data.adN) >= 0) out.push(Events.allDayMin(Math.round(Number(data.adN)), data.adT || '09:00'));
   } else {
     for (const k of Object.keys(data)) if (/^al-\d+$/.test(k) && on(k)) out.push(Number(k.slice(3)));
     if (Number(data.alN) > 0) out.push(Math.round(Number(data.alN) * (Number(data.alUnit) || 1)));
@@ -11845,6 +11844,10 @@ const Events = {
   },
   TIMED_ALERTS: [0, 5, 10, 15, 30, 60, 1440, 10080],
   ALL_DAY_ALERTS: [0, 1, 2, 7], // days before
+  // (6 Dec) each all-day row's own time, until it's changed: on the day 9 am, the day before 11 pm, else 9 am
+  DAY_TIMES: { 0: '09:00', 1: '23:00', 2: '09:00', 7: '09:00' },
+  // The time typed for an all-day row in the pop-up (its default when there's none).
+  dayTime(data, d) { return /^\d{2}:\d{2}$/.test(data[`adt-${d}`] || '') ? data[`adt-${d}`] : this.DAY_TIMES[d] || '09:00'; },
   allDayMin(days, hhmm) { const [h, mi] = String(hhmm || '09:00').split(':').map(Number); return days * 1440 + 540 - (h * 60 + mi); },
   allDayParts(min) {
     const days = Math.max(0, Math.ceil((Number(min) - 540) / 1440)) || 0;
@@ -11904,6 +11907,34 @@ const Events = {
     return e;
   },
 };
+
+// ===================== Importing holidays again (6 Dec) =====================
+// A holiday that moves (a different date each year) comes only with the dates Google's file listed. About a month
+// before the last of them, Butler adds "Import holidays from Google" (once for that date); none when there are none.
+// Importing a newer file moves the last date on: the open task is then done, and the next one waits for the new date.
+const HolidayImport = {
+  LEAD_DAYS: 30,
+  PREFIX: 'hol-import-',
+  // The last date of a moving holiday brought in from a file (one with no repeat), or ''.
+  lastMoving() { return DB.events.filter((e) => e && e.date && e.uid && Events.kind(e) === 'holiday' && !Events.repeats(e)).map((e) => e.date).sort().pop() || ''; },
+  dueOf(last) { return toISO(addDays(parseISO(last), -this.LEAD_DAYS)); },
+  ensureTasks(now = new Date()) {
+    if (state.readOnly) return false;
+    const last = this.lastMoving();
+    if (!last) return false;
+    const id = `${this.PREFIX}${last}`;
+    const gone = new Set(DB.deleted.filter((m) => m.key === 'tasks').map((m) => m.id));
+    if (DB.tasks.some((t) => t.id === id) || gone.has(id) || PendingDelete.has(id) || DB.trash.some((x) => x.kind === 'tasks' && x.item?.id === id)) return false;
+    for (const t of DB.tasks.filter((x) => x.id.startsWith(this.PREFIX) && !x.done)) Series.tick(t, now, true); // a newer file came in
+    DB.tasks.push(normalizeTask({
+      id, title: 'Import holidays from Google', due: `${this.dueOf(last)}T${ALL_DAY}`, people: [ME], created: Date.now(),
+      notes: `The holidays that move each year (not Islamic days: Butler marks those) run out after ${fmtDate(last)}. In Google Calendar's Settings open your holiday calendar, download its "Public address in iCal format", then in Butler: Calendar › Import. Only new dates are added.`,
+      reminders: [{ id: uid(), kind: 'dayof', daysBefore: 0, time: '09:00', fired: false }],
+    }));
+    return true;
+  },
+};
+function holidayTasks() { if (HolidayImport.ensureTasks()) changed('tasks'); }
 
 // ===================== The Calendar's list (6 Dec) =====================
 // Every event, birthday and holiday once (a repeating one is one row) with its next date, soonest first, and Butler's
@@ -12045,6 +12076,9 @@ const Ics = {
     const holidays = kind === 'holiday';
     const known = new Set(DB.events.map((e) => e.uid).filter(Boolean));
     const fresh = parsed.events.filter((e) => !e.uid || !known.has(e.uid));
+    const today = todayISO();
+    // a file brought in before: some of it is already here (by its id, or as a yearly holiday or birthday by name)
+    const again = fresh.length < parsed.events.length || (!!kind && parsed.events.some((e) => known.has(`${kind}:${String(e.title).toLowerCase()}`)));
     const groups = new Map();
     for (const e of fresh) {
       const key = kind ? e.title.toLowerCase() : e.uid || uid();
@@ -12069,7 +12103,12 @@ const Ics = {
         if (known.has(hid)) continue;
         list = [{ title: g.title, date: evs[0].date, time: '', kind, repeat: { freq: 'yearly', interval: 1, until: '' }, uid: hid }];
       }
-      out.push({ key: g.key, title: g.title, count: evs.length, from: evs[0].date, to: evs[evs.length - 1].date, islamic, yearly: list.length === 1 && !!list[0].repeat && !!kind, events: list });
+      const yearly = list.length === 1 && !!list[0].repeat && !!kind;
+      const group = (l, extra = {}) => ({ key: g.key, title: g.title, count: l.length, from: l[0].date, to: l[l.length - 1].date, islamic, yearly, events: l, ...extra });
+      // (6 Dec) Importing a file again: what's gone by and not in Butler (deleted since) comes on its own line, unticked
+      const old = again && !yearly ? list.filter((e) => !EventList.next(e, today)) : [];
+      if (old.length && old.length < list.length) out.push(group(old, { key: `${g.key}#old`, old: true }), group(list.filter((e) => !old.includes(e))));
+      else out.push(group(list, old.length ? { old: true } : {}));
     }
     return out.sort((a, b) => a.from.localeCompare(b.from) || a.title.localeCompare(b.title));
   },
@@ -12319,9 +12358,10 @@ document.addEventListener('click', (e) => {
     case 'ev-custom-add': { // (4 Dec) the event pop-up's Custom: added as a ticked row, so several can be added before saving
       const form = btn.closest('form');
       const allDay = btn.dataset.kind === 'allday';
-      const n = Math.round(Number(form.elements[allDay ? 'adN' : 'alN'].value));
-      if (!(n > 0)) { form.elements[allDay ? 'adN' : 'alN'].focus(); break; }
-      const m = allDay ? Events.allDayMin(n, form.elements.alTime.value || '09:00') : n * (Number(form.elements.alUnit.value) || 1);
+      const raw = form.elements[allDay ? 'adN' : 'alN'].value;
+      const n = Math.round(Number(raw));
+      if (String(raw).trim() === '' || !(allDay ? n >= 0 : n > 0)) { form.elements[allDay ? 'adN' : 'alN'].focus(); break; }
+      const m = allDay ? Events.allDayMin(n, form.elements.adT.value || '09:00') : n * (Number(form.elements.alUnit.value) || 1);
       const name = allDay ? `am-${m}` : `al-${m}`;
       if (!form.elements[name]) btn.closest('.ev-custom').insertAdjacentHTML('beforebegin', `<div class="ev-pick-row"><label class="ev-pick"><input type="checkbox" name="${name}"> ${esc(Events.alertText({ min: m }, allDay))}</label>${alarmTog(allDay ? `alam-${m}` : `alm-${m}`, false)}</div>`);
       form.elements[name].checked = true;
@@ -13501,6 +13541,7 @@ else {
   upkeepTasks(); // a task for each repeating upkeep job
   utilityTasks(); // bill tasks and bills kept in their Vault folder
   rentalTasks(); // a renew task for each rental agreement's term
+  holidayTasks(); // (6 Dec) Import holidays from Google, a month before the moving ones run out
   autoRates(); // today's world prices, if no rate is typed yet
   ButlerTasks.placeOld(); // tasks made before they had a bucket go in it
   // The offline copy (sw.js), where the browser allows one: the live site, or this computer's test server.
@@ -13521,7 +13562,7 @@ else {
   for (const k of ['msAuth', 'todoList', 'todoLast']) device.remove(k); // To Do's sign-in and list, gone since 4 Dec
   AT.init();
   if (!HIDDEN) { checkReminders(); setInterval(checkReminders, 20000); setTimeout(() => { Digest.check(); Moon.check(); if (HijriDates.follow()) render(); }, 3000); setInterval(() => { Digest.check(); Moon.check(); }, 60000); } // (no screen: nothing to remind on)
-  setInterval(() => { zakatTasks(); vaultTasks(); upkeepTasks(); rentalTasks(); autoRates(); if (HijriDates.follow()) render(); }, 15 * 60000); // a zakat day coming into range, or a phone that could only look at first
+  setInterval(() => { zakatTasks(); vaultTasks(); upkeepTasks(); rentalTasks(); holidayTasks(); autoRates(); if (HijriDates.follow()) render(); }, 15 * 60000); // a zakat day coming into range, or a phone that could only look at first
   setInterval(() => { if (DF.status === 'ok' && !document.hidden && !DF.saving) DF.check(); }, DF.POLL_MS);
   setInterval(() => { if (state.view === 'today' && !document.querySelector(':focus')) render(); }, 60000);
   Native.finishSignIn(); // the Android app, back from Microsoft's sign-in

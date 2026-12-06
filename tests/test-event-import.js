@@ -111,6 +111,31 @@ hol.push('END:VCALENDAR');
   check(!again.some((t) => /Defence Day|Labour Day|Janmashtami/.test(t)), 'the holiday file again: what came in isn\'t offered twice');
   win.eval('closeAssetForm')(true);
 
+  // --- (6 Dec) Again after deleting one gone by: offered unticked; one still to come, ticked ---
+  PA.DB.events = PA.DB.events.filter((e) => !(e.title === 'Janmashtami'));
+  win.eval('changed')('events');
+  win.eval('openAssetForm')('event-import', {});
+  const input4b = doc.querySelector('#modal [data-input="ics-file"]');
+  Object.defineProperty(input4b, 'files', { value: [new win.File([hol.join('\r\n')], 'holidays.ics')], configurable: true });
+  input4b.dispatchEvent(new win.Event('change', { bubbles: true }));
+  await tick(30);
+  const jr = [...doc.querySelectorAll('#modal .ics-list label')].filter((l) => /Janmashtami/.test(l.textContent)).map((l) => ({ t: l.textContent.replace(/\s+/g, ' ').trim(), on: l.querySelector('input').checked }));
+  check(jr.length === 2 && jr.some((r) => !r.on && /2026/.test(r.t) && /gone by/.test(r.t)) && jr.some((r) => r.on && /2027|Aug/.test(r.t) && !/gone by/.test(r.t)), `the one gone by unticked, the one to come ticked (${jr.map((r) => `${r.on ? '☑' : '☐'} ${r.t}`).join(' | ')})`);
+  doc.querySelector('#modal form').dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
+  await tick(10);
+  const jd = PA.DB.events.filter((e) => e.title === 'Janmashtami').map((e) => e.date);
+  check(jd.join() === '2027-08-25', `only the one to come is brought back (${jd.join()})`);
+
+  // --- (6 Dec) Import holidays from Google: a month before the moving ones run out ---
+  const hiTasks = () => PA.DB.tasks.filter((t) => t.id.startsWith('hol-import-'));
+  check(hiTasks().length === 1 && hiTasks()[0].id === 'hol-import-2027-08-25' && hiTasks()[0].due.startsWith('2027-07-26') && /Import holidays from Google/.test(hiTasks()[0].title), `a task a month before the last moving holiday (${hiTasks().map((t) => `${t.id} ${t.due}`).join()})`);
+  check(!win.eval('HolidayImport').ensureTasks() && hiTasks().length === 1, 'made once');
+  win.eval('Events').add({ title: 'Diwali', kind: 'holiday', date: '2028-10-17', uid: 'h99-test' });
+  win.eval('changed')('events');
+  check(win.eval('HolidayImport').ensureTasks() && hiTasks().length === 2 && hiTasks().find((t) => t.id === 'hol-import-2027-08-25').done && !hiTasks().find((t) => t.id === 'hol-import-2028-10-17').done, 'a newer file: the old task is done, a new one for the new last date');
+  const yearlyOnly = PA.DB.events.filter((e) => e.kind === 'holiday' && !e.repeat);
+  check(yearlyOnly.every((e) => e.uid), 'only imported moving holidays count');
+
   // --- Google's Birthdays calendar (6 Dec): birthdays, all day, every year ---
   const bd = ['BEGIN:VCALENDAR', 'X-WR-CALNAME:Birthdays',
     'BEGIN:VEVENT', 'UID:b1-test', 'DTSTART;VALUE=DATE:20270415', 'SUMMARY:Ali Example', 'RRULE:FREQ=YEARLY', 'END:VEVENT',

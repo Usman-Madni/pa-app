@@ -106,13 +106,22 @@ const at = (y, m, d, h = 0, min = 0) => new Date(y, m - 1, d, h, min).getTime();
   form.elements.allDay.dispatchEvent(new win.Event('change', { bubbles: true }));
   check(form.querySelector('[data-time12="time"]').hidden && form.querySelector('[data-ev-timed]').hidden && !form.querySelector('[data-ev-allday]').hidden && form.elements['ad-0'].checked && /^On the day at 9:00\s?am$/i.test(form.querySelector('[data-ev-alerts-text]').textContent), 'All day: no times, and its alerts become On the day at 9 am');
   form.querySelector('input[name="freq"][value="yearly"]').checked = true;
-  submitForm(win, 'asset-event', { title: 'Ammi birthday', adN: '1', alTime: '23:55' });
+  check(form.elements['adt-0'].value === '09:00' && form.elements['adt-1'].value === '23:00' && form.elements['adt-7'].value === '09:00', 'each all-day row has its own time: on the day 9 am, the day before 11 pm');
+  form.elements['ad-1'].checked = true;
+  submitForm(win, 'asset-event', { title: 'Ammi birthday', 'adt-1': '23:55' });
   const bd = PA.DB.events.find((x) => x.title === 'Ammi birthday');
   check(bd.kind === 'birthday' && !bd.time && bd.repeat.freq === 'yearly', 'a birthday: all day, every year');
   check(JSON.stringify(bd.alerts.map((a) => E.alertText(a, true))).replace(/\s/g, ' ') === JSON.stringify(['On the day at 11:55 pm', 'Day before at 11:55 pm']).replace(/\s/g, ' ') || /Day before at 11:55/i.test(bd.alerts.map((a) => E.alertText(a, true)).join()), `the day before at 11:55 pm, as the phone has it (${bd.alerts.map((a) => E.alertText(a, true)).join(' | ')})`);
   win.eval('openAssetForm')('event', { id: bd.id });
   form = doc.querySelector('#modal form[data-form="asset-event"]');
-  check(form.elements.allDay.checked && form.elements['ad-1'].checked && form.elements.alTime.value === '23:55', 'opened again: All day, the day before, at 11:55 pm');
+  check(form.elements.allDay.checked && form.elements['ad-1'].checked && form.elements['adt-1'].value === '23:55' && form.elements['ad-0'].checked && form.elements['adt-0'].value === '09:00', 'opened again: All day, each row with its own time');
+  // two rows at different times, and a Custom with its own time
+  form.elements['ad-0'].checked = true;
+  submitForm(win, 'asset-event', { 'adt-0': '08:00', 'adt-1': '21:30', adN: '3', adT: '18:00' });
+  check(JSON.stringify(bd.alerts.map((a) => E.alertText(a, true).replace(/\s/g, ' '))) === JSON.stringify(['On the day at 8:00 am', 'Day before at 9:30 pm', '3 days before at 6:00 pm']), `each alert keeps its own time (${bd.alerts.map((a) => E.alertText(a, true)).join(', ')})`);
+  win.eval('openAssetForm')('event', { id: bd.id });
+  form = doc.querySelector('#modal form[data-form="asset-event"]');
+  check(form.elements['adt-0'].value === '08:00' && form.elements['adt-1'].value === '21:30' && form.elements['am-' + bd.alerts[2].min]?.checked, 'and shows them so when opened again');
   win.eval('closeAssetForm')(true);
 
   // --- Mistakes ---
@@ -133,7 +142,7 @@ const at = (y, m, d, h = 0, min = 0) => new Date(y, m - 1, d, h, min).getTime();
   const dk = ring.filter((n) => n.event === den.id).map((n) => new Date(n.at).toString().slice(0, 21));
   check(dk.length === 5 && ring.every((n) => n.event ? n.key.startsWith(`ev:${n.event}:`) : true), `the ring list has the event's alerts (${dk.join(' | ')})`);
   const bday = ring.filter((n) => n.event === bd.id);
-  check(bday.length >= 1 && bday.some((n) => new Date(n.at).getHours() === 23 && new Date(n.at).getMinutes() === 55), 'an all-day alert rings at its own time');
+  check(bday.length >= 1 && bday.some((n) => new Date(n.at).getHours() === 21 && new Date(n.at).getMinutes() === 30), 'an all-day alert rings at its own time');
   const soon = add({ title: 'Call', date: '2027-03-10', time: '08:05', alerts: [{ min: 0 }] });
   const popped = [];
   win.notify = (t, b) => popped.push(`${t}|${b}`);
