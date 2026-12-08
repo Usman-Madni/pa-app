@@ -52,6 +52,7 @@ const { loadApp, check, done } = require('./helpers');
   check(/#banner:not\(:empty\) ~ #main > \.page-head[^{]*\{ margin-top: 0; \}/.test(css), 'under a banner (Phone reminders are paused…) the top bar starts below it, not over it');
   check(/#banner:not\(:empty\) ~ #main > \.sticky-top[^{]*\{ margin-top: 0; \}/.test(css), 'and so does the Tasks page\'s header block');
   check(/html\.board-lock, html\.board-lock body \{ overflow: hidden/.test(css), 'on the Board the window itself can\'t scroll (only the board does)');
+  check(/minimum-scale=1/.test(doc.querySelector('meta[name="viewport"]')?.content || ''), 'a phone never lays the page out wider than the screen (minimum-scale=1), so the bottom bar keeps the screen\'s width');
   PA.device.set('taskLayout', 'board');
   win.eval('setView')('tasks');
   check(doc.documentElement.classList.contains('board-lock'), 'the Board locks the window');
