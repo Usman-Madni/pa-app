@@ -834,6 +834,11 @@ button.label-pill.on { opacity: 1; border-color: var(--lc); }
 .ram-band.first.last { border-radius: var(--r-sm); }
 .cal-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; } /* the Islamic date goes under the date when the day is narrow */
 .cal-day .hj { font-size: var(--t-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.cal-day .hj.hj-approx { opacity: .5; } /* (8 Dec) its month not settled by a moon answer yet */
+.day-kind { width: 20px; flex-shrink: 0; display: grid; place-items: center; }
+.day-item.dk-event .day-kind, .day-item.dk-event .tt { color: var(--cal-event); }
+.day-item.dk-birthday .day-kind, .day-item.dk-birthday .tt { color: var(--cal-birthday); }
+.day-item.dk-holiday .day-kind, .day-item.dk-holiday .tt { color: var(--cal-holiday); font-weight: 600; }
 .cal-day .hj::before { content: "("; }
 .cal-day .hj::after { content: ")"; }
 .ram-band.short { overflow: hidden; text-overflow: ellipsis; }
@@ -1667,6 +1672,15 @@ const Hijri = {
     return toISO(addDays(parseISO(this.start(hy, hm)), hd - 1));
   },
   textOf(iso) { const p = this.parts(iso); return this.text(p.year, p.month, p.day); },
+  // (8 Dec) A day's Islamic date is settled when a moon answer (or a correction) fixed its month, or its month is over
+  // and gone; otherwise it may still move a day. approxOf: its words with ≈ in front when it isn't settled.
+  settled(iso) {
+    const p = this.parts(iso);
+    if (this.known(p.year, p.month)) return true;
+    const now = this.parts(todayISO());
+    return p.year * 12 + p.month < now.year * 12 + now.month;
+  },
+  approxOf(iso) { return `${this.settled(iso) ? '' : '≈ '}${this.textOf(iso)}`; },
   // The readings of a day for the "moon sighted here" choice: the month began 2 or 1 days later here, as calculated, or
   // 1 or 2 days earlier. Each names the months it corrects (`months`): the month the day is in by the calculation and,
   // when the reading falls in the month before or after, that one too (both began that much later or earlier).
@@ -5015,7 +5029,7 @@ function renderTodayDate() {
   const el = $('#today-date');
   if (!el) return;
   const now = new Date();
-  el.innerHTML = `<span>${esc(now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}</span><button type="button" class="link-btn hijri-today" data-action="hijri-today" title="Moon sighted on a different day here? Correct this month">${esc(Hijri.textOf(toISO(now)))}</button>`;
+  el.innerHTML = `<span>${esc(now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}</span><button type="button" class="link-btn hijri-today" data-action="hijri-today" title="Moon sighted on a different day here? Correct this month">${esc(Hijri.approxOf(toISO(now)))}</button>`;
 }
 
 // Status bits only — safe to call while the user is typing (doesn't rebuild the page).
@@ -5268,9 +5282,10 @@ function dayItem(i) {
   // Tasks get a tick box right here (it opens the usual "Done on…" pop-up); events and previews don't.
   const tick = i.kind === 'task' || i.kind === 'doneon'
     ? `<input type="checkbox" class="check" data-action="toggle-task" data-id="${esc(i.id)}" ${i.done ? 'checked' : ''} ${state.readOnly ? 'disabled' : ''} aria-label="${i.done ? 'Mark not done' : 'Mark done'}">`
+    : i.kind === 'event' ? `<span class="day-kind" title="${esc(EVENT_KINDS[i.ekind]?.name || 'Event')}">${ic(EVENT_KINDS[i.ekind]?.icon || 'calendar-event', 'sm')}</span>` // (8 Dec) its kind, as in the list
     : '<span class="check-space"></span>';
   return `
-    <li class="item day-item ${chipClass(i)} ${i.done && i.kind === 'task' && !i.late ? 'done' : ''}">
+    <li class="item day-item ${chipClass(i)}${i.kind === 'event' ? ` dk-${esc(i.ekind || 'event')}` : ''} ${i.done && i.kind === 'task' && !i.late ? 'done' : ''}">
       ${tick}
       <span class="time">${i.time ? fmtTime(i.time) : 'All day'}</span>
       <div class="body${open}"><div class="title"><span class="tt">${esc(i.title)}</span> ${tag}</div>${sub ? `<div class="meta">${sub}</div>` : ''}</div>
@@ -5576,7 +5591,7 @@ function renderToday() {
   const nothing = !p.late.length && !p.timed.length && !p.anyTime.length && !p.doneToday.length;
   return `
     <div class="page-head">
-      <div><h1>My Day</h1><p class="sub">${greet}. ${now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}, <button type="button" class="link-btn hijri-today" data-action="hijri-today" title="Moon sighted on a different day here? Correct this month">${esc(Hijri.textOf(toISO(now)))}</button>${[...IslamicDays.on(toISO(now)), ...Events.on(toISO(now)).filter((o) => o.kind === 'holiday').map((o) => o.e.title)].map((h) => `, <span class="ev-holiday-t">${esc(h)}</span>`).join('')}. ${summary}${lateNote}.</p></div>
+      <div><h1>My Day</h1><p class="sub">${greet}. ${now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}, <button type="button" class="link-btn hijri-today" data-action="hijri-today" title="Moon sighted on a different day here? Correct this month">${esc(Hijri.approxOf(toISO(now)))}</button>${[...IslamicDays.on(toISO(now)), ...Events.on(toISO(now)).filter((o) => o.kind === 'holiday').map((o) => o.e.title)].map((h) => `, <span class="ev-holiday-t">${esc(h)}</span>`).join('')}. ${summary}${lateNote}.</p></div>
       <div class="row page-actions"><button class="btn primary edit-only" data-action="new-task" title="Add a task and fill in its details" aria-label="Add a task">${ic('plus', 'sm')}Task</button></div>
     </div>
     ${unloggedBanners(Upkeep.unlogged(Assets.list(People.viewing())))}
@@ -6944,7 +6959,7 @@ function renderEventList() {
     // (6 Dec) by the Islamic date: that date first, then the day it falls on, = when the month is settled by a moon
     // answer, ≈ when it may still move a day
     const hd = r.next && (e?.hijri || r.islamic) ? HijriDates.of(r.next) : null;
-    const when = r.next ? `${hd ? `${HijriDates.text(hd)} · ${Hijri.known(hd.year, hd.month) ? '=' : '≈'} ` : ''}${r.next === todayISO() ? 'Today' : fmtDay(r.next)}${e?.time ? ` ${fmtTime(e.time)}` : ''}` : Events.repeats(e) ? `Ended ${fmtDay(r.ended)}` : `Was on ${fmtDay(e.date)}`;
+    const when = r.next ? `${hd ? `${HijriDates.text(hd)} · ${Hijri.settled(r.next) ? '=' : '≈'} ` : ''}${r.next === todayISO() ? 'Today' : fmtDay(r.next)}${e?.time ? ` ${fmtTime(e.time)}` : ''}` : Events.repeats(e) ? `Ended ${fmtDay(r.ended)}` : `Was on ${fmtDay(e.date)}`;
     const rep = e ? EventList.repeatWords(e) : 'Every year, by the Islamic date';
     const alerts = e?.alerts || [];
     const al = alerts.length ? `<span title="${alerts.some((a) => a.alarm) ? 'Alerts, ringing as an alarm' : 'Alerts'}">${ic(alerts.some((a) => a.alarm) ? 'alarm' : 'bell', 'sm')}${plural(alerts.length, 'alert')}</span>` : '';
@@ -7017,7 +7032,7 @@ function renderCalendar() {
       .replace(/<span class="chip /g, () => (seen++ >= 2 ? '<span class="chip c-extra ' : '<span class="chip '));
     cells.push(`
       <button class="cal-day ${d.getMonth() !== m.getMonth() ? 'other' : ''} ${k === todayISO() ? 'today' : ''} ${k === state.selectedDay ? 'selected' : ''} ${items.length ? 'has-items' : ''} ${hasLate ? 'has-late' : ''} ${items.length + holy.length > 2 ? 'many' : ''} ${col === 6 ? 'sun' : ''} ${ramadan ? 'in-ramadan' : ''} ${holiday ? 'holiday' : ''}" data-day="${k}" aria-label="${esc(fmtDay(k))}, ${esc(Hijri.textOf(k))}${holy.length ? `, ${esc(holy.join(', '))}` : ''}${items.length ? `, ${plural(items.length, 'item')}${hasLate ? ', something late' : ''}` : ''}">
-        <span class="cal-top"><span class="num">${d.getDate()}</span><span class="hj" title="${esc(Hijri.textOf(k))}">${hp.day}/${hp.month}</span></span>${items.length ? `<span class="cal-count" aria-hidden="true">${items.length}</span>` : ''}${band}${allChips}${items.length > 3 ? `<span class="more">+${items.length - 3} more</span>` : ''}
+        <span class="cal-top"><span class="num">${d.getDate()}</span><span class="hj${Hijri.settled(k) ? '' : ' hj-approx'}" title="${esc(Hijri.approxOf(k))}">${hp.day}/${hp.month}</span></span>${items.length ? `<span class="cal-count" aria-hidden="true">${items.length}</span>` : ''}${band}${allChips}${items.length > 3 ? `<span class="more">+${items.length - 3} more</span>` : ''}
       </button>`);
     // Drop the 6th row when it would only hold next month's days.
     if (i === 34 && new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getMonth() !== m.getMonth()) break;
@@ -7037,7 +7052,7 @@ function renderCalendar() {
           <span><i class="chip t-overdue">Task</i>Late</span><span><i class="chip t-today">Task</i>Due today</span>
           <span><i class="chip t-upcoming">Task</i>Coming up</span><span><i class="chip t-done"><span class="chip-t">${ic('check')} Task</span></i>Done</span>
           <span><i class="chip event ev-event">Event</i>Event</span><span><i class="chip event ev-birthday">Birthday</i>Birthday</span><span><i class="chip event ev-holiday">Holiday</i>Holiday or Islamic day</span><span><i class="chip ram-key">Ramadan</i>Ramadan</span>
-          <p class="cal-legend-note">Under each date: its Islamic date (day/month), as your moon answers have it.Dashed: the next repeat (≈ an estimate). A task done late shows twice: in red on its due day, and crossed out with an outline on the day you did it. Point at one, or open the day, for how late.</p>
+          <p class="cal-legend-note">Under each date: its Islamic date (day/month), as your moon answers have it; faded until a moon answer settles its month. Dashed: the next repeat (≈ an estimate). A task done late shows twice: in red on its due day, and crossed out with an outline on the day you did it. Point at one, or open the day, for how late.</p>
         </div>
         <div class="cal-legend phone-only">
           <span><i class="cal-mark">3</i>How many, when more than two</span><span><i class="cal-mark late">1</i>Something late</span><span>Tap a day to open it</span>
@@ -7047,7 +7062,7 @@ function renderCalendar() {
       <div class="card day-panel ${state.daySheet ? 'open' : ''}" role="region" aria-label="${esc(fmtDay(sel))}">
         <div class="sheet-grip" aria-hidden="true"></div>
         <h2>${fmtDay(sel)} <button class="icon-btn sheet-close" data-action="close-day" aria-label="Close">${ic('x')}</button></h2>
-        <p class="meta day-hijri">${esc(Hijri.textOf(sel))}${IslamicDays.on(sel).map((h) => ` · <span class="ev-holiday-t">${esc(h)}</span>`).join('')}${IslamicDays.ramadan(sel) && !IslamicDays.on(sel).length ? ' · Ramadan' : ''}</p>
+        <p class="meta day-hijri">${esc(Hijri.approxOf(sel))}${IslamicDays.on(sel).map((h) => ` · <span class="ev-holiday-t">${esc(h)}</span>`).join('')}${IslamicDays.ramadan(sel) && !IslamicDays.on(sel).length ? ' · Ramadan' : ''}</p>
         <ul class="list">${itemsForDay(sel, previews).map(dayItem).join('') || '<li class="empty">Nothing scheduled</li>'}</ul>
         <form class="edit-only" data-form="add-event" style="margin-top:12px;display:flex;flex-direction:column;gap:8px">
           <input class="input" name="title" placeholder="New event…" required autocomplete="off">
