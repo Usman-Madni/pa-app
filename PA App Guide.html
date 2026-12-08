@@ -329,7 +329,6 @@ ol.key li { margin: 4px 0; }
             <li><b>Vehicles page:</b> cars have their own page, under Assets: <b>Assets › Vehicles</b> opens it, and <b>‹ Assets</b> at the top goes back. Pick all vehicles or one at the top. <b>Overview</b> has a card per car (reading, upkeep this year and all time, what's overdue and next) and upkeep by year; <b>Log</b> every entry; <b>Plan</b> every job with its due date (red when late, amber within 30 days); <b>Tasks</b> the open upkeep tasks; <b>Store</b> your car supplies; <b>Details</b> one car's details, and the button to change them. A car opened from Assets opens here.</li>
             <li><b>Store:</b> <b>+ Store supplies</b> keeps supplies bought for the cars (how many, cost, vendor, a photo of the bill). <b>Use on a car</b> moves one or more into that car's log at their share of the cost; the rest stay in the store.</li>
             <li><b>Putting things right:</b> an entry's <b>Belongs to</b> moves it to another car or to the store. A vehicle that was only a place to keep supplies: its Details have <b>This isn't a car: move its entries to the store</b>.</li>
-            <li><b>From Airtable:</b> a cars base (tables Cars, Maintenance, Expenses, Repairs) comes in the same way as the zakat one (Settings › Bring in from Airtable, all four CSVs at once). Each car becomes a vehicle with its details and price, for the person you pick; maintenance, expenses and repairs go in its log as Service, Added and Repair, with their photos; and each car's plan takes the names you used and the gaps it saw (say, engine oil every 5,000 km or 6 months).</li>
             <li><b>Saving</b> an entry, a job or a reading closes it and takes you back to where you were (the car, or the Vehicles page), with a message saying what was saved. Pick the photos or the bill in <b>Add entry</b> itself. The car's own button says <b>Save car details</b>: it's only for the car.</li>
             <li><b>Ticked but not logged:</b> a job ticked without logging it, or whose + Upkeep was closed, is remembered. The car, the Vehicles overview and My Day show "Engine oil, ticked on …: add what it cost?". <b>Log it</b> opens Add entry for the day it was done; <b>Skip</b> stops asking.</li>
             <li><b>Doing a job:</b> tick its task and + Upkeep opens with the job filled in, dated the day you said it was done; or add the entry yourself. Either way the next round counts from it.</li>
@@ -401,18 +400,6 @@ ol.key li { margin: 4px 0; }
             <li><b>From Vault:</b> a task, an asset or an upkeep entry can use a file that's already in the Vault: pick it under <b>From Vault…</b> beside its files. It's the same file, not a copy (it shows a small ID mark), so renaming it anywhere renames it everywhere, and removing it from the task leaves it in the Vault.</li>
             <li><b>A task's files straight into the Vault:</b> in a task's panel, <b>Files go to</b> picks a Vault folder instead of Tasks (for example Vault › Bills › Electricity). Every file it gets from then on is saved there and shows there as a plain file, while staying on the task. For a repeating task it covers every copy, so each month's bill lands in the same folder. Choosing or changing the folder offers to move the files already on it; going back to Tasks leaves the ones in the Vault where they are. Finishing or deleting the task leaves its bills in the Vault.</li>
           </ul>
-        </section>
-        <section id="airtable" data-title="Bringing in an Airtable zakat base">
-          <h3>Bringing in an Airtable zakat base</h3>
-          <p>If you kept zakat in an Airtable base with the tables <b>Gold</b>, <b>Silver</b>, <b>Overview</b>, <b>Zakat Summary</b> and <b>Zakat Payments</b>, Butler can bring it all in:</p>
-          <ol>
-            <li>In Airtable, open each table, then its view's menu › <b>Download CSV</b>.</li>
-            <li>In Butler, <b>Settings › Bring in from Airtable › Choose CSV files</b>, and pick all five at once. Each is recognised by its columns, whatever its name.</li>
-            <li>Say who each name in the base is: you, someone already in People, a new person, or left out.</li>
-            <li>Gold and silver that weren't linked to anyone there weren't counted, so they're left out unless you say whose they are.</li>
-            <li><b>Bring in.</b> Rates, savings, gold and silver become assets; each person gets their zakat day and since when they've been sahib-e-nisab; every year becomes a done record with what was due (and its due date); every payment goes to its year.</li>
-          </ol>
-          <p>It's read on your device only. Bringing the same files in again adds nothing twice. <b>Photos</b> of gold and silver are fetched from Airtable and saved in the attachments folder (OneDrive on the phone), named after the item. Airtable's photo links last only a couple of hours, so download the CSVs just before; to add photos after an import, download the Gold and Silver CSVs again and pick just those two: only the missing photos are added. Any Airtable won't hand over are listed, to attach by hand. An old year keeps only what was due, not the workings behind it.</p>
         </section>
       </div>
 
