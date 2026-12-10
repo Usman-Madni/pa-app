@@ -49,16 +49,9 @@ const { loadApp, check, done, submitForm } = require('./helpers');
   const form = doc.querySelector('#modal form');
   form.elements.date.value = day;
   form.elements.date.dispatchEvent(new win.Event('change', { bubbles: true }));
-  const pick = doc.querySelector('#modal [data-hijri-fix]');
-  check(pick && pick.selectedOptions[0].textContent.startsWith(H.textOf(day)), 'a date typed in Add rates shows its Islamic date');
-  pick.value = '1'; // the moon was sighted a day later here
-  pick.dispatchEvent(new win.Event('change', { bubbles: true }));
-  check(H.parts(day).day === u.day - 1 && PA.DB.hijriFix.length === 1, 'choosing "a day later" corrects that month');
-  check(/began a day later here/.test(doc.querySelector('#modal .hijri-pick').textContent), 'and says so beside it');
-  const again = doc.querySelector('#modal [data-hijri-fix]');
-  again.value = '0';
-  again.dispatchEvent(new win.Event('change', { bubbles: true }));
-  check(!PA.DB.hijriFix.length, '"as calculated" takes it off again');
+  const pick = doc.querySelector('#modal .hijri-pick');
+  check(pick && pick.textContent.includes(H.textOf(day)), 'a date typed in Add rates shows its Islamic date');
+  check(!doc.querySelector('#modal .hijri-pick select, #modal .hijri-pick input'), 'only shown: a month is corrected in the moon sightings alone');
 
   // --- Amount boxes ---
   const gold = doc.querySelector('#modal [name="gold-22"]');

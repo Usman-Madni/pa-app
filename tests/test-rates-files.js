@@ -1,6 +1,6 @@
-// Correcting an Islamic month by up to two days, from the date under Butler (or My Day's line on the phone) or beside
-// a date; changing a day's rates (and moving them to another day, which asks before replacing); file names cleaned of
-// what Windows, OneDrive and the browser refuse and cut at a whole word; gold and silver's icons.
+// Moon sightings (11 Dec): the Islamic date under Butler (or My Day's line on the phone) opens the last 12 months, each
+// with three evenings to pick; changing a day's rates (and moving them to another day, which asks before replacing);
+// file names cleaned of what Windows, OneDrive and the browser refuse and cut at a whole word; gold and silver's icons.
 const { loadApp, fakeFolder, check, done, submitForm, answer, tick } = require('./helpers');
 
 (async () => {
@@ -11,39 +11,37 @@ const { loadApp, fakeFolder, check, done, submitForm, answer, tick } = require('
   const changed = win.eval('changed');
   const modal = () => doc.querySelector('#modal form');
 
-  // --- Up to two days, either way ---
-  const day = '2026-02-03';
-  const u = H.uq(day);
-  check(H.choices(day).map((o) => o.shift).join() === '2,1,0,-1,-2', 'five readings: 2 or 1 days later, as calculated, 1 or 2 days earlier');
-  H.choose(day, 2);
-  check(H.parts(day).day === u.day - 2 && H.current(day) === 2, 'two days later: the date reads two days behind');
-  H.choose(day, -2);
-  check(H.parts(day).day === u.day + 2 && H.current(day) === -2, 'two days earlier: two ahead');
-  H.choose(day, 0);
-  check(!PA.DB.hijriFix.length && H.current(day) === 0, 'as calculated clears it');
-  // At the edge of a month: the first of a month, read 2 days later, is in the month before
-  const first = H.uqToISO(u.year, u.month, 1);
-  H.choose(first, 2);
-  const p = H.parts(first);
-  const before = H.uq(PA.toISO(new Date(new Date(first).getTime() - 2 * 864e5)));
-  check(p.month === before.month && p.day === before.day && H.parts(PA.toISO(new Date(new Date(first).getTime() + 2 * 864e5))).day === 1, 'at the edge of a month, both months move and the 1st comes two days on');
-  H.choose(first, 0);
-  changed('hijriFix');
-
-  // --- From the date under Butler ---
+  // --- Moon sightings (11 Dec), from the date under Butler ---
+  const HM = win.eval('HIJRI_MONTHS');
+  const rows = () => [...modal().querySelectorAll('.moon-row')];
+  const pickIn = (row, re) => {
+    const i = [...row.querySelectorAll('input[type="radio"]')].find((x) => re.test(x.closest('label').textContent));
+    i.checked = true;
+    i.dispatchEvent(new win.Event('change', { bubbles: true }));
+    return i.value;
+  };
   doc.querySelector('#today-date [data-action="hijri-today"]').click();
-  check(modal() && /Today's Islamic date/.test(modal().textContent) && modal().querySelectorAll('[data-hijri-fix] option').length === 5, 'the Islamic date under Butler opens the five choices for today');
+  check(modal() && /Moon sightings/.test(modal().textContent) && rows().length === 12, 'the Islamic date under Butler opens the moon sightings: the last 12 months');
   const today = PA.toISO(new Date());
-  const sel = modal().querySelector('[data-hijri-fix]');
-  sel.value = '1';
-  sel.dispatchEvent(new win.Event('change', { bubbles: true }));
-  check(H.current(today) === 1 && doc.querySelector('#today-date').textContent.includes(H.textOf(today)), 'choosing "a day later" corrects this month, and the sidebar follows');
-  check(JSON.parse(win.localStorage.getItem('pa_hijriFix')).length >= 1, 'saved with the data');
-  const sel2 = modal().querySelector('[data-hijri-fix]');
-  sel2.value = '0';
-  sel2.dispatchEvent(new win.Event('change', { bubbles: true }));
+  const tp = H.parts(today);
+  check(rows()[0].classList.contains('current') && rows()[0].textContent.includes(`${HM[tp.month - 1]} ${tp.year}`), 'this month first');
+  check(rows()[0].querySelectorAll('input[type="radio"]').length === 3 && /As calculateds*moon on the evening of/.test(rows()[0].textContent) && /1 day laters*moon on the evening of/.test(rows()[0].textContent) && /1 day earlier/.test(rows()[0].textContent), 'three evenings to pick: as calculated, a day later, a day earlier');
+  check(/≈ Not set/.test(rows()[0].textContent) && !rows()[0].querySelector('input:checked'), 'not set yet: ≈, nothing picked');
+  const calc = H.uqToISO(tp.year, tp.month, 1);
+  const later = pickIn(rows()[0], /1 day later/);
+  check(H.known(tp.year, tp.month) && H.start(tp.year, tp.month) === later && later > calc, '"1 day later": the month began a day later here, kept');
+  check(doc.querySelector('#today-date').textContent.includes(H.textOf(today)) && !doc.querySelector('#today-date').textContent.includes('≈'), 'the date at the top left follows, without ≈');
+  check(JSON.parse(win.localStorage.getItem('pa_hijriFix')).some((x) => x.id === `hf-${tp.year}-${tp.month}`), 'saved with the data, for both devices');
+  check(modal() && /Set: began/.test(rows()[0].textContent) && rows()[0].querySelector('input:checked')?.value === later, 'the list stays open, showing it set');
+  const pm = rows()[5].dataset.moonRow.split('-').map(Number);
+  const earlier = pickIn(rows()[5], /1 day earlier/);
+  check(H.known(pm[0], pm[1]) && H.start(pm[0], pm[1]) === earlier, 'a past month can be set too');
+  const back = pickIn(rows()[0], /As calculated/);
+  check(back === calc && H.known(tp.year, tp.month) && H.start(tp.year, tp.month) === calc, '"As calculated" is kept as set, not ≈');
   doc.querySelector('#modal [data-action="asset-cancel"]').click();
   check(doc.querySelector('#main [data-action="hijri-today"]'), 'My Day\'s line has it too (the phone\'s way in)');
+  PA.DB.hijriFix = [];
+  changed('hijriFix');
 
   // --- Changing rates ---
   A.setRates({ date: '2026-01-01', gold: { 22: 400000 }, silver: 5000, fx: {} });

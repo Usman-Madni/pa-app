@@ -1,12 +1,13 @@
 // The moon question (1 Dec). From 6 pm on the 29th of an Islamic month Butler asks whether the next month's moon was
-// sighted that evening. Yes: it begins the next day; No: the 30th first, and it begins the day after; Not known yet
-// (or closing the box) asks again in an hour, on this device. The answer is kept as that month's correction in
+// sighted that evening, by opening the moon sightings (11 Dec) with that month on top and marked: sighted, it begins
+// the next day; not sighted, the 30th first and it begins the day after; closed without a pick it asks again in an
+// hour, on this device. The answer is kept as that month's correction in
 // hijriFix (even when it's as calculated), so it's asked once across devices, and every Islamic date follows it. Asked
 // until two days after the 29th; never on a read-only device or for a month corrected by hand. A month after a known
 // one is 29 or 30 days long whatever the calculation says. The Android app gets the evening as a notification time.
 const fs = require('fs');
 const path = require('path');
-const { loadApp, answer, tick, check, done } = require('./helpers');
+const { loadApp, tick, check, done } = require('./helpers');
 
 // The 29th of Sha'ban 1448 by Umm al-Qura, found the way the app's calculation does it.
 const fmt = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { year: 'numeric', month: 'numeric', day: 'numeric', timeZone: 'UTC' });
@@ -28,24 +29,29 @@ const plus = (iso, n) => { const [y, mo, da] = iso.split('-').map(Number); const
   check(M.pending(new Date(local(eve, 17))) === null, 'before 6 pm on the 29th: not yet');
   const q = M.pending(new Date(local(eve, 18, 30)));
   check(q && q.next.month === 9 && q.next.year === 1448 && q.yes === plus(eve, 1) && q.no === plus(eve, 2), 'from 6 pm: whether Ramadan begins tomorrow or the day after');
-  const asked = M.check(new Date(local(eve, 18, 30)));
+  const list = () => doc.querySelector('#modal form[data-form="asset-hijri"]');
+  const choose = (d, w = win) => {
+    const i = w.document.querySelector(`#modal .moon-row.asked input[value="${d}"]`);
+    i.checked = true;
+    i.dispatchEvent(new w.Event('change', { bubbles: true }));
+  };
+  M.check(new Date(local(eve, 18, 30)));
   await tick(0);
-  const box = doc.querySelector('#modal form[data-form="ask"]');
-  check(box && /Was the moon of Ramadan sighted/.test(box.textContent) && box.querySelector('[data-action="ask-other"]')?.textContent === 'No' && /Yes, sighted/.test(box.querySelector('[data-ask-yes]').textContent) && /Not known yet/.test(box.querySelector('[data-action="ask-no"]').textContent), 'it asks: Yes, sighted / No / Not known yet');
-  await answer(win, false); // Not known yet
-  await asked;
-  check(!H.known(1448, 9) && win.localStorage.getItem('dev_moonLater') > Date.now() + 50 * 60000, 'Not known yet: nothing kept, asked again in an hour on this device');
+  const row = list()?.querySelector('.moon-row.asked');
+  check(list() && /Was the moon of Ramadan sighted/.test(list().textContent) && row && /Ramadan 1448/.test(row.textContent) && list().querySelector('.moon-row') === row, 'it opens the moon sightings with Ramadan on top, marked');
+  check(row.querySelector(`input[value="${q.yes}"]`)?.closest('label').textContent.includes('sighted on the 29th') && row.querySelector(`input[value="${q.no}"]`)?.closest('label').textContent.includes('the 30th first'), 'its evenings say which is sighted on the 29th and which has the 30th first');
+  doc.querySelector('#modal [data-action="asset-cancel"]').click();
+  check(!H.known(1448, 9) && win.localStorage.getItem('dev_moonLater') > Date.now() + 50 * 60000, 'closed without a pick: nothing kept, asked again in an hour on this device');
   M.check(new Date(local(eve, 18, 40)));
   await tick(0);
-  check(!doc.querySelector('#modal form[data-form="ask"]'), 'not before then');
+  check(!list(), 'not before then');
   win.localStorage.removeItem('dev_moonLater');
-  const asked2 = M.check(new Date(local(eve, 19)));
+  M.check(new Date(local(eve, 19)));
   await tick(0);
-  doc.querySelector('#modal [data-action="ask-other"]').click(); // No
-  await asked2;
-  check(H.known(1448, 9) && PA.DB.hijriFix.some((f) => f.id === 'hf-1448-9'), 'No: kept as Ramadan\'s correction (in the data, for both devices)');
+  choose(q.no); // not sighted
+  check(H.known(1448, 9) && PA.DB.hijriFix.some((f) => f.id === 'hf-1448-9'), 'not sighted: kept as Ramadan\'s correction (in the data, for both devices)');
   check(H.parts(plus(eve, 1)).day === 30 && H.parts(plus(eve, 1)).month === 8 && H.parts(plus(eve, 2)).day === 1 && H.parts(plus(eve, 2)).month === 9, 'the next day is the 30th of Sha\'ban, and Ramadan begins the day after');
-  check(/Ramadan 1448 begins/.test(doc.querySelector('#toasts').textContent), 'it says when Ramadan begins');
+  check(/Ramadan 1448 began/.test(doc.querySelector('#toasts').textContent), 'it says when Ramadan begins');
   check(M.pending(new Date(local(eve, 20))) === null && M.pending(new Date(local(plus(eve, 1), 10))) === null, 'answered: not asked again');
   const sh = H.start(1448, 10);
   const rs = H.start(1448, 9);
@@ -61,10 +67,10 @@ const plus = (iso, n) => { const [y, mo, da] = iso.split('-').map(Number); const
   const H2 = app2.win.eval('Hijri');
   const q2 = M2.pending(new Date(local(plus(eve, 1), 9)));
   check(q2 && q2.eve === eve, 'missed on the evening: asked the next day about the same evening');
-  const a2 = M2.check(new Date(local(plus(eve, 1), 9)));
-  await answer(app2.win, true);
-  await a2;
-  check(H2.known(1448, 9) && H2.parts(plus(eve, 1)).day === 1 && H2.parts(plus(eve, 1)).month === 9, 'Yes: Ramadan began the day after the 29th');
+  M2.check(new Date(local(plus(eve, 1), 9)));
+  await tick(0);
+  choose(q2.yes, app2.win);
+  check(H2.known(1448, 9) && H2.parts(plus(eve, 1)).day === 1 && H2.parts(plus(eve, 1)).month === 9, 'sighted: Ramadan began the day after the 29th');
   check(M2.pending(new Date(local(plus(eve, 3), 9))) === null, 'and three days on it\'s never asked (too late to matter)');
   app2.close();
 
@@ -73,10 +79,9 @@ const plus = (iso, n) => { const [y, mo, da] = iso.split('-').map(Number); const
   await app3.PA.DF.createNew();
   await tick(20);
   const M3 = app3.win.eval('Moon');
-  const a3 = M3.check(new Date(local(eve, 19)));
+  M3.check(new Date(local(eve, 19)));
   await tick(0);
   app3.doc.querySelector('#modal .modal-back').click();
-  await a3;
   check(!app3.win.eval('Hijri').known(1448, 9), 'clicking outside the box: not known yet, nothing kept');
   app3.win.eval('Hijri').setShift(1448, 9, 1);
   check(M3.pending(new Date(local(eve, 19))) === null, 'a month already corrected by hand isn\'t asked');
@@ -85,7 +90,7 @@ const plus = (iso, n) => { const [y, mo, da] = iso.split('-').map(Number); const
   await tick(20);
   await ro.win.eval('Moon').check(new Date(local(eve, 19)));
   await tick(0);
-  check(ro.PA.state.readOnly && !ro.doc.querySelector('#modal form[data-form="ask"]'), 'a read-only device never asks');
+  check(ro.PA.state.readOnly && !ro.doc.querySelector('#modal form[data-form="asset-hijri"]'), 'a read-only device never asks');
   ro.close();
 
   // --- The Android app gets the evening ---

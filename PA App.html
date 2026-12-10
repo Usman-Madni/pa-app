@@ -273,6 +273,18 @@ button:disabled { cursor: not-allowed; }
 [data-amount] { font-variant-numeric: tabular-nums; }
 .hijri-pick { display: flex; flex-direction: column; gap: 4px; flex: 1 1 220px; min-width: 0; }
 .hijri-pick:empty { display: none; }
+.hijri-of { margin: 0; display: flex; align-items: center; gap: 6px; }
+/* Moon sightings (11 Dec): a month a row, its three evenings to pick from */
+.moon-list { display: flex; flex-direction: column; gap: 10px; }
+.moon-row { border: 1px solid var(--border); border-radius: var(--r-md); padding: 8px 12px 10px; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.moon-row legend { padding: 0 4px; }
+.moon-row.current { border-color: var(--text); }
+.moon-row.asked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.moon-state { margin: 0 0 2px; }
+.moon-opt { align-items: flex-start; }
+.moon-when { display: block; color: var(--muted); font-size: var(--t-sm); }
+.moon-tag { margin-left: 6px; color: var(--muted); font-size: var(--t-sm); font-weight: 400; }
+.moon-ask { margin: 0; display: flex; gap: 6px; align-items: flex-start; font-weight: 500; }
 .balance-list { display: flex; flex-direction: column; gap: 6px; }
 .bal-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 10px; align-items: center; font-size: var(--t-sm); }
 .bal-row > span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
@@ -1699,49 +1711,13 @@ const Hijri = {
     return p.year * 12 + p.month < now.year * 12 + now.month;
   },
   approxOf(iso) { return `${this.settled(iso) ? '' : '≈ '}${this.textOf(iso)}`; },
-  // The readings of a day for the "moon sighted here" choice: the month began 2 or 1 days later here, as calculated, or
-  // 1 or 2 days earlier. Each names the months it corrects (`months`): the month the day is in by the calculation and,
-  // when the reading falls in the month before or after, that one too (both began that much later or earlier).
-  choices(iso) {
-    const at = (n) => this.uq(toISO(addDays(parseISO(iso), n)));
-    const u = at(0);
-    const span = (from, to) => { // the months from one reading to another, in order
-      const out = [];
-      for (let m = { year: from.year, month: from.month }; ; m = this.step(m.year, m.month, 1)) {
-        out.push(m);
-        if ((m.year === to.year && m.month === to.month) || out.length > 3) break;
-      }
-      return out;
-    };
-    const label = { 2: '2 days later here', 1: 'a day later here', 0: 'as calculated', '-1': 'a day earlier here', '-2': '2 days earlier here' };
-    return [2, 1, 0, -1, -2].map((s) => {
-      const parts = at(-s);
-      const months = s > 0 ? span(parts, u) : s < 0 ? span(u, parts) : [u];
-      return { shift: s, parts, months, label: label[s] };
-    });
-  },
-  // Choose a reading for a day: clear the corrections of every month its readings touch, then set the chosen one's.
-  choose(iso, shift) {
-    const all = this.choices(iso);
-    const o = all.find((x) => x.shift === shift);
-    if (!o) return null;
-    for (const x of all) for (const m of x.months) this.setShift(m.year, m.month, 0);
-    if (shift) for (const m of o.months) this.setShift(m.year, m.month, shift);
-    return o;
-  },
-  // Which reading a day has now (0 when it's as calculated).
-  current(iso) {
-    const now = this.parts(iso);
-    const o = this.choices(iso).find((x) => x.shift && x.parts.year === now.year && x.parts.month === now.month && x.parts.day === now.day && x.months.every((m) => this.shift(m.year, m.month) === x.shift));
-    return o ? o.shift : 0;
-  },
   // Set (or clear, with 0) a month's correction. The caller saves with changed('hijriFix').
   setShift(hy, hm, shift) {
     const id = `hf-${hy}-${hm}`;
     DB.hijriFix = (DB.hijriFix || []).filter((f) => f.id !== id);
     if (shift) DB.hijriFix.push({ id, hyear: hy, month: hm, shift });
   },
-  // The moon question answered: the month's start here, kept even when it's as calculated (shift 0), so it's known.
+  // A month's start here picked (the moon sightings): kept even when it's as calculated (shift 0), so it's known.
   settle(hy, hm, startISO) {
     const shift = Math.round((parseISO(startISO) - parseISO(this.uqToISO(hy, hm, 1))) / 864e5);
     const id = `hf-${hy}-${hm}`;
@@ -1847,10 +1823,10 @@ const IslamicDays = {
 
 // ===================== The moon question =====================
 // (1 Dec) From 6 pm on the 29th of an Islamic month (as it is here) Butler asks whether the next month's moon was
-// sighted that evening: yes, it begins the next day; no, the day after (the 30th first). The answer is kept as that
-// month's correction (Hijri.settle: in hijriFix, shared by both devices, so it's asked once), and every Islamic date
-// follows it. Not known yet asks again in an hour (this device). Asked until two days after the 29th; a month already
-// corrected by hand isn't asked. The Android app also notifies that evening (Digest.forApp: moon).
+// sighted that evening: yes, it begins the next day; no, the day after (the 30th first). Since 11 Dec it asks by opening
+// the moon sightings (MoonList) with that month marked; the pick is kept as that month's correction (Hijri.settle: in
+// hijriFix, shared by both devices, so it's asked once), and every Islamic date follows it. Closed without a pick it
+// asks again in an hour (this device). Asked until two days after the 29th; a month already set isn't asked. The Android app also notifies that evening (Digest.forApp: moon).
 const Moon = {
   EVENING: 18,
   LATER_MS: 60 * 60000,
@@ -1885,29 +1861,63 @@ const Moon = {
   },
   question(q) {
     const name = HIJRI_MONTHS[q.next.month - 1];
-    return `Was the moon of ${name} sighted on the evening of ${fmtDay(q.eve)} (29 ${HIJRI_MONTHS[q.month.month - 1]})? Yes: ${name} begins ${fmtDay(q.yes)}. No: the 30th first, and ${name} begins ${fmtDay(q.no)}.`;
+    return `Was the moon of ${name} sighted on the evening of ${fmtDay(q.eve)} (29 ${HIJRI_MONTHS[q.month.month - 1]})? Pick it under ${name} below.`;
   },
-  answer(q, sighted) {
-    Hijri.settle(q.next.year, q.next.month, sighted ? q.yes : q.no);
-    changed('hijriFix');
-    render();
-    return `${HIJRI_MONTHS[q.next.month - 1]} ${q.next.year} begins ${fmtDay(sighted ? q.yes : q.no)}${sighted ? '' : ` (the 30th of ${HIJRI_MONTHS[q.month.month - 1]} first)`}`;
-  },
-  asking: false,
-  // Asked when the app can change things and nothing else is open; Not known yet (or closing it) waits an hour here.
-  async check(now = new Date()) {
-    if (HIDDEN || state.readOnly || this.asking || asking || $('#modal').innerHTML.trim()) return;
+  // (11 Dec) Asked by opening the moon sightings with the month marked, when the app can change things and nothing else
+  // is open. Closed without picking it is "not known yet": asked again in an hour, on this device (never taken as No).
+  check(now = new Date()) {
+    if (HIDDEN || state.readOnly || asking || $('#modal').innerHTML.trim()) return;
     if (Date.now() < device.get('moonLater', 0)) return;
     const q = this.pending(now);
     if (!q) return;
-    this.asking = true;
-    try {
-      // Yes / No / Not known yet; Esc or a click outside is "not known yet" too (never taken as No)
-      const pick = await ask(this.question(q), { yes: 'Yes, sighted', no: 'Not known yet', other: 'No' });
-      if (pick === true || pick === 'other') { if (!state.readOnly && !Hijri.known(q.next.year, q.next.month)) toast(this.answer(q, pick === true)); } else device.set('moonLater', Date.now() + this.LATER_MS);
-    } finally { this.asking = false; }
+    device.set('moonLater', Date.now() + this.LATER_MS);
+    openAssetForm('hijri', { ask: q });
   },
 };
+
+// ===================== Moon sightings (11 Dec) =====================
+// One list, opened only from the Islamic date at the top left (and by the 29th's question): the last 12 Islamic months,
+// this one first (and the next one on top while it's being asked). Each month offers the evening the moon was seen:
+// as calculated, a day later or a day earlier (and the day it began now, if it's none of those). Picking one keeps it
+// as that month's correction (Hijri.settle: known, even when as calculated), and every Islamic date in it follows:
+// holidays, tasks and events set by the Islamic calendar, zakat days (a done zakat record stays frozen).
+const MoonList = {
+  MONTHS: 12,
+  rows(now = new Date(), ask = null) {
+    const p = Hijri.parts(toISO(now));
+    const months = [];
+    if (ask && !(ask.next.year === p.year && ask.next.month === p.month)) months.push({ ...ask.next, asked: true });
+    for (let i = 0; i < this.MONTHS; i++) {
+      const m = Hijri.step(p.year, p.month, -i);
+      months.push({ ...m, current: i === 0, asked: !!ask && ask.next.year === m.year && ask.next.month === m.month });
+    }
+    return months.map((m) => {
+      const start = Hijri.start(m.year, m.month);
+      const uq = Hijri.uqToISO(m.year, m.month, 1);
+      const nx = Hijri.step(m.year, m.month, 1);
+      const nextStart = Hijri.start(nx.year, nx.month);
+      const days = Math.round((parseISO(nextStart) - parseISO(start)) / 864e5);
+      const name = (s) => ({ 0: 'As calculated', 1: '1 day later', '-1': '1 day earlier' }[s] || (s > 0 ? `${s} days later` : `${-s} days earlier`));
+      const starts = [0, 1, -1].map((s) => toISO(addDays(parseISO(uq), s)));
+      if (ask && m.asked) for (const d of [ask.yes, ask.no]) if (!starts.includes(d)) starts.push(d);
+      if (!starts.includes(start)) starts.push(start);
+      const options = starts.map((s) => {
+        const shift = Math.round((parseISO(s) - parseISO(uq)) / 864e5);
+        const note = ask && m.asked ? (s === ask.yes ? 'sighted on the 29th' : s === ask.no ? 'not sighted: the 30th first' : '') : '';
+        return { start: s, eve: toISO(addDays(parseISO(s), -1)), shift, label: name(shift), note };
+      }).sort((a, b) => Math.abs(a.shift) - Math.abs(b.shift) || b.shift - a.shift);
+      return { ...m, start, known: Hijri.known(m.year, m.month), days: m.current && !Hijri.known(nx.year, nx.month) ? 0 : days, options };
+    });
+  },
+  // A month's start picked: kept for both devices, and said.
+  pick(year, month, start) {
+    if (state.readOnly) return;
+    Hijri.settle(year, month, start);
+    changed('hijriFix');
+    toast(`${HIJRI_MONTHS[month - 1]} ${year} began ${fmtDay(start)}: dates in it follow`);
+  },
+};
+window.MoonList = MoonList;
 
 // ===================== Zakat =====================
 // One record per person per zakat year, dated their zakat day: what they had that day (their share of each asset,
@@ -2833,16 +2843,10 @@ document.addEventListener('input', (e) => {
 });
 // An Islamic date with the normal one after it: "15th Sha'ban 1447 (Tue, Feb 3, 2026)".
 const bothDates = (iso) => `${Hijri.textOf(iso)} (${fmtDate(iso)})`;
-// Beside a date box: the Islamic date it is, and a choice for when the moon was sighted a day later or earlier here
-// (it corrects that month everywhere in Butler). `input` is the date box's name; the pick follows it as it changes.
+// Beside a date box: the Islamic date it is (≈ while its month isn't set), following the box as it changes. A month is
+// corrected only in the moon sightings, from the Islamic date at the top left (11 Dec). `input` is the date box's name.
 function hijriPick(iso, input) {
-  if (!iso) return `<div class="hijri-pick" data-hijri-for="${esc(input)}"></div>`;
-  const opts = Hijri.choices(iso);
-  const cur = opts.find((o) => o.shift === Hijri.current(iso));
-  return `<div class="hijri-pick" data-hijri-for="${esc(input)}">
-    <label class="field">Islamic date<select class="input" data-hijri-fix data-date="${esc(iso)}">${opts.map((o) => `<option value="${o.shift}" ${o === cur ? 'selected' : ''}>${esc(Hijri.text(o.parts.year, o.parts.month, o.parts.day))}${o.shift ? ` (moon sighted ${o.label})` : ' (as calculated)'}</option>`).join('')}</select></label>
-    ${cur.shift ? `<p class="meta" style="margin:0">${esc(cur.months.map((m) => `${HIJRI_MONTHS[m.month - 1]} ${m.year}`).join(' and '))} began ${esc(cur.label)}: every date in ${cur.months.length > 1 ? 'them' : 'that month'} follows it.</p>` : ''}
-  </div>`;
+  return `<div class="hijri-pick" data-hijri-for="${esc(input)}">${iso ? `<p class="meta hijri-of">${ic('moon', 'sm')} ${esc(Hijri.approxOf(iso))}</p>` : ''}</div>`;
 }
 const fmtTola = (n) => `${(Math.round(n * 100) / 100).toLocaleString('en-IN')} tola`;
 // Gold or silver's weight in the unit it was typed in, the other after it: "2 tola (23.4 g)".
@@ -3063,7 +3067,7 @@ const SCHEMA = {
   notes: { label: 'Notes', kind: 'entry', fields: [['title', 'Title', 'text'], ['body', 'Text', 'text', false], ['people', 'Whose', 'people']] },
   bills: { label: 'Bills', kind: 'entry', open: 'bill', fields: [
     ['month', 'Month', 'month'], ['utility', 'Connection', 'ref:utilities'], ['units', 'Units', 'num'], ['amount', 'Amount', 'money'], ['credit', 'Credit', 'money'], ['date', 'Paid on', 'date'],
-    ['period', 'Period', 'text', false], ['split', 'Split by what it fuels', 'list'], ['task', 'Task', 'ref:tasks', false], ['note', 'Note', 'text'], ['attachments', 'Files', 'list']] },
+    ['period', 'Period', 'text', false], ['kind', 'Kind (service: a servicing bill)', 'text'], ['split', 'Split by what it fuels', 'list'], ['task', 'Task', 'ref:tasks', false], ['note', 'Note', 'text'], ['attachments', 'Files', 'list']] },
   upkeep: { label: 'Upkeep log', kind: 'entry', open: 'upkeep', fields: [
     ['date', 'Date', 'date'], ['asset', 'For', 'ref:assets'], ['type', 'Type', 'text'], ['item', 'Item', 'text'], ['cost', 'Cost', 'money'], ['vendor', 'Vendor', 'text'], ['km', 'Km', 'num'],
     ['qty', 'How many', 'num', false], ['notes', 'Notes', 'text', false], ['attachments', 'Files', 'list'], ['bill', 'On the fuel bill', 'ref:bills', false], ['imported', 'Imported', 'bool', false], ['created', 'Added', 'ms', false]] },
@@ -4732,7 +4736,7 @@ function renderTodayDate() {
   const el = $('#today-date');
   if (!el) return;
   const now = new Date();
-  el.innerHTML = `<span>${esc(now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}</span><button type="button" class="link-btn hijri-today" data-action="hijri-today" title="Moon sighted on a different day here? Correct this month">${esc(Hijri.approxOf(toISO(now)))}</button>`;
+  el.innerHTML = `<span>${esc(now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}</span><button type="button" class="link-btn hijri-today" data-action="hijri-today" title="Moon sightings: when each Islamic month began here">${esc(Hijri.approxOf(toISO(now)))}</button>`;
 }
 
 // Status bits only — safe to call while the user is typing (doesn't rebuild the page).
@@ -5486,7 +5490,7 @@ function renderToday() {
   const nothing = !p.late.length && !p.timed.length && !p.anyTime.length && !p.doneToday.length;
   return `
     <div class="page-head">
-      <div><h1>My Day</h1><p class="sub">${greet}. ${now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}, <button type="button" class="link-btn hijri-today" data-action="hijri-today" title="Moon sighted on a different day here? Correct this month">${esc(Hijri.approxOf(toISO(now)))}</button>${[...IslamicDays.on(toISO(now)), ...Events.on(toISO(now)).filter((o) => o.kind === 'holiday').map((o) => o.e.title)].map((h) => `, <span class="ev-holiday-t">${esc(h)}</span>`).join('')}. ${summary}${lateNote}.</p></div>
+      <div><h1>My Day</h1><p class="sub">${greet}. ${now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}, <button type="button" class="link-btn hijri-today" data-action="hijri-today" title="Moon sightings: when each Islamic month began here">${esc(Hijri.approxOf(toISO(now)))}</button>${[...IslamicDays.on(toISO(now)), ...Events.on(toISO(now)).filter((o) => o.kind === 'holiday').map((o) => o.e.title)].map((h) => `, <span class="ev-holiday-t">${esc(h)}</span>`).join('')}. ${summary}${lateNote}.</p></div>
       <div class="row page-actions"><button class="btn primary edit-only" data-action="new-task" title="Add a task and fill in its details" aria-label="Add a task">${ic('plus', 'sm')}Task</button></div>
     </div>
     ${unloggedBanners(Upkeep.unlogged(Assets.list(People.viewing())))}
@@ -8006,6 +8010,7 @@ const Utilities = {
     let rest = 0;
     let upkeep = 0;
     for (const b of this.bills(c).filter((x) => Number(this.monthOf(x).slice(0, 4)) === year)) {
+      if (this.isService(b)) { upkeep += Number(b.amount) || 0; continue; } // all of a servicing bill is upkeep
       const up = this.upkeepSum(b);
       upkeep += up;
       let inSplit = up;
@@ -8119,11 +8124,14 @@ const Utilities = {
     const up = this.upkeepSum(b); // upkeep on a fuel bill isn't fuel: the price a litre leaves it out
     return { units, amount, credit, eff, upkeep: up, rate: units ? (amount - up) / units : null, effRate: units ? (eff - up) / units : null };
   }, // the month a bill is for (bills from before: the month paid)
-  billOfTask(t) { return (t && DB.bills.find((b) => b.task === t.id)) || null; }, // the bill added from this task, if any
+  billOfTask(t) { return (t && DB.bills.find((b) => b.task === t.id)) || null; },
+  // (11 Dec) A separate servicing bill from the pump (kind 'service'): its upkeep only, no fuel or litres, and it never
+  // stands for the month's bill (status, the bill task). Bills without a kind are the monthly ones.
+  isService(b) { return !!b && b.kind === 'service'; }, // the bill added from this task, if any
   bills(c) { return DB.bills.filter((b) => b.utility === c.id).sort((a, b) => this.monthOf(b).localeCompare(this.monthOf(a)) || (b.date || '').localeCompare(a.date || '')); },
   addBill(data) {
     const month = data.month || ymOf(data.date || todayISO());
-    const b = { id: uid(), utility: data.utility, month, date: data.date || '', period: data.period || ymLabel(month), amount: Number(data.amount) || 0, units: Number(data.units) || 0, credit: Number(data.credit) || 0, split: data.split || [], task: data.task || '', note: data.note || '' };
+    const b = { id: uid(), utility: data.utility, month, date: data.date || '', period: data.period || ymLabel(month), amount: Number(data.amount) || 0, units: Number(data.units) || 0, credit: Number(data.credit) || 0, split: data.split || [], task: data.task || '', note: data.note || '', ...(data.kind === 'service' ? { kind: 'service' } : {}) };
     DB.bills.push(b);
     return b;
   },
@@ -8165,9 +8173,10 @@ const Utilities = {
   },
   // This month for a connection: paid (a bill dated this month), due (its task this month or overdue), or nothing yet.
   status(c, today = todayISO()) {
-    const unpaid = this.bills(c).find((b) => !b.date);
+    const monthly = this.bills(c).filter((b) => !this.isService(b));
+    const unpaid = monthly.find((b) => !b.date);
     if (unpaid) return { state: 'unpaid', bill: unpaid };
-    const bill = this.bills(c).find((b) => b.date && b.date.slice(0, 7) === today.slice(0, 7));
+    const bill = monthly.find((b) => b.date && b.date.slice(0, 7) === today.slice(0, 7));
     if (bill) return { state: 'paid', bill };
     const t = this.openTask(c);
     if (t && t.due && t.due.slice(0, 7) <= today.slice(0, 7)) return { state: t.due.slice(0, 10) < today ? 'late' : 'due', task: t };
@@ -8300,17 +8309,25 @@ function utilityCard(c) {
     </div>`;
 }
 // A fuel bill's "Upkeep on this bill": the cars' upkeep with no cost yet (logged, or ticked and not logged) from the
-// bill's month and the one before, and what's already on it, each with a Cost; and one row for something else (a wash).
-function billUpkeepBox(c, b, month) {
+// bill's month and the one before, and what's already on it, each with a Cost; and rows for something else (a wash),
+// + another adding more (11 Dec). A servicing bill (service) has only this.
+function billUpkeepBox(c, b, month, service = false) {
   const cars = (c.cars || []).map((id) => DB.assets.find((a) => a.id === id)).filter((a) => a && (!a.closed || a.closed >= `${month}-01`));
   if (!cars.length) return '';
   const list = Utilities.billUpkeep(c, b, month);
   const items = [...new Set(cars.flatMap((a) => [...(a.plan || []).map((p) => p.item), ...Upkeep.used('item', a.id)]))];
-  return `<fieldset class="owner-box" data-bill-upkeep><legend>Upkeep on this bill <span class="meta">(optional: what each cost)</span></legend>
+  return `<fieldset class="owner-box" data-bill-upkeep><legend>${service ? 'What the bill covers' : 'Upkeep on this bill'} <span class="meta">(${service ? 'each with what it cost' : 'optional: what each cost'})</span></legend>
     ${list.map((x) => `<div class="bu-row"><span class="bu-what">${ic('tool', 'sm')}<span>${esc(x.item)}<span class="meta">${esc(x.a.name)}, ${esc(shortDate(x.date))}${x.job ? ', ticked, not logged' : ''}</span></span></span><label class="field">Cost<input class="input" ${amountAttrs(x.cost || '')} name="bu-${esc(x.key)}-cost"></label></div>`).join('')}
-    ${list.length ? '<p class="meta" style="margin:4px 0 0">Something else on the bill (a wash, say):</p>' : ''}
-    <div class="bu-row bu-new"><label class="field">Car<select class="input" name="bu-new-car">${cars.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</select></label><label class="field bu-item">Item<input class="input" name="bu-new-item" list="bu-items" maxlength="80" placeholder="e.g. Car wash"><datalist id="bu-items">${items.slice(0, 60).map((x) => `<option value="${esc(x)}">`).join('')}</datalist></label><label class="field">Cost<input class="input" ${amountAttrs('')} name="bu-new-cost"></label></div>
+    ${list.length ? `<p class="meta" style="margin:4px 0 0">${service ? 'Not logged yet' : 'Something else on the bill'} (a wash, say):</p>` : ''}
+    ${billNewRow(cars, '')}
+    <datalist id="bu-items">${items.slice(0, 60).map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+    <button type="button" class="link-btn edit-only" data-action="bu-add-row">${ic('plus', 'sm')}Another</button>
     <p class="meta" style="margin:0">${list.length ? 'Listed: upkeep from this month and the one before with no cost yet. ' : ''}A cost puts it on this bill and in the car's upkeep log; jobs ticked but not logged are logged. Left empty above, the bill adds these in.</p></fieldset>`;
+}
+// One "something else" row: n '' for the first (bu-new-car / -item / -cost), then 1, 2… (bu-new-1-car…).
+function billNewRow(cars, n) {
+  const k = n === '' ? 'bu-new' : `bu-new-${n}`;
+  return `<div class="bu-row bu-new" data-bu-new="${n}"><label class="field">Car<select class="input" name="${k}-car">${cars.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</select></label><label class="field bu-item">Item<input class="input" name="${k}-item" list="bu-items" maxlength="80" placeholder="e.g. Car wash"></label><label class="field">Cost<input class="input" ${amountAttrs('')} name="${k}-cost"></label></div>`;
 }
 // A fuel bill's parts against the bill, as you type (cars, what else it fuels, upkeep): what they come to, and in
 // amber what isn't split or is more than the bill; litres the same. get(name) reads a box of the pop-up.
@@ -8337,7 +8354,7 @@ function billPartsText(c, get) {
 // Reads the bill pop-up's boxes for billPartsText ('bu*': every upkeep cost typed; the extra row only with its item).
 const billGet = (form) => (n) => {
   const num = (x) => Number(String(x?.value || '').replace(/,/g, '')) || 0;
-  if (n === 'bu*') return [...form.querySelectorAll('[name^="bu-"][name$="-cost"]')].filter((i) => i.name !== 'bu-new-cost' || (form.elements['bu-new-item']?.value || '').trim()).reduce((t, i) => t + num(i), 0);
+  if (n === 'bu*') return [...form.querySelectorAll('[name^="bu-"][name$="-cost"]')].filter((i) => !i.name.startsWith('bu-new') || (form.elements[i.name.replace(/-cost$/, '-item')]?.value || '').trim()).reduce((t, i) => t + num(i), 0);
   return num(form.elements[n]);
 };
 function showBillParts(form, c) {
@@ -8360,7 +8377,7 @@ function billsTable(c, limit = 0) {
   const u = Utilities.unitsLabel(c.type);
   const credit = all.some((b) => Number(b.credit));
   return `<div class="ledger-wrap"><table class="ledger bills"><thead><tr><th>Month</th>${u ? `<th>${esc(u)}</th>` : ''}<th>Bill</th>${credit ? `<th>${esc(Utilities.creditLabel(c.type).replace(' credit', ''))}</th>` : ''}${u ? '<th>Rate</th>' : ''}${credit ? `<th>Effective bill</th>${u ? '<th>Effective rate</th>' : ''}` : ''}<th>Paid on</th></tr></thead><tbody>
-    ${bills.map((b) => { const x = Utilities.figures(b); return `<tr data-action="asset-form" data-form-type="bill" data-id="${esc(b.id)}"><td>${esc(ymLabel(Utilities.monthOf(b)))}${Utilities.billFiles(b).length ? ` ${ic('paperclip', 'sm')}` : ''}</td>${u ? `<td>${x.units ? x.units.toLocaleString('en-IN') : ''}</td>` : ''}<td>${rupees(x.amount)}</td>${credit ? `<td>${x.credit ? rupees(x.credit) : ''}</td>` : ''}${u ? `<td>${perUnit(x.rate)}</td>` : ''}${credit ? `<td>${rupees(x.eff)}</td>${u ? `<td>${perUnit(x.effRate)}</td>` : ''}` : ''}<td>${b.date ? esc(shortDate(b.date)) : '<span class="pill zk-left">Unpaid</span>'}</td></tr>`; }).join('')}
+    ${bills.map((b) => { const x = Utilities.figures(b); return `<tr data-action="asset-form" data-form-type="bill" data-id="${esc(b.id)}"><td>${Utilities.isService(b) ? `${esc(shortDate(b.date || Utilities.monthOf(b) + '-01'))} <span class="pill">${ic('tool', 'sm')}Servicing</span>` : esc(ymLabel(Utilities.monthOf(b)))}${Utilities.billFiles(b).length ? ` ${ic('paperclip', 'sm')}` : ''}</td>${u ? `<td>${x.units ? x.units.toLocaleString('en-IN') : ''}</td>` : ''}<td>${rupees(x.amount)}</td>${credit ? `<td>${x.credit ? rupees(x.credit) : ''}</td>` : ''}${u ? `<td>${perUnit(x.rate)}</td>` : ''}${credit ? `<td>${rupees(x.eff)}</td>${u ? `<td>${perUnit(x.effRate)}</td>` : ''}` : ''}<td>${b.date ? esc(shortDate(b.date)) : '<span class="pill zk-left">Unpaid</span>'}</td></tr>`; }).join('')}
     </tbody>${limit && all.length > limit ? '' : (() => { const t = bills.map((b) => Utilities.figures(b)).reduce((a, x) => ({ units: a.units + x.units, amount: a.amount + x.amount, credit: a.credit + x.credit, eff: a.eff + x.eff, upkeep: a.upkeep + x.upkeep }), { units: 0, amount: 0, credit: 0, eff: 0, upkeep: 0 }); return `<tfoot><tr><td>Total</td>${u ? `<td>${t.units.toLocaleString('en-IN')}</td>` : ''}<td>${rupees(t.amount)}</td>${credit ? `<td>${rupees(t.credit)}</td>` : ''}${u ? `<td>${t.units ? perUnit((t.amount - t.upkeep) / t.units) : ''}</td>` : ''}${credit ? `<td>${rupees(t.eff)}</td>${u ? `<td>${t.units ? perUnit((t.eff - t.upkeep) / t.units) : ''}</td>` : ''}` : ''}<td></td></tr></tfoot>`; })()}</table></div>${limit && all.length > limit ? `<button type="button" class="link-btn" data-action="asset-form" data-form-type="utility" data-id="${esc(c.id)}">All ${all.length} bills</button>` : ''}`;
 }
 // Across the top of a connection's sheet: what it cost, and what you can do.
@@ -9282,9 +9299,30 @@ function drawAssetForm() {
     const c = DB.utilities.find((x) => x.id === (b ? b.utility : f.utility));
     if (!c) return closeAssetForm();
     const t = f.task && DB.tasks.find((x) => x.id === f.task);
-    const last = Utilities.bills(c)[0];
-    const v = b ? { ...b, month: Utilities.monthOf(b), date: b.date || f.paidOn || '' } : { date: f.date || '', month: t && t.due ? Utilities.forMonth(c, ymOf(t.due)) : ymOf(f.date || todayISO()), amount: '', note: '' };
+    const last = Utilities.bills(c).find((x) => !Utilities.isService(x));
+    // (11 Dec) A fuel connection's new bill (not from its task) is the monthly one or a separate servicing bill
+    const canService = !b && !t && Utilities.isFuel(c) && (c.cars || []).length > 0;
+    const service = b ? Utilities.isService(b) : canService && f.kind === 'service';
+    const v = b ? { ...b, month: Utilities.monthOf(b), date: b.date || f.paidOn || '' } : { date: f.date || (service ? todayISO() : ''), month: t && t.due ? Utilities.forMonth(c, ymOf(t.due)) : ymOf(f.date || todayISO()), amount: '', note: '' };
+    const kinds = canService ? `<div class="tabs" role="tablist" aria-label="Which bill">${[['', 'Monthly fuel bill'], ['service', 'Servicing (a separate bill)']].map(([k, l]) => `<button type="button" class="tab ${(k === 'service') === service ? 'active' : ''}" role="tab" aria-selected="${(k === 'service') === service}" data-action="bill-kind" data-kind="${k}">${l}</button>`).join('')}</div>` : '';
+    if (service) {
+      $('#modal').innerHTML = box(b ? `${c.name}: ${b.period}` : 'A servicing bill from the pump', `
+        ${kinds}
+        <p class="meta" style="margin:0">${esc(c.name)}: a bill of its own for servicing, a wash or parts. It isn't fuel (no litres) and doesn't stand for the month's bill.</p>
+        <label class="field">Bill<input class="input" ${amountAttrs(v.amount)} name="amount" placeholder="Left empty, what it covers added up"></label>
+        ${billUpkeepBox(c, b, ymOf(v.date || todayISO()), true)}
+        <div class="meta bill-parts" data-bill-parts aria-live="polite"></div>
+        <label class="field">Paid on <span class="meta">(leave empty if it isn't paid yet)</span><input class="input" type="date" name="date" value="${esc(v.date)}"></label>
+        <label class="field">Note<input class="input" name="note" value="${esc(v.note || '')}" maxlength="120"></label>
+        ${b ? '' : `<label class="field">The bill itself <span class="meta">(optional: a scan or photo, kept in Vault › ${esc(Utilities.folder(c).split('/').join(' › '))})</span><input class="input" type="file" multiple accept="image/*,application/pdf" data-pending-files></label>`}`,
+      b ? '<button type="button" class="btn danger edit-only" data-action="bill-delete" style="margin-right:auto">Delete</button>' : '', 'Save', ro,
+      b ? `<div class="value-history"><div class="meta">The bill itself</div>${Utilities.billFiles(b).map((d) => { const a = d.attachments[0]; return a ? `<div class="vh-row"><button type="button" class="link-btn" data-action="rec-file-open" data-key="docs" data-rec="${esc(d.id)}" data-att="${esc(a.id)}">${fileMark(a, 'docs', d)} ${esc(a.name)}</button><span class="meta">${fmtSize(a.size)}</span><button type="button" class="icon-btn edit-only" data-action="plain-remove" data-id="${esc(d.id)}" aria-label="Delete" title="Delete">${ic('x', 'sm')}</button></div>` : ''; }).join('')}<div class="row edit-only"><label class="btn small">${ic('paperclip', 'sm')}Add file<input type="file" multiple data-input="bill-files" data-id="${esc(b.id)}" hidden></label>${state.phone ? `<label class="btn small">${ic('camera', 'sm')}Take photo<input type="file" accept="image/*" capture="environment" data-input="bill-files" data-id="${esc(b.id)}" hidden></label>` : ''}</div></div>` : '');
+      showBillParts($('#modal form[data-form="asset-bill"]'), c);
+      $('#modal input[name="amount"]')?.focus();
+      return;
+    }
     $('#modal').innerHTML = box(b ? `${c.name}: ${b.period}` : `What did the ${c.type.toLowerCase()} bill come to?`, `
+      ${kinds}
       <p class="meta" style="margin:0">${esc(c.name)}${last && !b ? `. Last one: ${rupees(last.amount)} (${esc(last.period)})` : ''}</p>
       ${b && f.paidOn && !b.date ? '<p class="banner" style="margin:0" data-paid-on-tick>Paid? Paid on is the day you ticked its task. Save to mark it paid.</p>' : ''}
       <div class="row">
@@ -9423,13 +9461,20 @@ function drawAssetForm() {
     $('#modal [name="km"]')?.focus();
     return;
   }
-  if (f.type === 'hijri') { // today's Islamic date, from the sidebar or My Day: correct this month if the moon was sighted on another day
-    const today = todayISO();
-    $('#modal').innerHTML = box('Today\'s Islamic date', `
-      <input type="hidden" name="date" value="${esc(today)}">
-      <p class="meta" style="margin:0">${esc(fmtDate(today))}. Butler works Islamic dates out from the Umm al-Qura calendar. If the month began on a different day here, pick today's date as it is here: the whole month follows, everywhere in Butler and on both devices.</p>
-      ${hijriPick(today, 'date')}`, '', '');
-    $('#modal select')?.focus();
+  if (f.type === 'hijri') { // (11 Dec) the moon sightings, from the Islamic date at the top left (and the 29th's question)
+    const ro = state.readOnly;
+    const rows = MoonList.rows(new Date(), f.ask);
+    $('#modal').innerHTML = box('Moon sightings', `
+      <p class="meta" style="margin:0">When each Islamic month began here. Butler works it out from the Umm al-Qura calendar (≈) until you pick the evening the moon was sighted; every Islamic date in that month follows, on both devices.${ro ? ' Read-only here: sign in to change them.' : ''}</p>
+      ${f.ask ? `<p class="moon-ask">${ic('moon', 'sm')} ${esc(Moon.question(f.ask))}</p>` : ''}
+      <div class="moon-list">${rows.map((r) => `
+        <fieldset class="moon-row${r.asked ? ' asked' : ''}${r.current ? ' current' : ''}" data-moon-row="${r.year}-${r.month}">
+          <legend><b>${esc(HIJRI_MONTHS[r.month - 1])} ${r.year}</b>${r.current ? ' <span class="moon-tag">this month</span>' : ''}${r.asked ? ' <span class="moon-tag">asked now</span>' : ''}</legend>
+          <p class="meta moon-state">${r.known ? `Set: began ${esc(fmtDay(r.start))}` : `≈ Not set: began ${esc(fmtDay(r.start))} by the calculation`}${r.days ? `, ${r.days} days${r.days < 29 || r.days > 30 ? ' (check this: a month is 29 or 30 days)' : ''}` : ''}</p>
+          ${r.options.map((o) => `<label class="check-line moon-opt"><input type="radio" name="moon-${r.year}-${r.month}" value="${esc(o.start)}" data-moon="${r.year}-${r.month}" ${r.known && o.start === r.start ? 'checked' : ''} ${ro ? 'disabled' : ''}>
+            <span><b>${esc(o.label)}</b><span class="moon-when">moon on the evening of ${esc(fmtDay(o.eve))}, began ${esc(fmtDay(o.start))}${o.note ? ` (${esc(o.note)})` : ''}</span></span></label>`).join('')}
+        </fieldset>`).join('')}</div>`, '', '');
+    ($('#modal .moon-row.asked input') || $('#modal input:checked') || $('#modal input[type="radio"]'))?.focus();
     return;
   }
   if (f.type === 'share') { // the Android app: files or words shared to Butler from another app (Native.received)
@@ -10118,14 +10163,18 @@ function submitAssetForm(type, data) {
       ...(bc ? Utilities.fuels(bc) : []).map((what, i) => ({ what, amount: Number(data[`also-${i}-amount`]) || 0, litres: Number(data[`also-${i}-litres`]) || 0 })),
       ...(b?.split || []).filter((x) => x.what && !Utilities.fuels(bc || {}).some((w) => sameName(w, x.what))), // no longer listed: kept as it was
     ].filter((x) => x.amount || x.litres || x.km);
-    const month = data.month || ymOf(data.date || todayISO());
+    const service = b ? Utilities.isService(b) : f.kind === 'service' && !f.task && Utilities.isFuel(bc || {}); // (11 Dec) a separate servicing bill
+    const month = service ? ymOf(data.date || todayISO()) : data.month || ymOf(data.date || todayISO());
     // Upkeep on a fuel bill: a cost typed puts that item on the bill (what was offered when the pop-up opened, by the
-    // month it showed), plus one more typed in the Something else row
+    // month it showed), plus those typed in the Something else rows (+ Another)
     const shownMonth = b ? Utilities.monthOf(b) : month;
     const ups = bc ? Utilities.billUpkeep(bc, b, shownMonth).map((u) => ({ u, cost: Number(data[`bu-${u.key}-cost`]) || 0 })) : [];
-    const newCar = bc && (bc.cars || []).includes(data['bu-new-car']) && DB.assets.find((a) => a.id === data['bu-new-car']);
-    const extra = newCar && (data['bu-new-item'] || '').trim() && Number(data['bu-new-cost']) > 0 ? { a: newCar, item: data['bu-new-item'].trim(), cost: Number(data['bu-new-cost']) } : null;
-    const upSum = ups.reduce((t, x) => t + x.cost, 0) + (extra ? extra.cost : 0);
+    const extras = Object.keys(data).filter((k) => /^bu-new(-\d+)?-item$/.test(k)).map((k) => {
+      const p = k.replace(/-item$/, '');
+      const car = bc && (bc.cars || []).includes(data[`${p}-car`]) && DB.assets.find((a) => a.id === data[`${p}-car`]);
+      return car && (data[k] || '').trim() && Number(data[`${p}-cost`]) > 0 ? { a: car, item: data[k].trim(), cost: Number(data[`${p}-cost`]) } : null;
+    }).filter(Boolean);
+    const upSum = ups.reduce((t, x) => t + x.cost, 0) + extras.reduce((t, x) => t + x.cost, 0);
     // A bill typed in that its parts (cars, what else it fuels, upkeep) don't add up to: ask before saving (agreed
     // 26 Nov, either way round). Fix it puts the pop-up back as typed.
     const parts = split.reduce((t, x) => t + x.amount, 0) + upSum;
@@ -10142,14 +10191,14 @@ function submitAssetForm(type, data) {
     delete f.partsOk;
     if (!data.amount && (split.length || upSum)) { data.amount = split.reduce((t, x) => t + x.amount, 0) + upSum; if (!data.units) data.units = split.reduce((t, x) => t + x.litres, 0); }
     if (!b && (data.amount === '' || data.amount == null || data.amount === 0)) { closeAssetForm(); return; } // skipped
-    const fields = { split, amount: Number(data.amount) || 0, units: Number(data.units) || 0, credit: Number(data.credit) || 0, date: data.date || '', month, period: ymLabel(month), note: (data.note || '').trim() };
+    const fields = { split, amount: Number(data.amount) || 0, units: Number(data.units) || 0, credit: Number(data.credit) || 0, date: data.date || '', month, period: service ? `Servicing ${shortDate(data.date || todayISO())}` : ymLabel(month), note: (data.note || '').trim(), ...(service ? { kind: 'service' } : {}) };
     const pending = [...($('#modal [data-pending-files]')?.files || [])];
     let saved = b;
     if (b) Object.assign(b, fields); else saved = Utilities.addBill({ ...fields, utility: f.utility, task: f.task || '' });
     changed('bills');
     const billTask = !b && f.task && DB.tasks.find((x) => x.id === f.task);
     if (billTask) Utilities.takeTaskFiles(saved, billTask, new Set(Object.keys(data).filter((k) => k.startsWith('tf-') && data[k] === 'on').map((k) => k.slice(3)))); // ticked: on the bill; unticked: left on the task
-    if (ups.length || extra) {
+    if (ups.length || extras.length) {
       const when = fields.date || todayISO();
       const vendor = bc.provider || bc.name;
       for (const { u, cost } of ups) {
@@ -10160,14 +10209,14 @@ function submitAssetForm(type, data) {
           e.bill = saved.id;
         }
       }
-      if (extra) { const e = Upkeep.add({ asset: extra.a.id, date: when, type: (extra.a.plan || []).some((p) => Upkeep.same(p.item, extra.item)) ? 'service' : 'other', item: extra.item, cost: extra.cost, vendor }); e.bill = saved.id; }
+      for (const extra of extras) { const e = Upkeep.add({ asset: extra.a.id, date: when, type: (extra.a.plan || []).some((p) => Upkeep.same(p.item, extra.item)) ? 'service' : 'other', item: extra.item, cost: extra.cost, vendor }); e.bill = saved.id; }
       changed('upkeep');
       upkeepTasks(); // a job logged here starts its next round
     }
     for (const x of split) { const car = DB.assets.find((a) => a.id === x.car); if (car && x.km) { Upkeep.addReading(car, fields.date || todayISO(), x.km); changed('assets'); } } // the reading counts for the car too
     const stay = () => { if (state.assetForm && state.assetForm.type === 'bill' && state.assetForm.id === saved.id) renderAssetForm(); };
     if (pending.length) Utilities.addBillFiles(saved, pending).then((made) => { if (made.length) toast(`Kept ${plural(made.length, 'file')} with the bill`); stay(); render(); });
-    toast(`Saved ${rupees(fields.amount - fields.credit)} for ${fields.period}${fields.date ? '' : ', not paid yet'}`);
+    toast(service ? `Saved the servicing bill, ${rupees(fields.amount)}${fields.date ? '' : ', not paid yet'}` : `Saved ${rupees(fields.amount - fields.credit)} for ${fields.period}${fields.date ? '' : ', not paid yet'}`);
     if (b) closeAssetForm(); else { state.assetForm = { type: 'bill', id: saved.id }; renderAssetForm(); } // a new one stays open: its file, or Add file
     render();
     return;
@@ -12155,7 +12204,7 @@ function checkReminders() {
 
 // ===================== Events =====================
 const EDIT_ACTIONS = new Set([
-  'qa-mic', 'toggle-task', 'delete-task', 'undo-delete', 'select-mode', 'select-cancel', 'select-task', 'select-all', 'bulk-done', 'bulk-delete', 'trash-restore', 'trash-forget', 'trash-empty', 'clear-done', 'delete-event', 'new-note', 'delete-note',
+  'qa-mic', 'bill-kind', 'bu-add-row', 'toggle-task', 'delete-task', 'undo-delete', 'select-mode', 'select-cancel', 'select-task', 'select-all', 'bulk-done', 'bulk-delete', 'trash-restore', 'trash-forget', 'trash-empty', 'clear-done', 'delete-event', 'new-note', 'delete-note',
   'toggle-myday', 'task-add-bill', 'rem-alarm', 'ev-delete-picked', 'toggle-step', 'delete-step', 'promote-step',
   'toggle-label', 'rename-bucket', 'delete-bucket', 'bucket-left', 'bucket-right', 'rename-label', 'delete-label',
   'repeat-day', 'at-folder', 'at-reconnect', 'at-tidy', 'remove-attach', 'board-add', 'clear-time',
@@ -12534,6 +12583,23 @@ document.addEventListener('click', (e) => {
       closeAssetForm();
       Trash.discard([['utilities', c], ['bills', DB.bills.filter((b) => b.utility === c.id)], ['tasks', Utilities.tasksOf(c).filter((t) => !t.done)]], `"${c.name}"`);
       utilityTasks();
+      break;
+    }
+    case 'bill-kind': { // (11 Dec) a fuel connection's new bill: the monthly one or a separate servicing bill
+      if (state.assetForm?.type !== 'bill' || state.assetForm.id) break;
+      state.assetForm.kind = btn.dataset.kind || '';
+      renderAssetForm();
+      break;
+    }
+    case 'bu-add-row': { // another "something else" row on a bill's upkeep
+      const box = btn.closest('[data-bill-upkeep]');
+      const rows = box ? [...box.querySelectorAll('[data-bu-new]')] : [];
+      const c = DB.utilities.find((x) => x.id === (state.assetForm?.id ? DB.bills.find((b) => b.id === state.assetForm.id)?.utility : state.assetForm?.utility));
+      if (!rows.length || !c) break;
+      const n = rows.length;
+      const cars = (c.cars || []).map((id) => DB.assets.find((a) => a.id === id)).filter(Boolean);
+      rows[rows.length - 1].insertAdjacentHTML('afterend', billNewRow(cars, n));
+      box.querySelector(`[name="bu-new-${n}-item"]`)?.focus();
       break;
     }
     case 'bill-delete': {
@@ -13057,7 +13123,8 @@ function musingFormat(kind) {
   try { ta.setSelectionRange(caret, caret); } catch { /* not shown */ }
   ta.dispatchEvent(new Event('input', { bubbles: true }));
 }
-// A date box with an Islamic date beside it: the pick follows the date; choosing a reading corrects that month.
+// A date box with its Islamic date beside it, following the date as it changes (corrections are made only in the moon
+// sightings, from the Islamic date at the top left).
 function redrawHijriPick(form, name) {
   const box = form?.querySelector(`[data-hijri-for="${name}"]`);
   const input = form?.elements[name];
@@ -13066,16 +13133,15 @@ function redrawHijriPick(form, name) {
 document.addEventListener('change', (e) => {
   const form = e.target.form;
   if (form && e.target.name && form.querySelector(`[data-hijri-for="${e.target.name}"]`)) { redrawHijriPick(form, e.target.name); return; }
-  if (!e.target.matches?.('[data-hijri-fix]') || state.readOnly) return;
-  const iso = e.target.dataset.date;
-  const name = e.target.closest('[data-hijri-for]').dataset.hijriFor;
-  const o = Hijri.choose(iso, Number(e.target.value));
-  if (!o) return;
-  changed('hijriFix');
-  toast(o.shift ? `${o.months.map((m) => `${HIJRI_MONTHS[m.month - 1]} ${m.year}`).join(' and ')} began ${o.label}: dates in it follow` : 'Back to the calculated Islamic date');
-  const f = state.assetForm;
-  if (f?.type === 'zakat-make' && form.elements.hyear) { openAssetForm('zakat-make', { person: form.elements.person.value, hyear: form.elements.hyear.value }); render(); return; } // the zakat day moves with its month
-  redrawHijriPick(form, name);
+  // (11 Dec) A month picked in the moon sightings: kept, and the list drawn again where it was (the rest follow it)
+  if (!e.target.matches?.('[data-moon]') || state.readOnly) return;
+  const [y, m] = e.target.dataset.moon.split('-').map(Number);
+  MoonList.pick(y, m, e.target.value);
+  const list = $('#modal .modal') || $('#modal');
+  const top = list ? list.scrollTop : 0;
+  openAssetForm('hijri', { ask: state.assetForm?.ask || null });
+  const again = $('#modal .modal') || $('#modal');
+  if (again) again.scrollTop = top;
   render();
 });
 document.addEventListener('change', (e) => {
