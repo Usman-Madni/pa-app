@@ -33,6 +33,7 @@ public final class Widgets {
     static final String MY_DAY = "myday";
     static final String LIST = "list";
     static final String CALENDAR = "calendar";
+    static final int QUICK_WIDE_DP = 250; // narrower than this, My Day's top row keeps only + and 🎤
 
     private Widgets() {}
 
@@ -137,6 +138,19 @@ public final class Widgets {
             : bucket.isEmpty() ? "Hold this widget to pick a bucket" : "Nothing open in this list");
 
         v.setOnClickPendingIntent(R.id.widget_head, open(c, myDay ? "view=today" : "view=tasks", id * 2));
+        // My Day's top row (round 11): + task, note, event and 🎤, each opening the small quick-add window. On a narrow
+        // widget only + and 🎤 stay (the window can still switch to a note or an event).
+        v.setViewVisibility(R.id.widget_quick, myDay ? View.VISIBLE : View.GONE);
+        if (myDay) {
+            boolean narrow = m.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300) < QUICK_WIDE_DP;
+            v.setViewVisibility(R.id.quick_note, narrow ? View.GONE : View.VISIBLE);
+            v.setViewVisibility(R.id.quick_event, narrow ? View.GONE : View.VISIBLE);
+            int base = 30000 + (id % 400) * 4;
+            v.setOnClickPendingIntent(R.id.quick_task, QuickAddActivity.open(c, "task", base));
+            v.setOnClickPendingIntent(R.id.quick_note, QuickAddActivity.open(c, "note", base + 1));
+            v.setOnClickPendingIntent(R.id.quick_event, QuickAddActivity.open(c, "event", base + 2));
+            v.setOnClickPendingIntent(R.id.quick_voice, QuickAddActivity.open(c, "voice", base + 3));
+        }
         Intent r = new Intent(c, myDay ? MyDayWidget.class : ListWidget.class).setAction(REFRESH);
         v.setOnClickPendingIntent(R.id.widget_refresh, PendingIntent.getBroadcast(c, id * 2, r, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         Intent tpl = new Intent(Intent.ACTION_VIEW);

@@ -27,7 +27,7 @@ import org.json.JSONObject;
 
 public class HiddenRefresh extends JobService {
     static final String PAGE = "https://usman-madni.github.io/pa-app/PA%20App.html?readonly&widgets";
-    static final String AGENT = " ButlerAndroid/10 ButlerHidden";
+    static final String AGENT = " ButlerAndroid/11 ButlerHidden";
     // Far above the numbers WorkManager (the background check) gives its own jobs, which count up from 0.
     static final int NOW = 1112866817;
     static final int EVERY = 1112866818;
@@ -144,30 +144,37 @@ public class HiddenRefresh extends JobService {
         @JavascriptInterface
         public void post(String id, String url, String form) {
             new Thread(() -> {
-                int status = 0;
-                String body = "";
-                try {
-                    HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
-                    h.setRequestMethod("POST");
-                    h.setDoOutput(true);
-                    h.setConnectTimeout(20000);
-                    h.setReadTimeout(20000);
-                    h.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
-                    try (OutputStream o = h.getOutputStream()) { o.write(form.getBytes("UTF-8")); }
-                    status = h.getResponseCode();
-                    InputStream in = status >= 400 ? h.getErrorStream() : h.getInputStream();
-                    if (in != null) {
-                        ByteArrayOutputStream b = new ByteArrayOutputStream();
-                        byte[] buf = new byte[8192];
-                        for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
-                        in.close();
-                        body = b.toString("UTF-8");
-                    }
-                    h.disconnect();
-                } catch (Exception e) { /* status 0: the page treats it as failed */ }
-                final String js = "window.Hidden && Hidden.posted(" + JSONObject.quote(id) + "," + status + "," + JSONObject.quote(body) + ")";
+                String[] r = postForm(url, form);
+                final String js = "window.Hidden && Hidden.posted(" + JSONObject.quote(id) + "," + r[0] + "," + JSONObject.quote(r[1]) + ")";
                 main.post(() -> { if (web != null) web.evaluateJavascript(js, null); });
             }).start();
         }
+    }
+
+    // The form POST itself (here and in the widget's quick add, QuickAddActivity): {status, body}; status "0" when it
+    // failed (the page treats it so). Not on the main thread.
+    static String[] postForm(String url, String form) {
+        int status = 0;
+        String body = "";
+        try {
+            HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+            h.setRequestMethod("POST");
+            h.setDoOutput(true);
+            h.setConnectTimeout(20000);
+            h.setReadTimeout(20000);
+            h.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+            try (OutputStream o = h.getOutputStream()) { o.write(form.getBytes("UTF-8")); }
+            status = h.getResponseCode();
+            InputStream in = status >= 400 ? h.getErrorStream() : h.getInputStream();
+            if (in != null) {
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
+                in.close();
+                body = b.toString("UTF-8");
+            }
+            h.disconnect();
+        } catch (Exception e) { status = 0; }
+        return new String[] { String.valueOf(status), body };
     }
 }

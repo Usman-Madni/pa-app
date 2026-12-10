@@ -40,6 +40,48 @@
                 android:visibility="gone" />
         </LinearLayout>
 
+        <!-- My Day only (round 11): add a task, a note or an event, or say it, in a small window (QuickAddActivity) -->
+        <LinearLayout
+            android:id="@+id/widget_quick"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/quick_task"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:padding="4dp"
+                android:src="@drawable/ic_widget_add"
+                android:contentDescription="Add a task" />
+
+            <ImageView
+                android:id="@+id/quick_note"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:padding="7dp"
+                android:src="@drawable/ic_widget_note"
+                android:contentDescription="Add a note" />
+
+            <ImageView
+                android:id="@+id/quick_event"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:padding="7dp"
+                android:src="@drawable/ic_widget_event"
+                android:contentDescription="Add an event" />
+
+            <ImageView
+                android:id="@+id/quick_voice"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:padding="7dp"
+                android:src="@drawable/ic_widget_mic"
+                android:contentDescription="Say it" />
+        </LinearLayout>
+
         <ImageView
             android:id="@+id/widget_refresh"
             android:layout_width="40dp"

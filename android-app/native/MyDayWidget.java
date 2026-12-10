@@ -15,6 +15,12 @@ public class MyDayWidget extends AppWidgetProvider {
         HiddenRefresh.every(c);
     }
 
+    // Resized: the top row's buttons fit the new width (round 11).
+    @Override
+    public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, android.os.Bundle options) {
+        Widgets.draw(c, m, id, Widgets.MY_DAY);
+    }
+
     @Override
     public void onReceive(Context c, Intent i) {
         if (i != null && Widgets.REFRESH.equals(i.getAction())) { Widgets.refreshNow(c); return; }
