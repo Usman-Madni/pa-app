@@ -281,7 +281,8 @@ button:disabled { cursor: not-allowed; }
 .moon-row.current { border-color: var(--text); }
 .moon-row.asked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .moon-state { margin: 0 0 2px; }
-.moon-opt { align-items: flex-start; }
+.moon-opt { align-items: flex-start; flex-wrap: nowrap; }
+.moon-opt > span { flex: 1; min-width: 0; }
 .moon-when { display: block; color: var(--muted); font-size: var(--t-sm); }
 .moon-tag { margin-left: 6px; color: var(--muted); font-size: var(--t-sm); font-weight: 400; }
 .moon-ask { margin: 0; display: flex; gap: 6px; align-items: flex-start; font-weight: 500; }
@@ -1663,19 +1664,31 @@ const Hijri = {
     if (key !== this.cacheKey) { this.cache.clear(); this.starts = new Map(); this.cacheKey = key; }
   },
   starts: new Map(),
-  // The day a month begins here: as calculated, moved by its correction. One not known itself, after a month that is,
-  // begins 29 or 30 days after it (a month here is never shorter or longer, whatever the calculation says).
-  start(hy, hm) {
+  // The day a month begins here: as calculated, moved by its correction. A month here is always 29 or 30 days, so one
+  // not known itself fits the months around it (11 Dec: both ways): it begins 29 or 30 days after the month before
+  // (`forward`, following a known month however far back, up to two years), and 29 or 30 days before the month after
+  // (following a known month ahead the same way). Where the two disagree, the month after wins.
+  REACH: 24,
+  clampDays(s, base, lo, hi) { const a = toISO(addDays(parseISO(base), lo)); const b = toISO(addDays(parseISO(base), hi)); return s < a ? a : s > b ? b : s; },
+  forward(hy, hm, depth = 0) {
+    const k = `f-${hy}-${hm}`;
+    if (this.starts.has(k)) return this.starts.get(k);
+    let s = toISO(addDays(parseISO(this.uqToISO(hy, hm, 1)), this.shift(hy, hm)));
+    if (!this.known(hy, hm) && depth < this.REACH) {
+      const prev = this.step(hy, hm, -1);
+      s = this.clampDays(s, this.forward(prev.year, prev.month, depth + 1), 29, 30);
+    }
+    this.starts.set(k, s);
+    return s;
+  },
+  start(hy, hm, depth = 0) {
     this.fresh();
     const k = `${hy}-${hm}`;
     if (this.starts.has(k)) return this.starts.get(k);
-    let s = toISO(addDays(parseISO(this.uqToISO(hy, hm, 1)), this.shift(hy, hm)));
-    const prev = this.step(hy, hm, -1);
-    if (!this.known(hy, hm) && this.known(prev.year, prev.month)) {
-      const ps = parseISO(this.start(prev.year, prev.month));
-      const lo = toISO(addDays(ps, 29));
-      const hi = toISO(addDays(ps, 30));
-      if (s < lo) s = lo; else if (s > hi) s = hi;
+    let s = this.forward(hy, hm);
+    if (!this.known(hy, hm) && depth < this.REACH) {
+      const next = this.step(hy, hm, 1);
+      s = this.clampDays(s, this.start(next.year, next.month, depth + 1), -30, -29);
     }
     this.starts.set(k, s);
     return s;
@@ -1891,22 +1904,22 @@ const MoonList = {
       const m = Hijri.step(p.year, p.month, -i);
       months.push({ ...m, current: i === 0, asked: !!ask && ask.next.year === m.year && ask.next.month === m.month });
     }
+    // (11 Dec, second try) Each month's choice is the one made on the 29th evening of the month before it: seen, it
+    // began the next day (the month before had 29 days); not seen, the 30th came first (30 days). So a month can only
+    // ever be 29 or 30 days. A start set some other way (an older correction) is offered as it is.
     return months.map((m) => {
       const start = Hijri.start(m.year, m.month);
-      const uq = Hijri.uqToISO(m.year, m.month, 1);
+      const pv = Hijri.step(m.year, m.month, -1);
+      const prevStart = Hijri.start(pv.year, pv.month);
       const nx = Hijri.step(m.year, m.month, 1);
-      const nextStart = Hijri.start(nx.year, nx.month);
-      const days = Math.round((parseISO(nextStart) - parseISO(start)) / 864e5);
-      const name = (s) => ({ 0: 'As calculated', 1: '1 day later', '-1': '1 day earlier' }[s] || (s > 0 ? `${s} days later` : `${-s} days earlier`));
-      const starts = [0, 1, -1].map((s) => toISO(addDays(parseISO(uq), s)));
-      if (ask && m.asked) for (const d of [ask.yes, ask.no]) if (!starts.includes(d)) starts.push(d);
-      if (!starts.includes(start)) starts.push(start);
-      const options = starts.map((s) => {
-        const shift = Math.round((parseISO(s) - parseISO(uq)) / 864e5);
-        const note = ask && m.asked ? (s === ask.yes ? 'sighted on the 29th' : s === ask.no ? 'not sighted: the 30th first' : '') : '';
-        return { start: s, eve: toISO(addDays(parseISO(s), -1)), shift, label: name(shift), note };
-      }).sort((a, b) => Math.abs(a.shift) - Math.abs(b.shift) || b.shift - a.shift);
-      return { ...m, start, known: Hijri.known(m.year, m.month), days: m.current && !Hijri.known(nx.year, nx.month) ? 0 : days, options };
+      const days = Math.round((parseISO(Hijri.start(nx.year, nx.month)) - parseISO(start)) / 864e5);
+      const day = (n) => toISO(addDays(parseISO(prevStart), n));
+      const options = [
+        { start: day(29), eve: day(28), label: 'Seen on the 29th', note: '' },
+        { start: day(30), eve: day(29), label: 'Not seen: the 30th first', note: '' },
+      ];
+      if (!options.some((o) => o.start === start)) options.push({ start, eve: toISO(addDays(parseISO(start), -1)), label: 'As it is now', note: `${HIJRI_MONTHS[pv.month - 1]} would be ${Math.round((parseISO(start) - parseISO(prevStart)) / 864e5)} days` });
+      return { ...m, start, known: Hijri.known(m.year, m.month), days: m.current && !Hijri.known(nx.year, nx.month) ? 0 : days, prevName: HIJRI_MONTHS[pv.month - 1], options };
     });
   },
   // A month's start picked: kept for both devices, and said.

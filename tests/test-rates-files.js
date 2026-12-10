@@ -1,6 +1,7 @@
 // Moon sightings (11 Dec): the Islamic date under Butler (or My Day's line on the phone) opens the last 12 months, each
-// with three evenings to pick; changing a day's rates (and moving them to another day, which asks before replacing);
-// file names cleaned of what Windows, OneDrive and the browser refuse and cut at a whole word; gold and silver's icons.
+// with two choices as on the 29th evening (seen, or not seen: the 30th first), so a month is always 29 or 30 days;
+// changing a day's rates (and moving them to another day, which asks before replacing); file names cleaned of what Windows,
+// OneDrive and the browser refuse and cut at a whole word; gold and silver's icons.
 const { loadApp, fakeFolder, check, done, submitForm, answer, tick } = require('./helpers');
 
 (async () => {
@@ -25,19 +26,33 @@ const { loadApp, fakeFolder, check, done, submitForm, answer, tick } = require('
   const today = PA.toISO(new Date());
   const tp = H.parts(today);
   check(rows()[0].classList.contains('current') && rows()[0].textContent.includes(`${HM[tp.month - 1]} ${tp.year}`), 'this month first');
-  check(rows()[0].querySelectorAll('input[type="radio"]').length === 3 && /As calculateds*moon on the evening of/.test(rows()[0].textContent) && /1 day laters*moon on the evening of/.test(rows()[0].textContent) && /1 day earlier/.test(rows()[0].textContent), 'three evenings to pick: as calculated, a day later, a day earlier');
+  const days = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
+  const prevOf = (y, m) => (m === 1 ? [y - 1, 12] : [y, m - 1]);
+  const [py, pmo] = prevOf(tp.year, tp.month);
+  const prevStart = H.start(py, pmo);
+  const opts = [...rows()[0].querySelectorAll('input[type="radio"]')];
+  check(opts.length === 2 && /Seen on the 29th\s*moon on the evening of/.test(rows()[0].textContent) && /Not seen: the 30th first\s*moon on the evening of/.test(rows()[0].textContent), 'two choices, as on the 29th evening: seen, or not seen (the 30th first)');
+  check(days(prevStart, opts[0].value) === 29 && days(prevStart, opts[1].value) === 30, 'counted from the month before: it had 29 or 30 days, never 28 or 31');
   check(/≈ Not set/.test(rows()[0].textContent) && !rows()[0].querySelector('input:checked'), 'not set yet: ≈, nothing picked');
-  const calc = H.uqToISO(tp.year, tp.month, 1);
-  const later = pickIn(rows()[0], /1 day later/);
-  check(H.known(tp.year, tp.month) && H.start(tp.year, tp.month) === later && later > calc, '"1 day later": the month began a day later here, kept');
+  const notSeen = pickIn(rows()[0], /Not seen/);
+  check(H.known(tp.year, tp.month) && H.start(tp.year, tp.month) === notSeen && days(H.start(py, pmo), notSeen) === 30, '"Not seen": kept, the month before had 30 days');
   check(doc.querySelector('#today-date').textContent.includes(H.textOf(today)) && !doc.querySelector('#today-date').textContent.includes('≈'), 'the date at the top left follows, without ≈');
   check(JSON.parse(win.localStorage.getItem('pa_hijriFix')).some((x) => x.id === `hf-${tp.year}-${tp.month}`), 'saved with the data, for both devices');
-  check(modal() && /Set: began/.test(rows()[0].textContent) && rows()[0].querySelector('input:checked')?.value === later, 'the list stays open, showing it set');
-  const pm = rows()[5].dataset.moonRow.split('-').map(Number);
-  const earlier = pickIn(rows()[5], /1 day earlier/);
-  check(H.known(pm[0], pm[1]) && H.start(pm[0], pm[1]) === earlier, 'a past month can be set too');
-  const back = pickIn(rows()[0], /As calculated/);
-  check(back === calc && H.known(tp.year, tp.month) && H.start(tp.year, tp.month) === calc, '"As calculated" is kept as set, not ≈');
+  check(modal() && /Set: began/.test(rows()[0].textContent) && rows()[0].querySelector('input:checked')?.value === notSeen, 'the list stays open, showing it set');
+  // A month set later than calculated: the months before it fit (29 or 30 days), never 31
+  // one whose calculated month before had 30 days, so a day later would make that one 31 if it didn't fit
+  const pm = rows().slice(2, 11).map((r) => r.dataset.moonRow.split('-').map(Number)).find(([y, m]) => { const [a, b] = prevOf(y, m); return days(H.uqToISO(a, b, 1), H.uqToISO(y, m, 1)) === 30; });
+  const [p2y, p2m] = prevOf(pm[0], pm[1]);
+  const cal = H.uqToISO(pm[0], pm[1], 1);
+  H.settle(pm[0], pm[1], PA.toISO(new Date(new Date(cal).getTime() + 864e5 + 12 * 3600e3))); // a day later than calculated
+  changed('hijriFix');
+  const len = days(H.start(p2y, p2m), H.start(pm[0], pm[1]));
+  check(len === 29 || len === 30, `a month before one set a day later still has 29 or 30 days (got ${len})`);
+  const all = [...rows()];
+  check(!all.some((r) => /check this/.test(r.textContent)), 'no month in the list is shorter or longer');
+  const pickPast = pickIn(rows()[5], /Seen on the 29th/);
+  const p5 = rows()[5].dataset.moonRow.split('-').map(Number);
+  check(H.known(p5[0], p5[1]) && H.start(p5[0], p5[1]) === pickPast, 'a past month can be set too');
   doc.querySelector('#modal [data-action="asset-cancel"]').click();
   check(doc.querySelector('#main [data-action="hijri-today"]'), 'My Day\'s line has it too (the phone\'s way in)');
   PA.DB.hijriFix = [];

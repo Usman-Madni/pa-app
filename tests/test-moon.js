@@ -39,7 +39,7 @@ const plus = (iso, n) => { const [y, mo, da] = iso.split('-').map(Number); const
   await tick(0);
   const row = list()?.querySelector('.moon-row.asked');
   check(list() && /Was the moon of Ramadan sighted/.test(list().textContent) && row && /Ramadan 1448/.test(row.textContent) && list().querySelector('.moon-row') === row, 'it opens the moon sightings with Ramadan on top, marked');
-  check(row.querySelector(`input[value="${q.yes}"]`)?.closest('label').textContent.includes('sighted on the 29th') && row.querySelector(`input[value="${q.no}"]`)?.closest('label').textContent.includes('the 30th first'), 'its evenings say which is sighted on the 29th and which has the 30th first');
+  check(row.querySelector(`input[value="${q.yes}"]`)?.closest('label').textContent.includes('Seen on the 29th') && row.querySelector(`input[value="${q.no}"]`)?.closest('label').textContent.includes('Not seen: the 30th first'), 'its evenings say which is sighted on the 29th and which has the 30th first');
   doc.querySelector('#modal [data-action="asset-cancel"]').click();
   check(!H.known(1448, 9) && win.localStorage.getItem('dev_moonLater') > Date.now() + 50 * 60000, 'closed without a pick: nothing kept, asked again in an hour on this device');
   M.check(new Date(local(eve, 18, 40)));
