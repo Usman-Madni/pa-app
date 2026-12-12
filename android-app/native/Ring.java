@@ -1,10 +1,11 @@
 // Butler's reminders, rung by Butler's own Android code (round 10, 5 Dec). Butler's page works out what rings and when
 // (Reminders.ringAll in PA App.html, the same list it gave the notification plugin before) and sends it with the
-// widgets' rows ("ring" in Widgets' data: [{id, at, title, body, link, alarm}]), from the open app and from the hidden
+// widgets' rows ("ring" in Widgets' data: [{id, at, title, body, link, alarm, task, ask}]), from the open app and from the hidden
 // refresh about every 15 minutes. This side only sets an alarm for each and, when one goes off, makes the notification
 // then (so its time is when it rang) or, for an alarm, starts AlarmService (full screen, Butler's chime on a loop,
 // Dismiss and Snooze 5 min). Tapping either opens its task or event in Butler (link). Never sort, filter or date
-// reminders here.
+// reminders here. Round 12 (12 Dec): alarm is "short" (full screen, the sound once) or true (long: the sound on a loop);
+// snooze follows this phone's settings (Widgets' data "alarm": snoozeMin, snoozeTimes: 0 for until dismissed).
 package app.butler.home;
 
 import android.app.AlarmManager;
@@ -87,12 +88,24 @@ public class Ring extends BroadcastReceiver {
         if (l.length() > 0) HiddenRefresh.every(c); // reminders added elsewhere reach this phone with Butler closed
     }
 
-    // Snooze: the same alarm again in 5 minutes (its own number, so a new list from Butler leaves it be).
+    // This phone's alarm settings, as Butler sent them (round 12).
+    static JSONObject prefsOf(Context c) { JSONObject p = Widgets.data(c).optJSONObject("alarm"); return p == null ? new JSONObject() : p; }
+    static int snoozeMin(Context c) { int m = prefsOf(c).optInt("snoozeMin", 5); return m > 0 ? m : 5; }
+    // Whether it can be snoozed again (snoozes: how many times it has been so far).
+    static boolean canSnooze(Context c, JSONObject x) { int most = prefsOf(c).optInt("snoozeTimes", 0); return most <= 0 || x.optInt("snoozes", 0) < most; }
+    // "short" or "long" for a full-screen one, "" for a plain reminder (alarm true has always been long).
+    static String kindOf(JSONObject x) { Object a = x.opt("alarm"); return "short".equals(a) ? "short" : Boolean.TRUE.equals(a) || "true".equals(String.valueOf(a)) ? "long" : ""; }
+
+    // Snooze: the same alarm again in this phone's snooze minutes (its own number, so a new list from Butler leaves it
+    // be), counting the snoozes.
     static void snooze(Context c, JSONObject x) {
         try {
             JSONObject y = new JSONObject(x.toString());
-            y.put("at", System.currentTimeMillis() + 5 * 60 * 1000L);
-            y.put("id", (x.optInt("id") ^ 0x5000000) & 0x7fffffff);
+            y.put("at", System.currentTimeMillis() + snoozeMin(c) * 60 * 1000L);
+            y.put("snoozes", x.optInt("snoozes", 0) + 1);
+            int base = x.optInt("base", x.optInt("id"));
+            y.put("base", base);
+            y.put("id", (base ^ (0x5000000 + y.optInt("snoozes"))) & 0x7fffffff); // a number of its own for each snooze
             JSONArray s = snoozed(c);
             s.put(y);
             prefs(c).edit().putString("snoozed", s.toString()).apply();
@@ -108,7 +121,7 @@ public class Ring extends BroadcastReceiver {
         if (!GO.equals(intent.getAction())) { plan(c); return; } // the phone restarted, or the app was updated
         JSONObject x = find(c, intent.getIntExtra("id", 0));
         if (x == null) return;
-        if (x.optBoolean("alarm", false)) {
+        if (!kindOf(x).isEmpty()) {
             Intent s = new Intent(c, AlarmService.class).setAction(AlarmService.START).putExtra("item", x.toString());
             try {
                 if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(s); else c.startService(s);

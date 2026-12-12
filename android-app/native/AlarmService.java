@@ -1,6 +1,10 @@
-// An alarm reminder ringing (round 10, 5 Dec): Butler's chime on a loop as an alarm (so it rings on silent too) with
-// vibration, and a notification that opens full screen (AlarmActivity) even on the lock screen, with Dismiss and
-// Snooze 5 min. It stops by itself after 10 minutes; the notification stays, and tapping it opens the task.
+// An alarm reminder ringing (round 10, 5 Dec): Butler's chime as an alarm (so it rings on silent too) with vibration,
+// and a notification that opens full screen (AlarmActivity) even on the lock screen. It stops by itself after 10
+// minutes; the notification stays, and tapping it opens the task.
+// Round 12 (12 Dec): a "short" one plays its sound once (the screen stays until answered), a long one on a loop; the
+// sound is this phone's choice (one of its alarm sounds, or Butler's chime) and vibration can be off (Widgets' data
+// "alarm", sent by Butler's page). Snooze goes when this phone's snoozes are used up. Complete ticks the task the way a
+// widget's tick does (TickActivity: Butler's own page ticks it, or Butler opens for one that asks something).
 package app.butler.home;
 
 import android.app.Notification;
@@ -26,9 +30,11 @@ public class AlarmService extends Service {
     static final String START = "app.butler.home.ALARM_START";
     static final String STOP = "app.butler.home.ALARM_STOP";
     static final String SNOOZE = "app.butler.home.ALARM_SNOOZE";
+    static final String COMPLETE = "app.butler.home.ALARM_COMPLETE";
     static final String CHANNEL = "butler_alarm";
     static final int NOTE = 7300;
     static final long LONGEST_MS = 10 * 60 * 1000L;
+    static final long SHORT_MS = 8000; // a short sound plays at most this long
     static volatile JSONObject ringing = null; // what's ringing now (AlarmActivity shows it)
 
     private MediaPlayer player;
@@ -43,6 +49,11 @@ public class AlarmService extends Service {
         return PendingIntent.getService(c, code, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
+    // Snooze is offered while this phone's snoozes aren't used up; Complete only for a task.
+    static boolean canSnooze(Context c) { JSONObject x = ringing; return x != null && Ring.canSnooze(c, x); }
+    static boolean canComplete() { JSONObject x = ringing; return x != null && !x.optString("task", "").isEmpty(); }
+    static String snoozeLabel(Context c) { return "Snooze " + Ring.snoozeMin(c) + " min"; }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String a = intent == null ? STOP : intent.getAction();
@@ -51,12 +62,29 @@ public class AlarmService extends Service {
             begin();
             return START_NOT_STICKY;
         }
-        if (SNOOZE.equals(a) && ringing != null) Ring.snooze(this, ringing);
-        if (STOP.equals(a) || SNOOZE.equals(a)) {
-            finishUp(SNOOZE.equals(a) ? "Snoozed: it rings again in 5 minutes" : null);
+        if (SNOOZE.equals(a) && ringing != null && Ring.canSnooze(this, ringing)) {
+            Ring.snooze(this, ringing);
+            finishUp("Snoozed: it rings again in " + Ring.snoozeMin(this) + " minutes");
             return START_NOT_STICKY;
         }
+        if (COMPLETE.equals(a) && ringing != null) {
+            complete(this, ringing);
+            finishUp(null);
+            return START_NOT_STICKY;
+        }
+        if (STOP.equals(a) || SNOOZE.equals(a)) finishUp(null);
         return START_NOT_STICKY;
+    }
+
+    // Ticked from its full screen: handed to TickActivity, as a widget's tick circle is (it never decides anything here).
+    static void complete(Context c, JSONObject x) {
+        String id = x.optString("task", "");
+        if (id.isEmpty()) return;
+        Intent t = new Intent(Intent.ACTION_VIEW, Uri.parse("app.butler.home://tick?id=" + Uri.encode(id) + (x.optBoolean("ask") ? "&ask=1" : "")))
+            .setClass(c, TickActivity.class)
+            .putExtra("title", x.optString("title", ""))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { c.startActivity(t); } catch (Exception e) { /* Butler ticks it when opened */ }
     }
 
     private void begin() {
@@ -64,7 +92,7 @@ public class AlarmService extends Service {
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel ch = new NotificationChannel(CHANNEL, "Alarms", NotificationManager.IMPORTANCE_HIGH);
-            ch.setSound(null, null); // the service plays the sound itself, on a loop
+            ch.setSound(null, null); // the service plays the sound itself
             if (nm != null) nm.createNotificationChannel(ch);
             b = new Notification.Builder(this, CHANNEL);
         } else b = new Notification.Builder(this);
@@ -79,35 +107,46 @@ public class AlarmService extends Service {
             .setCategory(Notification.CATEGORY_ALARM)
             .setOngoing(true)
             .setFullScreenIntent(fullP, true)
-            .setContentIntent(fullP)
-            .addAction(new Notification.Action.Builder(null, "Snooze 5 min", action(this, SNOOZE, 7302)).build())
-            .addAction(new Notification.Action.Builder(null, "Dismiss", action(this, STOP, 7303)).build());
+            .setContentIntent(fullP);
+        if (canSnooze(this)) b.addAction(new Notification.Action.Builder(null, snoozeLabel(this), action(this, SNOOZE, 7302)).build());
+        if (canComplete()) b.addAction(new Notification.Action.Builder(null, "Complete", action(this, COMPLETE, 7304)).build());
+        b.addAction(new Notification.Action.Builder(null, "Dismiss", action(this, STOP, 7303)).build());
         Notification n = b.build();
         try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(NOTE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
             else startForeground(NOTE, n);
         } catch (Exception e) { Ring.show(this, ringing); stopSelf(); return; }
-        play();
+        play("short".equals(Ring.kindOf(ringing)));
         try { startActivity(full); } catch (Exception e) { /* Android shows the full-screen notification instead */ }
         handler.postDelayed(() -> finishUp("Rang for 10 minutes: tap to open it"), LONGEST_MS);
     }
 
-    private void play() {
+    // This phone's sound (or Butler's chime), once for a short one and on a loop for a long one; vibration unless off.
+    private void play(boolean once) {
         stopSound();
-        try {
-            player = new MediaPlayer();
-            player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
-            player.setDataSource(this, Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.butler_ring));
-            player.setLooping(true);
-            player.prepare();
-            player.start();
-        } catch (Exception e) { player = null; }
+        JSONObject p = Ring.prefsOf(this);
+        JSONObject snd = p.optJSONObject("sound");
+        String uri = snd == null ? "" : snd.optString("uri", "");
+        Uri chime = Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.butler_ring);
+        for (Uri u : uri.isEmpty() ? new Uri[] { chime } : new Uri[] { Uri.parse(uri), chime }) {
+            try {
+                player = new MediaPlayer();
+                player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+                player.setDataSource(this, u);
+                player.setLooping(!once);
+                player.prepare();
+                player.start();
+                break;
+            } catch (Exception e) { if (player != null) { try { player.release(); } catch (Exception e2) { /* gone */ } } player = null; } // a sound that's gone: the chime
+        }
+        if (once) handler.postDelayed(this::stopSound, SHORT_MS);
+        if (!p.optBoolean("vibrate", true)) return;
         try {
             vibrator = getSystemService(Vibrator.class);
             long[] pattern = { 0, 600, 600 };
             if (vibrator != null) {
-                if (Build.VERSION.SDK_INT >= 26) vibrator.vibrate(VibrationEffect.createWaveform(pattern, 1));
-                else vibrator.vibrate(pattern, 1);
+                if (Build.VERSION.SDK_INT >= 26) vibrator.vibrate(once ? VibrationEffect.createWaveform(new long[] { 0, 600, 400, 600 }, -1) : VibrationEffect.createWaveform(pattern, 1));
+                else vibrator.vibrate(once ? new long[] { 0, 600, 400, 600 } : pattern, once ? -1 : 1);
             }
         } catch (Exception e) { /* no vibration */ }
     }
@@ -117,8 +156,8 @@ public class AlarmService extends Service {
         if (vibrator != null) { try { vibrator.cancel(); } catch (Exception e) { /* gone */ } vibrator = null; }
     }
 
-    // Stopped (Dismiss, Snooze or 10 minutes on): quiet and the full screen closes; after Snooze or 10 minutes a plain
-    // reminder stays to tap (note: its line), after Dismiss nothing.
+    // Stopped (Dismiss, Snooze, Complete or 10 minutes on): quiet and the full screen closes; after Snooze or 10 minutes
+    // a plain reminder stays to tap (note: its line), after Dismiss or Complete nothing.
     private void finishUp(String note) {
         handler.removeCallbacksAndMessages(null);
         stopSound();

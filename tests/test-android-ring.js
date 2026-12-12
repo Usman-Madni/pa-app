@@ -203,40 +203,54 @@ const local = (ms) => { const d = new Date(ms); const p = (x) => String(x).padSt
   const last10 = () => sent10[sent10.length - 1] || {};
   const r10 = (last10().ring || [])[0];
   check(n10.scheduled.length === 0 && r10 && r10.at === soon && r10.title === 'Take medicine' && r10.link === `task=${t10.id}` && !r10.alarm, 'the reminder goes to Butler\'s own Android code with the widgets\' rows (not the plugin), with a link to its task');
-  // an alarm, from the Reminders panel
+  // how it rings, from the Reminders panel (12 Dec: Notification, Full screen short or long, from a menu)
   app10.win.eval('openTaskDrawer')(t10.id);
   app10.doc.querySelector('#drawer [data-action="rem-panel"]').click();
-  const alarmBtn = app10.doc.querySelector(`#drawer [data-action="rem-alarm"][data-rem="${t10.reminders[0].id}"]`);
-  check(alarmBtn && alarmBtn.getAttribute('aria-pressed') === 'false', 'each reminder set has an alarm button in the Reminders panel');
-  alarmBtn.click();
-  check(t10.reminders[0].alarm === true && app10.doc.querySelector('#drawer [data-action="rem-alarm"]').classList.contains('on'), 'pressing it makes that reminder an alarm');
+  const ringBtn = () => app10.doc.querySelector(`#drawer [data-action="rem-alarm"][data-rem="${t10.reminders[0].id}"]`);
+  const choose = (btn, k) => { btn.click(); app10.doc.querySelector(`.ring-menu [data-ring="${k}"]`).click(); };
+  check(ringBtn() && ringBtn().classList.contains('ring-note') && /Notification/.test(ringBtn().title), 'each reminder set has a ring button in the Reminders panel, saying Notification');
+  ringBtn().click();
+  const menu = app10.doc.querySelector('.ring-menu');
+  check(menu && [...menu.querySelectorAll('[data-ring]')].map((b) => b.dataset.ring).join() === 'note,short,long' && /Full screen: short sound/.test(menu.textContent) && /Full screen: long sound/.test(menu.textContent), 'it opens a menu: Notification, Full screen short sound, Full screen long sound');
+  menu.querySelector('[data-ring="long"]').click();
+  check(t10.reminders[0].alarm === true && ringBtn().classList.contains('ring-long') && !app10.doc.querySelector('.ring-menu'), 'long sound: stored as alarm true (as before), the button says so');
   await tick(1700);
-  check((last10().ring || [])[0]?.alarm === true, 'and Android is told it rings as an alarm');
+  check((last10().ring || [])[0]?.alarm === true, 'and Android is told it rings full screen, long');
   await N10.peek(true);
   check((N10.held || []).some((h) => h.title === '⏰ Take medicine' && h.at === soon), '"Android will ring" lists it, marked as an alarm');
-  app10.doc.querySelector(`#drawer [data-action="rem-alarm"][data-rem="${t10.reminders[0].id}"]`).click();
-  check(!('alarm' in t10.reminders[0]), 'pressed again: a plain reminder');
+  choose(ringBtn(), 'short');
+  check(t10.reminders[0].alarm === 'short' && ringBtn().classList.contains('ring-short'), 'short sound: stored as alarm short');
+  await tick(1700);
+  check((last10().ring || [])[0]?.alarm === 'short', 'and Android is told short');
+  choose(ringBtn(), 'note');
+  check(!('alarm' in t10.reminders[0]), 'Notification: a plain reminder again');
   app10.win.eval('closeTaskDrawer')();
-  // an event's alerts as alarms
+  // an event's alerts: each with its own ring
   app10.win.eval('openAssetForm')('event', { date: local(soon).slice(0, 10) });
   const ef = app10.doc.querySelector('#modal form');
   ef.elements.time.value = local(soon).slice(11);
   ef.elements.end.value = local(soon).slice(0, 10); // (the end as the start, so the time of day the test runs never matters)
   ef.elements.endTime.value = '';
-  check(!ef.elements.alarmOn && ef.elements['alm-10'] && ef.querySelector('[data-ev-panel="alerts"] .ev-pick-row label.rem-alarm'), 'each alert has its own alarm button (6 Dec, like a task\'s reminders)');
+  check(!ef.elements.alarmOn && ef.elements['alm-10'] && ef.querySelector('[data-ev-panel="alerts"] .ev-pick-row [data-action="ring-pick"]'), 'each alert has its own ring button (like a task\'s reminders)');
   ef.elements['al-60'].checked = true; // a second alert, a plain one
-  ef.elements['alm-10'].checked = true; // 10 minutes before rings as an alarm
+  ef.elements['al-120'] && (ef.elements['al-120'].checked = false);
+  const btn10 = ef.elements['alm-10'].parentElement.querySelector('[data-action="ring-pick"]');
+  choose(btn10, 'long'); // 10 minutes before rings full screen, long
+  check(ef.elements['alm-10'].value === 'long' && btn10.classList.contains('ring-long'), 'picked in the pop-up, the button says it');
   require('./helpers').submitForm(app10.win, 'asset-event', { title: 'Flight' });
   const flight = P10.DB.events.find((x) => x.title === 'Flight');
-  check(flight && JSON.stringify(flight.alerts) === JSON.stringify([{ min: 10, alarm: true }, { min: 60 }]), 'only that alert is marked as an alarm');
+  check(flight && JSON.stringify(flight.alerts) === JSON.stringify([{ min: 10, alarm: true }, { min: 60 }]), 'only that alert rings full screen');
   app10.win.eval('openAssetForm')('event', { id: flight.id });
   const ef2 = app10.doc.querySelector('#modal form');
-  check(ef2.elements['alm-10'].checked && !ef2.elements['alm-60'].checked, 'opened again, its button is still pressed (and the other not)');
+  check(ef2.elements['alm-10'].value === 'long' && ef2.elements['alm-60'].value === 'note', 'opened again, each alert keeps its ring');
+  choose(ef2.elements['alm-60'].parentElement.querySelector('[data-action="ring-pick"]'), 'short');
+  require('./helpers').submitForm(app10.win, 'asset-event', {});
+  check(JSON.stringify(P10.DB.events.find((x) => x.id === flight.id).alerts) === JSON.stringify([{ min: 10, alarm: true }, { min: 60, alarm: 'short' }]), 'a short one is stored as alarm short');
   app10.win.eval('closeAssetForm')(true);
   await tick(1700);
   const frs = (last10().ring || []).filter((x) => x.title === 'Flight');
-  check(frs.length === 2 && frs.filter((x) => x.alarm).length === 1, 'Android gets both alerts, one as an alarm');
-  const fr = frs.find((x) => x.alarm);
+  check(frs.length === 2 && frs.some((x) => x.alarm === true) && frs.some((x) => x.alarm === 'short'), 'Android gets both alerts, long and short');
+  const fr = frs.find((x) => x.alarm === true);
   check(fr && fr.alarm && fr.link === `ev=${flight.id}&on=${flight.date}`, 'its alert goes as an alarm, linked to the event and its day');
   N10.openLink(`app.butler.home://open?${fr.link}`);
   check(P10.state.view === 'calendar' && app10.doc.querySelector('#modal form') && P10.state.selectedDay === flight.date, 'tapping it opens the event on its day');

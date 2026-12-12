@@ -62,7 +62,7 @@ const { loadApp, check, done } = require('./helpers');
   check(/\.p-when\s*\{[^}]*flex-wrap:\s*wrap/.test(css) && /\.p-when\s*\{[^}]*min-width:\s*0/.test(css), 'that group wraps instead of running off the panel');
   PA.Series.tick(t, new Date(), false);
   PA.renderDrawer();
-  const dwt = doc.querySelector('#drawer [data-field="doneTime"]').parentElement;
+  const dwt = doc.querySelector('#drawer [data-field="doneTime"]').closest('.p-when-time');
   check(dwt.classList.contains('p-when-time') && dwt.querySelector('[data-action="clear-done-time"]') && dwt.parentElement.classList.contains('p-when'), 'the Done on row works the same way');
   app.close();
 
@@ -75,6 +75,6 @@ const { loadApp, check, done } = require('./helpers');
   ph.close();
 
   // --- Read-only phone: a task's time is still shown ---
-  check(/body\.phone:not\(\.readonly\) \.p-input\[type="time"\]:disabled\s*\{\s*display:\s*none/.test(css) && !/\nbody\.phone \.p-input\[type="time"\]:disabled\s*\{\s*display:\s*none/.test(css), 'read-only phones keep a set time on show');
+  check(/body\.phone:not\(\.readonly\) \.tpick-btn\.p-input:disabled\s*\{\s*display:\s*none/.test(css) && !/\nbody\.phone \.tpick-btn\.p-input:disabled\s*\{\s*display:\s*none/.test(css), 'read-only phones keep a set time on show');
   done();
 })();

@@ -903,7 +903,7 @@ button.label-pill.on { opacity: 1; border-color: var(--lc); }
 .ev-when { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; padding: 8px 0 12px; border-bottom: 1px solid var(--border); }
 .ev-end-at { display: flex; flex-direction: column; gap: 6px; }
 .ev-end-at .input { text-align: center; font-variant-numeric: tabular-nums; }
-.ev-end-at input[type="time"] { font-weight: 600; }
+.ev-end-at .tpick-btn { font-weight: 600; }
 .ev-end-at .input { padding-left: 6px; padding-right: 6px; min-width: 0; }
 .ev-arrow { color: var(--muted); }
 .ev-list { display: flex; flex-direction: column; margin-top: 6px; }
@@ -915,6 +915,24 @@ button.label-pill.on { opacity: 1; border-color: var(--lc); }
 .ev-custom .input { color: var(--text); }
 .ev-custom input[type="number"] { width: 72px; }
 .rem-panel { padding: 12px 16px; }
+.tpick { display: inline-flex; align-items: center; min-width: 0; }
+.tpick[hidden] { display: none; }
+.tpick-btn { cursor: pointer; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 6.5em; }
+.tpick-btn:disabled { cursor: default; opacity: .6; }
+/* The time wheel (12 Dec): a pop-up of three wheels, the middle row chosen */
+.tw-back { position: fixed; inset: 0; z-index: 130; background: var(--scrim); display: grid; place-items: center; padding: 16px; }
+.tw-card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-float); padding: 14px 16px 16px; width: min(340px, 100%); }
+.tw-wheels { position: relative; display: flex; justify-content: center; align-items: center; gap: 4px; height: 220px; }
+.tw-band { position: absolute; left: 6px; right: 6px; top: 88px; height: 44px; border-radius: var(--r-md); background: var(--panel-2); pointer-events: none; }
+.tw-col { position: relative; height: 220px; width: 76px; overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none; text-align: center; outline: none; overscroll-behavior: contain; border-radius: var(--r-md); }
+.tw-col::-webkit-scrollbar { display: none; }
+.tw-col:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.tw-pad { height: 88px; }
+.tw-item { height: 44px; line-height: 44px; font-size: 26px; color: var(--muted); opacity: .5; scroll-snap-align: center; cursor: pointer; font-variant-numeric: tabular-nums; user-select: none; }
+.tw-item.sel { color: var(--text); opacity: 1; font-weight: 600; }
+.tw-col[data-col="ap"] .tw-item { font-size: 20px; }
+.tw-colon { position: relative; font-size: 26px; font-weight: 600; }
+.tw-foot { justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .time12 { display: flex; align-items: center; gap: 4px; }
 .time12[hidden] { display: none; }
 .time12 .input { flex: 1 1 0; width: auto; min-width: 2.4em; padding: 6px 2px; text-align: center; text-align-last: center; font-weight: 600; font-variant-numeric: tabular-nums; appearance: none; -webkit-appearance: none; background-image: none; }
@@ -924,7 +942,16 @@ button.label-pill.on { opacity: 1; border-color: var(--lc); }
 .zk-tasks { display: flex; flex-direction: column; gap: 4px; margin: 10px 0 4px; }
 .zk-ledger td:first-child { font-weight: 600; }
 .rem-alarm { margin-left: auto; color: var(--muted); }
-.rem-alarm.on { color: var(--accent); background: var(--accent-soft, var(--panel-2)); }
+.rem-alarm.on, .rem-alarm.ring-long { color: var(--accent-ink); background: var(--accent); }
+.rem-alarm.ring-short { color: var(--accent); background: var(--accent-soft, var(--panel-2)); }
+.ring-tog { margin-left: auto; display: inline-flex; }
+/* (12 Dec) The menu of rings: Notification, Full screen short, Full screen long */
+.ring-menu { position: fixed; z-index: 125; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-float); padding: 4px; display: flex; flex-direction: column; }
+.ring-opt { display: flex; gap: 10px; align-items: flex-start; text-align: left; border: 0; background: transparent; color: var(--text); padding: 8px 10px; border-radius: var(--r-sm); cursor: pointer; }
+.ring-opt:hover { background: var(--panel-2); }
+.ring-opt.on { color: var(--accent); }
+.ring-opt .meta { display: block; }
+.ring-opt .i { margin-top: 3px; flex: none; }
 .ev-pick-row { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--border); }
 .ev-pick-row .ev-pick { flex: 1; border-bottom: 0; min-width: 0; }
 .ev-pick-row .ev-at { flex: none; width: auto; min-width: 0; padding: 4px 8px; }
@@ -1001,12 +1028,12 @@ label.rem-alarm:has(input:checked) { color: var(--accent); background: var(--acc
 .p-when-time > .p-input { flex: 0 0 auto; }
 body.readonly .p-input:disabled, body.readonly .p-select:disabled { opacity: 1; cursor: default; } /* read-only: plain, readable values */
 /* Phones draw an empty date or time box as nothing at all: give it a visible box to tap, and hide the time until there's a date. */
-body.phone .p-input[type="date"], body.phone .p-input[type="time"] { border: 1px solid var(--border); background: var(--panel); min-height: 36px; }
-body.phone:not(.readonly) .p-input[type="time"]:disabled { display: none; } /* read-only keeps a set time on show */
+body.phone .p-input[type="date"], body.phone .tpick-btn.p-input { border: 1px solid var(--border); background: var(--panel); min-height: 36px; }
+body.phone:not(.readonly) .tpick-btn.p-input:disabled { display: none; } /* read-only keeps a set time on show */
 /* A phone's date box needs room to show its date (too narrow, it shows only its arrow): the time goes onto the next line when it doesn't fit. */
 body.phone .p-row:has(> .p-input[type="date"]) { flex-wrap: wrap; }
 body.phone .p-input[type="date"] { flex: 1 1 150px !important; }
-body.phone .p-input[type="time"] { flex: 1 1 120px !important; }
+body.phone .p-when-time .tpick { flex: 1 1 120px !important; }
 body.phone .p-when-time { flex: 1 1 auto; }
 .p-check { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 8px; }
 .p-check input { margin-top: 2px; flex-shrink: 0; }
@@ -4849,6 +4876,15 @@ const localStamp = (ms) => { const d = new Date(ms); return `${toISO(d)}T${pad(d
 // rings, and what happens to them when the due date changes or the task is copied. Nothing here
 // shows anything; changes report {ok, note} like TaskEdit, and the caller calls changed().
 const Reminders = {
+  // (12 Dec, a data change agreed) How a reminder, or an event's alert, rings on the phone: 'note' (a notification and
+  // a short sound), 'short' (full screen on the lock screen, the sound once) or 'long' (full screen, the sound until it's
+  // answered). Stored as `alarm`: absent, 'short', or true (long: what alarm: true has always meant).
+  RINGS: [['note', 'Notification', 'A notification and a short sound'], ['short', 'Full screen: short sound', 'Full screen on the lock screen, the sound once'], ['long', 'Full screen: long sound', 'Full screen on the lock screen, the sound until you answer it']],
+  ringOf(r) { return !r || !r.alarm ? 'note' : r.alarm === 'short' ? 'short' : 'long'; },
+  ringName(k) { return (this.RINGS.find((x) => x[0] === k) || this.RINGS[0])[1]; },
+  setRing(r, k) { if (k === 'short') r.alarm = 'short'; else if (k === 'long') r.alarm = true; else delete r.alarm; },
+  // What the phone is handed with it: alarm 'short' or true, or nothing.
+  ringOut(r) { const k = this.ringOf(r); return k === 'short' ? { alarm: 'short' } : k === 'long' ? { alarm: true } : {}; },
   // When it goes off (ms), or null: a relative one needs a due date.
   time(t, r) {
     if (r.kind === 'at') return r.at ? new Date(r.at).getTime() : null;
@@ -4916,7 +4952,7 @@ const Reminders = {
         const key = `${t.id}:${r.id}`;
         if (r.fired || skip.has(key)) continue;
         const at = this.time(t, r);
-        if (at != null && at > now && at <= until) out.push({ key, at, title: fullTitle(t), body: whoseLine(t, reminderWhen(t)), task: t.id, ...(r.alarm ? { alarm: true } : {}) });
+        if (at != null && at > now && at <= until) out.push({ key, at, title: fullTitle(t), body: whoseLine(t, reminderWhen(t)), task: t.id, ...this.ringOut(r) });
       }
     }
     return out.sort((a, b) => a.at - b.at).slice(0, this.RING_MAX);
@@ -5409,7 +5445,7 @@ function quickAdd(form) {
     due,
     priority: p.priority || 'low',
     // no reminder unless you pick one, or say "remind me" / "alarm"
-    reminders: f.remind && f.remind.value ? [{ ...presetReminder(f.remind.value), ...(pl.reminder && pl.reminder.alarm ? { alarm: true } : {}) }] : pl.reminder ? [{ ...pl.reminder, id: uid(), fired: false }] : [],
+    reminders: f.remind && f.remind.value ? [{ ...presetReminder(f.remind.value), ...(pl.reminder && pl.reminder.alarm ? { alarm: pl.reminder.alarm } : {}) }] : pl.reminder ? [{ ...pl.reminder, id: uid(), fired: false }] : [],
     bucket: pickedBucket || p.bucket || (ctx === 'board' ? form.dataset.bucket : undefined),
     myDay: ctx === 'today' ? todayISO() : '',
   });
@@ -5905,13 +5941,13 @@ function drawDrawer() {
         ${t.done ? `<div class="p-row on">
           <span class="p-ico"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg></span><span class="p-lbl">Done on</span>
           <span class="p-when"><input class="p-input" type="date" data-field="doneDate" value="${esc(toISO(new Date(t.completedAt || Date.now())))}" aria-label="Done on">
-          <span class="p-when-time"><input class="p-input" type="time" data-field="doneTime" value="${t.completedAllDay ? '' : esc(fmtClock(t.completedAt))}" aria-label="Done at">
+          <span class="p-when-time">${timeBox('', t.completedAllDay ? '' : fmtClock(t.completedAt), { attrs: 'data-field="doneTime"', blank: true, label: 'Done at', cls: 'p-input' })}
           ${t.completedAllDay ? '' : '<button type="button" class="p-mini edit-only" data-action="clear-done-time" title="No time: just the date">no time</button>'}</span></span>
         </div>${lateText(t) ? `<p class="p-sub late" style="padding-top:0">${lateText(t)}</p>` : ''}` : ''}
         <div class="p-row ${isOverdue(t) ? 'overdue' : t.due ? 'on' : ''}">
           <span class="p-ico"><svg class="i" aria-hidden="true"><use href="#i-calendar-event"/></svg></span><span class="p-lbl">Due</span>
           <span class="p-when"><input class="p-input" type="date" data-field="dueDate" value="${esc(taskDate(t))}" aria-label="Due date">
-          <span class="p-when-time"><input class="p-input" type="time" data-field="dueTime" value="${esc(taskTime(t))}" ${t.due ? '' : 'disabled'} aria-label="Due time">
+          <span class="p-when-time">${timeBox('', taskTime(t), { attrs: 'data-field="dueTime"', blank: true, label: 'Due time', disabled: !t.due, cls: 'p-input' })}
           ${taskTime(t) ? '<button type="button" class="p-mini edit-only" data-action="clear-time" title="No time: any time that day">no time</button>' : ''}
           ${t.due ? '<button type="button" class="icon-btn edit-only" data-action="clear-due" title="Remove the due date" aria-label="Remove the due date"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>' : ''}</span></span>
         </div>
@@ -5995,7 +6031,7 @@ function reminderPanel(t) {
   const others = t.reminders.filter((x) => !presets.some((p) => p.have === x));
   const fired = (r) => (r && r.fired ? ' <span class="meta">gone off</span>' : '');
   // (5 Dec) each one set can ring as an alarm on the phone: full screen, on a loop, Snooze 5 min
-  const alarm = (r) => (r ? `<button type="button" class="icon-btn rem-alarm edit-only${r.alarm ? ' on' : ''}" data-action="rem-alarm" data-rem="${esc(r.id)}" aria-pressed="${r.alarm ? 'true' : 'false'}" title="${r.alarm ? 'Rings as an alarm on the phone: tap for a plain reminder' : 'Ring as an alarm on the phone'}" aria-label="Ring as an alarm">${ic('alarm', 'sm')}</button>` : '');
+  const alarm = (r) => (r ? `<button type="button" class="icon-btn rem-alarm edit-only ring-${Reminders.ringOf(r)}" data-action="rem-alarm" data-rem="${esc(r.id)}" title="${esc(Reminders.ringName(Reminders.ringOf(r)))}: tap to change" aria-label="How it rings: ${esc(Reminders.ringName(Reminders.ringOf(r)))}">${ringIcon(Reminders.ringOf(r))}</button>` : '');
   return `
     <button type="button" class="link-btn rem-back" data-action="rem-panel-close">${ic('chevron-left', 'sm')}Reminders</button>
     <div class="ev-list rem-list">
@@ -6006,8 +6042,8 @@ function reminderPanel(t) {
         <select class="input" name="unit" aria-label="Minutes, hours, days or weeks"><option value="1">minutes before</option><option value="60">hours before</option><option value="1440">days before</option><option value="10080">weeks before</option></select>
         <button class="btn small">Add</button></form>
       <form class="ev-pick ev-custom edit-only" data-form="rem-dayof">${ic('plus', 'sm')} <input class="input" type="number" name="days" min="0" max="60" placeholder="2" aria-label="Days before" required> days before at
-        <input class="input" type="time" name="time" value="09:00" required aria-label="Time"><button class="btn small">Add</button></form>` : ''}
-      <form class="ev-pick ev-custom edit-only" data-form="rem-at">${ic('plus', 'sm')} On <input class="input" type="datetime-local" name="at" required aria-label="Date and time"><button class="btn small">Add</button></form>
+        ${timeBox('time', '09:00', { label: 'At what time' })}<button class="btn small">Add</button></form>` : ''}
+      <form class="ev-pick ev-custom edit-only" data-form="rem-at">${ic('plus', 'sm')} On <input class="input" type="date" name="atDate" value="${todayISO()}" required aria-label="Date"> ${timeBox('atTime', '09:00', { label: 'At what time' })}<button class="btn small">Add</button></form>
     </div>`;
 }
 
@@ -6150,7 +6186,7 @@ function openDonePrompt(t) {
       <p class="meta" style="margin:4px 0 -4px">Another date:</p>
       <div class="row">
         <label class="field">Done on<input class="input" type="date" name="date" value="${toISO(now)}" required></label>
-        <label class="field">Time<input class="input" type="time" name="time" value=""></label>
+        <label class="field">Time${timeBox('time', '', { blank: true, label: 'Done at' })}</label>
       </div>
       <p class="meta" style="margin:-4px 0 0">Leave the time empty if you only want the date.</p>
       ${t.repeat && t.repeat.freq === 'after' ? '<p class="meta"><span><svg class="i sm" aria-hidden="true"><use href="#i-repeat"/></svg> The next one is counted from this date.</span></p>' : ''}
@@ -6980,7 +7016,7 @@ function renderCalendar() {
           <input class="input" name="title" placeholder="New event…" required autocomplete="off">
           <div class="row">
             <input class="input grow" type="date" name="date" value="${sel}" required>
-            <input class="input" type="time" name="time" aria-label="Time">
+            ${timeBox('time', '', { blank: true, label: 'Time' })}
           </div>
           <div class="row"><button class="btn primary">Add event</button><button type="button" class="btn" data-action="asset-form" data-form-type="event" data-date="${esc(sel)}">${ic('pencil', 'sm')}With details…</button></div>
         </form>
@@ -9124,7 +9160,7 @@ function drawAssetForm() {
     const on = People.of(v);
     const row = (icon, inner, panel = '') => `<div class="ev-row${panel ? ' clickable' : ''}"${panel ? ` data-action="ev-panel" data-panel="${panel}" role="button" tabindex="0"` : ''}>${ic(icon, 'sm')}<div class="ev-row-body">${inner}</div>${panel ? ic('chevron-right', 'sm') : ''}</div>`;
     const timedLabel = (m) => Events.alertText({ min: m }, false);
-    const alarmed = new Set((v.alerts || []).filter((a) => a.alarm).map((a) => Number(a.min) || 0)); // (6 Dec) alerts that ring as alarms
+    const alarmed = new Map((v.alerts || []).filter((a) => a.alarm).map((a) => [Number(a.min) || 0, Reminders.ringOf(a)])); // (6 Dec) alerts that ring as alarms; (12 Dec) short or long
     $('#modal').innerHTML = box(e ? e.title || 'Event' : 'New event', `
       <div class="ev-panel" data-ev-panel="main">
         <div class="ev-title-row">
@@ -9149,13 +9185,13 @@ function drawAssetForm() {
       <div class="ev-panel" data-ev-panel="alerts" hidden>
         <button type="button" class="link-btn" data-action="ev-panel" data-panel="main">${ic('chevron-left', 'sm')}Alerts</button>
         <div class="ev-list" data-ev-timed ${allDay ? 'hidden' : ''}>
-          ${[...Events.TIMED_ALERTS, ...timedCustom].map((m) => `<div class="ev-pick-row"><label class="ev-pick"><input type="checkbox" name="al-${m}" ${timedHave.has(m) ? 'checked' : ''}> ${esc(timedLabel(m))}</label>${alarmTog(`alm-${m}`, !allDay && alarmed.has(m))}</div>`).join('')}
+          ${[...Events.TIMED_ALERTS, ...timedCustom].map((m) => `<div class="ev-pick-row"><label class="ev-pick"><input type="checkbox" name="al-${m}" ${timedHave.has(m) ? 'checked' : ''}> ${esc(timedLabel(m))}</label>${alarmTog(`alm-${m}`, !allDay && alarmed.get(m))}</div>`).join('')}
           <div class="ev-pick ev-custom">${ic('plus', 'sm')} Custom <input class="input" type="number" name="alN" min="1" max="999" placeholder="15" aria-label="How many"><select class="input" name="alUnit" aria-label="Minutes, hours, days or weeks"><option value="1">minutes before</option><option value="60">hours before</option><option value="1440">days before</option><option value="10080">weeks before</option></select><button type="button" class="btn small" data-action="ev-custom-add" data-kind="timed">Add</button></div>
         </div>
         <div class="ev-list" data-ev-allday ${allDay ? '' : 'hidden'}>
-          ${Events.DAY_ROWS.map(([d, def], i) => `<div class="ev-pick-row"><label class="ev-pick"><input type="checkbox" name="ad-${i}" ${dayRow[i] != null ? 'checked' : ''}> ${Events.dayRowText(d)}</label><input class="input ev-at" type="time" name="adt-${i}" value="${esc(dayRow[i] != null ? Events.allDayParts(dayRow[i]).time : def)}" aria-label="At what time">${alarmTog(`alad-${i}`, dayRow[i] != null && alarmed.has(dayRow[i]))}</div>`).join('')}
-          ${dayCustom.map((m) => `<div class="ev-pick-row"><label class="ev-pick"><input type="checkbox" name="am-${m}" checked> ${esc(Events.alertText({ min: m }, true))}</label>${alarmTog(`alam-${m}`, alarmed.has(m))}</div>`).join('')}
-          <div class="ev-pick ev-custom">${ic('plus', 'sm')} Custom <input class="input" type="number" name="adN" min="0" max="365" placeholder="3" aria-label="How many days"> days before at <input class="input" type="time" name="adT" value="09:00" aria-label="At what time"> <button type="button" class="btn small" data-action="ev-custom-add" data-kind="allday">Add</button></div>
+          ${Events.DAY_ROWS.map(([d, def], i) => `<div class="ev-pick-row"><label class="ev-pick"><input type="checkbox" name="ad-${i}" ${dayRow[i] != null ? 'checked' : ''}> ${Events.dayRowText(d)}</label>${timeBox(`adt-${i}`, dayRow[i] != null ? Events.allDayParts(dayRow[i]).time : def, { label: 'At what time', cls: 'ev-at' })}${alarmTog(`alad-${i}`, dayRow[i] != null && alarmed.get(dayRow[i]))}</div>`).join('')}
+          ${dayCustom.map((m) => `<div class="ev-pick-row"><label class="ev-pick"><input type="checkbox" name="am-${m}" checked> ${esc(Events.alertText({ min: m }, true))}</label>${alarmTog(`alam-${m}`, alarmed.get(m))}</div>`).join('')}
+          <div class="ev-pick ev-custom">${ic('plus', 'sm')} Custom <input class="input" type="number" name="adN" min="0" max="365" placeholder="3" aria-label="How many days"> days before at ${timeBox('adT', '09:00', { label: 'At what time' })} <button type="button" class="btn small" data-action="ev-custom-add" data-kind="allday">Add</button></div>
         </div>
       </div>
       <div class="ev-panel" data-ev-panel="repeat" hidden>
@@ -9901,42 +9937,174 @@ function eventImport(f, data) {
 // (Step 7, 6 Dec) A time as 12-hour boxes (hour, minutes, am or pm) over a hidden HH:mm box, which is what the form
 // reads: a phone's own time picker can show 24 hours. blank: a "no time" choice (an event's end). Minutes go by 5, plus
 // the one it has. time12Sync puts the boxes back in step after the HH:mm box is changed in code.
-function time12(name, value, { wrap = '', input = '', blank = false, label = 'Time' } = {}) {
-  const [h, m] = value ? value.split(':').map(Number) : [null, null];
-  const h12 = h == null ? '' : ((h + 11) % 12) + 1;
-  const mins = [...new Set([...Array.from({ length: 12 }, (_, i) => i * 5), ...(m != null ? [m] : [])])].sort((a, b) => a - b);
-  const opt = (val, text, cur) => `<option value="${val}" ${String(cur) === String(val) ? 'selected' : ''}>${text}</option>`;
-  return `<span class="time12" data-time12="${esc(name)}" ${wrap}><input type="hidden" name="${esc(name)}" value="${esc(value || '')}" ${input}>
-    <select class="input" data-t12="h" aria-label="${esc(label)}: hour">${blank ? opt('', '–', h12) : ''}${Array.from({ length: 12 }, (_, i) => opt(i + 1, i + 1, h12)).join('')}</select><span class="t12-colon">:</span><select class="input" data-t12="m" aria-label="${esc(label)}: minutes">${mins.map((x) => opt(x, pad(x), m ?? 0)).join('')}</select><select class="input" data-t12="ap" aria-label="${esc(label)}: am or pm">${opt('am', 'am', h == null || h < 12 ? 'am' : 'pm')}${opt('pm', 'pm', h != null && h >= 12 ? 'pm' : 'am')}</select></span>`;
+// (12 Dec) Every time in Butler is picked the same way, 12-hour, on the laptop and the phone (a phone's own picker can
+// show 24 hours): a button showing the time ("6:57 pm") over a hidden HH:mm box, which is what the form reads. Pressing
+// it opens TimeWheel. blank: a "No time" choice (an event's end, a task due all day). attrs go on the hidden box
+// (data-field, data-input…), which hears 'change' when a time is picked, as the old boxes did.
+function timeBox(name, value, { wrap = '', input = '', attrs = '', blank = false, label = 'Time', disabled = false, cls = '' } = {}) {
+  const v = value || (blank ? '' : '09:00');
+  return `<span class="tpick" data-time12="${esc(name)}" ${wrap}><input type="hidden" ${name ? `name="${esc(name)}"` : ''} value="${esc(v)}" ${input} ${attrs}><button type="button" class="input tpick-btn ${cls}" data-action="time-pick" data-blank="${blank ? '1' : ''}" aria-label="${esc(label)}" ${disabled ? 'disabled' : ''}>${esc(v ? fmtTime(v) : 'No time')}</button></span>`;
 }
+const time12 = timeBox; // the event pop-up's name for it
+// The HH:mm box changed in code: its button says the time again.
 function time12Sync(form, name) {
   const w = form.querySelector(`[data-time12="${name}"]`);
   if (!w) return;
-  const v = form.elements[name].value;
-  const [h, m] = v ? v.split(':').map(Number) : [null, 0];
-  const mm = w.querySelector('[data-t12="m"]');
-  if (![...mm.options].some((o) => Number(o.value) === m)) mm.insertAdjacentHTML('beforeend', `<option value="${m}">${pad(m)}</option>`);
-  w.querySelector('[data-t12="h"]').value = h == null ? '' : String(((h + 11) % 12) + 1);
-  mm.value = String(m);
-  w.querySelector('[data-t12="ap"]').value = h != null && h >= 12 ? 'pm' : 'am';
+  const v = w.querySelector('input[type="hidden"]').value;
+  w.querySelector('.tpick-btn').textContent = v ? fmtTime(v) : 'No time';
 }
+
+// ===================== The time wheel (12 Dec) =====================
+// A pop-up like a phone's alarm: three wheels, hour (1-12), minutes (every minute) and am/pm, the middle row chosen;
+// Cancel and Save. Swiped on a phone; on the laptop the mouse wheel, a click on a number, or the arrow keys. Save puts
+// the HH:mm in the box it came from and tells the form ('change'). Its own layer, over any pop-up.
+const TimeWheel = {
+  ROW: 44,
+  el: null,
+  isOpen() { return !!this.el; },
+  open(btn) {
+    if (!btn || btn.disabled) return;
+    this.close();
+    this.btn = btn;
+    this.input = btn.parentElement.querySelector('input[type="hidden"]');
+    const blank = btn.dataset.blank === '1';
+    const v = this.input.value || '09:00';
+    const [h, m] = v.split(':').map(Number);
+    const cur = { h: String(((h + 11) % 12) + 1), m: String(m), ap: h >= 12 ? 'pm' : 'am' };
+    const col = (k, list, show, label) => `<div class="tw-col" data-col="${k}" data-val="${cur[k]}" tabindex="0" role="listbox" aria-label="${label}"><div class="tw-pad"></div>${list.map((x) => `<div class="tw-item${String(x) === cur[k] ? ' sel' : ''}" role="option" data-v="${x}" aria-selected="${String(x) === cur[k]}">${show(x)}</div>`).join('')}<div class="tw-pad"></div></div>`;
+    const el = document.createElement('div');
+    el.id = 'timewheel';
+    el.className = 'tw-back';
+    el.innerHTML = `<div class="tw-card" role="dialog" aria-label="${esc(btn.getAttribute('aria-label') || 'Time')}">
+      <div class="tw-wheels"><div class="tw-band" aria-hidden="true"></div>
+        ${col('h', Array.from({ length: 12 }, (_, i) => i + 1), String, 'Hour')}<span class="tw-colon">:</span>${col('m', Array.from({ length: 60 }, (_, i) => i), pad, 'Minutes')}${col('ap', ['am', 'pm'], (x) => x, 'am or pm')}
+      </div>
+      <div class="row tw-foot">${blank ? '<button type="button" class="btn" data-tw="clear" style="margin-right:auto">No time</button>' : ''}<button type="button" class="btn" data-tw="cancel">Cancel</button><button type="button" class="btn primary" data-tw="save">Save</button></div>
+    </div>`;
+    document.body.appendChild(el);
+    this.el = el;
+    el.querySelectorAll('.tw-col').forEach((c) => {
+      this.scrollTo(c, false);
+      c.addEventListener('scroll', () => { clearTimeout(c.twTimer); c.twTimer = setTimeout(() => this.fromScroll(c), 90); });
+      c.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); this.step(c, e.key === 'ArrowUp' ? -1 : 1); }
+      });
+    });
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const item = e.target.closest('.tw-item');
+      if (item) { this.pick(item.closest('.tw-col'), item.dataset.v, true); return; }
+      const b = e.target.closest('[data-tw]');
+      if (b) { if (b.dataset.tw === 'save') this.save(); else if (b.dataset.tw === 'clear') this.save(''); else this.close(); return; }
+      if (e.target === el) this.close(); // a tap outside the card
+    });
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.close(); }
+      else if (e.key === 'Enter') { e.preventDefault(); this.save(); }
+    });
+    el.querySelector('.tw-col').focus();
+  },
+  items(c) { return [...c.querySelectorAll('.tw-item')]; },
+  scrollTo(c, smooth) {
+    const i = Math.max(0, this.items(c).findIndex((x) => x.dataset.v === c.dataset.val));
+    try { c.scrollTo({ top: i * this.ROW, behavior: smooth ? 'smooth' : 'auto' }); } catch { c.scrollTop = i * this.ROW; }
+  },
+  fromScroll(c) {
+    const list = this.items(c);
+    const i = Math.max(0, Math.min(list.length - 1, Math.round(c.scrollTop / this.ROW)));
+    this.pick(c, list[i].dataset.v, false);
+  },
+  pick(c, v, scroll) {
+    c.dataset.val = String(v);
+    this.items(c).forEach((x) => { const on = x.dataset.v === String(v); x.classList.toggle('sel', on); x.setAttribute('aria-selected', String(on)); });
+    if (scroll) this.scrollTo(c, true);
+  },
+  step(c, n) {
+    const list = this.items(c);
+    const i = list.findIndex((x) => x.dataset.v === c.dataset.val);
+    this.pick(c, list[Math.max(0, Math.min(list.length - 1, i + n))].dataset.v, true);
+  },
+  // The HH:mm the wheels show.
+  value() {
+    const g = (k) => this.el.querySelector(`[data-col="${k}"]`).dataset.val;
+    return `${pad((Number(g('h')) % 12) + (g('ap') === 'pm' ? 12 : 0))}:${pad(Number(g('m')))}`;
+  },
+  save(v = this.value()) {
+    const { input, btn } = this;
+    this.close();
+    if (!input) return;
+    input.value = v;
+    btn.textContent = v ? fmtTime(v) : 'No time';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  },
+  close() {
+    if (!this.el) return;
+    this.el.remove();
+    this.el = null;
+    this.btn?.focus();
+  },
+};
+window.TimeWheel = TimeWheel;
 
 // The alerts ticked in the event pop-up, as minutes before its start (2 Dec): timed ones from their list and Custom;
 // all-day ones as days before at the time chosen (and any kept at another time).
 // (6 Dec) Each alert as stored: {min}, and alarm: true when its alarm-clock button is pressed (an alarm on the phone).
 function eventAlertList(data, allDay) {
   const on = (k) => data[k] === 'on';
-  const alarms = new Set();
+  const kind = (k) => (data[k] === 'short' || data[k] === 'long' ? data[k] : on(k) ? 'long' : ''); // (12 Dec) its ring, 'on' as before = long
+  const alarms = new Map();
   if (allDay) {
     for (const k of Object.keys(data)) {
-      if (/^alad-\d+$/.test(k) && on(k) && on(`ad-${k.slice(5)}`)) alarms.add(Events.dayRowMin(data, Number(k.slice(5))));
-      if (/^alam--?\d+$/.test(k) && on(k)) alarms.add(Number(k.slice(5)));
+      if (/^alad-\d+$/.test(k) && kind(k) && on(`ad-${k.slice(5)}`)) alarms.set(Events.dayRowMin(data, Number(k.slice(5))), kind(k));
+      if (/^alam--?\d+$/.test(k) && kind(k)) alarms.set(Number(k.slice(5)), kind(k));
     }
-  } else for (const k of Object.keys(data)) if (/^alm-\d+$/.test(k) && on(k)) alarms.add(Number(k.slice(4)));
-  return eventAlertMins(data, allDay).map((min) => ({ min, ...(alarms.has(min) ? { alarm: true } : {}) }));
+  } else for (const k of Object.keys(data)) if (/^alm-\d+$/.test(k) && kind(k)) alarms.set(Number(k.slice(4)), kind(k));
+  return eventAlertMins(data, allDay).map((min) => { const r = { min }; Reminders.setRing(r, alarms.get(min) || 'note'); return r; });
 }
-// An alert's alarm-clock button in the event pop-up: a tick box behind the icon.
-const alarmTog = (name, on) => `<label class="icon-btn rem-alarm edit-only" title="Ring as an alarm on the phone (full screen, Snooze 5 min)"><input type="checkbox" name="${name}" ${on ? 'checked' : ''} hidden aria-label="Ring as an alarm">${ic('alarm', 'sm')}</label>`;
+// An alert's ring button in the event pop-up (12 Dec): its ring in a hidden box ('note', 'short' or 'long'), the button
+// showing it; pressing it opens RingMenu. (kind true, as the 6 Dec tick box was, is long.)
+const ringIcon = (k) => ic(k === 'note' ? 'bell' : 'alarm', 'sm');
+const alarmTog = (name, kind) => {
+  const k = kind === true ? 'long' : kind === 'short' || kind === 'long' ? kind : 'note';
+  return `<span class="ring-tog edit-only"><input type="hidden" name="${name}" value="${k}"><button type="button" class="icon-btn rem-alarm ring-${k}" data-action="ring-pick" title="${esc(Reminders.ringName(k))}" aria-label="How it rings: ${esc(Reminders.ringName(k))}">${ringIcon(k)}</button></span>`;
+};
+// (12 Dec) The menu of the three rings, beside the button pressed (its own layer, over the pop-up it's in).
+const RingMenu = {
+  el: null,
+  isOpen() { return !!this.el; },
+  open(btn, cur, done) {
+    this.close();
+    const el = document.createElement('div');
+    el.className = 'ring-menu';
+    el.setAttribute('role', 'menu');
+    el.innerHTML = Reminders.RINGS.map(([k, name, sub]) => `<button type="button" role="menuitemradio" aria-checked="${k === cur}" class="ring-opt${k === cur ? ' on' : ''}" data-ring="${k}">${ringIcon(k)}<span><b>${esc(name)}</b><span class="meta">${esc(sub)}</span></span></button>`).join('');
+    document.body.appendChild(el);
+    this.el = el;
+    this.btn = btn;
+    const r = btn.getBoundingClientRect();
+    const w = Math.min(300, window.innerWidth - 16);
+    el.style.width = `${w}px`;
+    el.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w))}px`;
+    el.style.top = `${Math.max(8, Math.min(window.innerHeight - el.offsetHeight - 8, r.bottom + 4))}px`;
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const b = e.target.closest('[data-ring]');
+      if (b) { this.close(); done(b.dataset.ring); }
+    });
+    el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.close(); } });
+    setTimeout(() => { this.outside = (e) => { if (this.el && !this.el.contains(e.target)) this.close(); }; document.addEventListener('pointerdown', this.outside, true); }, 0);
+    (el.querySelector('.ring-opt.on') || el.querySelector('.ring-opt'))?.focus();
+  },
+  close() {
+    if (!this.el) return;
+    this.el.remove();
+    this.el = null;
+    if (this.outside) document.removeEventListener('pointerdown', this.outside, true);
+    this.btn?.focus();
+  },
+};
+window.RingMenu = RingMenu;
 function eventAlertMins(data, allDay) {
   const on = (k) => data[k] === 'on';
   const out = [];
@@ -10478,7 +10646,46 @@ function dataFileCard() {
     <button class="btn" data-action="df-backup-folder">${DF.backupDir ? 'Change backup folder' : 'Choose backup folder'}</button>`;
 }
 
+// (12 Dec) This phone's alarm settings, kept on the phone only (dev_alarm*), like a phone's own alarm: snooze for how
+// long and how many times (0: until dismissed; after the last, Snooze goes and it stays a notification), vibration,
+// and the sound (Butler's chime, or one of the phone's alarm sounds picked in Android's own list). Sent with the
+// widgets' rows (`alarm`) for AlarmService.java; and whether Android lets Butler open full screen (Android 14 asks).
+const AlarmPrefs = {
+  SNOOZE_MIN: [5, 10, 15],
+  SNOOZE_TIMES: [1, 3, 5, 0],
+  get() {
+    return { snoozeMin: device.get('alarmSnoozeMin', 5), snoozeTimes: device.get('alarmSnoozeTimes', 3), vibrate: device.get('alarmVibrate', true), sound: device.get('alarmSound', null) };
+  },
+  set(key, value) {
+    if (key === 'snoozeMin' && this.SNOOZE_MIN.includes(Number(value))) device.set('alarmSnoozeMin', Number(value));
+    else if (key === 'snoozeTimes' && this.SNOOZE_TIMES.includes(Number(value))) device.set('alarmSnoozeTimes', Number(value));
+    else if (key === 'vibrate') device.set('alarmVibrate', !!value);
+    else if (key === 'sound') { if (value && value.uri) device.set('alarmSound', { uri: String(value.uri), title: String(value.title || 'Alarm sound') }); else device.remove('alarmSound'); }
+    Native.widgets(); // the app hears it with the next rows
+  },
+  timesText(n) { return n ? `${n} ${n === 1 ? 'time' : 'times'}` : 'until dismissed'; },
+  fullScreen: null, // true / false once Android has said (Native.fullScreenCheck)
+};
+
 // The Android app rings reminders itself (since 4 Dec the only way: To Do is gone).
+function alarmSettings() {
+  if (!Native.on) return '';
+  if (Native.shell < Native.FULL_RINGS) return `<p class="sub"><b>Alarms:</b> install the newest Butler app (version ${Native.FULL_RINGS}) for snooze, vibration and sound settings, short and long full-screen rings, and Complete.</p>`;
+  const p = AlarmPrefs.get();
+  Native.fullScreenCheck();
+  const fs = AlarmPrefs.fullScreen;
+  return `<div class="ring-checks" data-alarm-prefs>
+      <h3>Alarms on this phone</h3>
+      <div class="row">
+        <label class="field">Snooze for<select class="input" data-input="alarm-snooze-min">${AlarmPrefs.SNOOZE_MIN.map((n) => `<option value="${n}" ${p.snoozeMin === n ? 'selected' : ''}>${n} minutes</option>`).join('')}</select></label>
+        <label class="field">Snooze<select class="input" data-input="alarm-snooze-times">${AlarmPrefs.SNOOZE_TIMES.map((n) => `<option value="${n}" ${p.snoozeTimes === n ? 'selected' : ''}>${esc(AlarmPrefs.timesText(n))}</option>`).join('')}</select></label>
+      </div>
+      <label class="check-line"><input type="checkbox" data-input="alarm-vibrate" ${p.vibrate ? 'checked' : ''}> Vibrate</label>
+      <p class="sub" data-alarm-sound>Sound: <b>${esc(p.sound ? p.sound.title : 'Butler\'s chime')}</b></p>
+      <div class="row"><button type="button" class="btn small" data-action="alarm-sound">${ic('bell', 'sm')}Choose a sound</button>${p.sound ? '<button type="button" class="btn small" data-action="alarm-sound-reset">Butler\'s chime</button>' : ''}</div>
+      ${fs === false ? `<p class="sub overdue" data-alarm-fullscreen>Full screen alarms are off: Android shows them as a notification until you tap it. <button type="button" class="btn small" data-action="alarm-fullscreen">Turn on</button></p>` : fs ? '<p class="sub" data-alarm-fullscreen>Full screen alarms are allowed.</p>' : ''}
+    </div>`;
+}
 function ringCard() {
   const soon = Native.plan();
   const state_ = Native.allowed === 'denied' ? 'Android has notifications turned off for Butler: turn them on in the phone\'s Settings › Apps › Butler › Notifications.'
@@ -10493,6 +10700,7 @@ function ringCard() {
     <h2>Reminders</h2>
     <p class="sub">${state_}</p>
     ${Native.ringError ? `<p class="sub overdue">Android said: ${esc(Native.ringError)}</p>` : ''}
+    ${alarmSettings()}
     <div class="ring-checks" data-ring-checks>
       <h3>Is it ringing?</h3>
       <div class="row">
@@ -10861,12 +11069,30 @@ const Native = {
   // widgets' rows, from the open app and the hidden refresh. Each made at the time it rings (so its time is right),
   // opens its task or event when tapped (link), and an alarm one rings full screen on a loop (AlarmService.java).
   OWN_RING: 10,
+  FULL_RINGS: 12, // (12 Dec) the app with short and long full-screen rings, Complete and the phone's alarm settings
   ringData() {
-    return this.plan().map((n) => ({ id: n.id, at: n.at, title: n.title, body: n.body, link: n.task ? `task=${encodeURIComponent(n.task)}` : n.event ? `ev=${encodeURIComponent(n.event)}&on=${n.day || ''}` : 'view=today', ...(n.alarm ? { alarm: true } : {}) }));
+    return this.plan().map((n) => ({ id: n.id, at: n.at, title: n.title, body: n.body, link: n.task ? `task=${encodeURIComponent(n.task)}` : n.event ? `ev=${encodeURIComponent(n.event)}&on=${n.day || ''}` : 'view=today', ...(n.alarm ? { alarm: n.alarm === 'short' ? 'short' : true } : {}), ...this.completeOf(n) }));
+  },
+  // (12 Dec) Whether Android lets Butler open an alarm full screen (Android 14 asks for it), at most once a minute.
+  fullScreenCheck() {
+    if (!this.on || this.shell < this.FULL_RINGS || Date.now() - (this.fsAsked || 0) < 60000) return;
+    this.fsAsked = Date.now();
+    Promise.resolve(this.plug('ButlerWidgets')?.fullScreen()).then((r) => {
+      const was = AlarmPrefs.fullScreen;
+      AlarmPrefs.fullScreen = !!(r && r.allowed);
+      if (was !== AlarmPrefs.fullScreen && state.view === 'settings') render();
+    }).catch(() => {});
+  },
+  // (12 Dec) A task's alarm can be ticked from its full screen (Complete): which task, and whether ticking it asks
+  // something (then the app opens Butler to tick it there, as a widget does).
+  completeOf(n) {
+    const t = n.task && DB.tasks.find((x) => x.id === n.task);
+    return t ? { task: t.id, ask: !!tickAsks(t) } : {};
   },
   widgetData() {
     return JSON.stringify({
       ...(this.shell >= this.OWN_RING ? { ring: this.ringData() } : {}),
+      ...(this.shell >= this.FULL_RINGS ? { alarm: AlarmPrefs.get() } : {}),
       day: toISO(new Date()), myDay: this.widgetRows(), lists: this.listRows(), digest: Digest.forApp(), calendar: this.calendarData(),
       buckets: [...DB.buckets].sort((a, b) => a.order - b.order).map((b) => ({ id: b.id, name: b.name })),
     });
@@ -10945,7 +11171,7 @@ const Native = {
     const LN = this.plugin();
     if (!this.on || !LN) return;
     const list = this.plan();
-    const sig = JSON.stringify(list.map((n) => [n.id, n.at, n.title, n.body, !!n.alarm]));
+    const sig = JSON.stringify(list.map((n) => [n.id, n.at, n.title, n.body, n.alarm || false]));
     if (sig === this.planned) return;
     try {
       const pending = await LN.getPending();
@@ -11797,8 +12023,8 @@ function digestCard() {
     <p class="sub">A summary of My Day: in the morning what's on today, in the evening what's still to do. ${Native.on ? 'Shown on this phone at these times, even when Butler is closed.' : 'Shown here while Butler is open; otherwise it\'s waiting in Notifications next time.'} This device only.</p>
     <label class="check-row"><input type="checkbox" data-input="digest-on" ${s.on ? 'checked' : ''}> Show them</label>
     <div class="row">
-      <label class="field">Morning<input class="input" type="time" data-input="digest-am" value="${esc(s.am)}"></label>
-      <label class="field">Evening<input class="input" type="time" data-input="digest-pm" value="${esc(s.pm)}"></label>
+      <label class="field">Morning${timeBox('', s.am, { attrs: 'data-input="digest-am"', label: 'Morning summary at' })}</label>
+      <label class="field">Evening${timeBox('', s.pm, { attrs: 'data-input="digest-pm"', label: 'Evening summary at' })}</label>
     </div>`;
 }
 
@@ -11934,7 +12160,7 @@ const Events = {
       (o.e.alerts || []).forEach((a, i) => {
         const key = `ev:${o.e.id}:${o.date}:${i}`;
         const at = this.alertAt(o, a);
-        if (!skip.has(key) && at > now && at <= now + days * 864e5) out.push({ key, at, title: o.e.title, body: this.whenText(o), task: '', event: o.e.id, day: o.date, ...(a.alarm ? { alarm: true } : {}) });
+        if (!skip.has(key) && at > now && at <= now + days * 864e5) out.push({ key, at, title: o.e.title, body: this.whenText(o), task: '', event: o.e.id, day: o.date, ...Reminders.ringOut(a) });
       });
     }
     return out.sort((a, b) => a.at - b.at);
@@ -12217,7 +12443,7 @@ function checkReminders() {
 
 // ===================== Events =====================
 const EDIT_ACTIONS = new Set([
-  'qa-mic', 'bill-kind', 'bu-add-row', 'toggle-task', 'delete-task', 'undo-delete', 'select-mode', 'select-cancel', 'select-task', 'select-all', 'bulk-done', 'bulk-delete', 'trash-restore', 'trash-forget', 'trash-empty', 'clear-done', 'delete-event', 'new-note', 'delete-note',
+  'qa-mic', 'bill-kind', 'bu-add-row', 'ring-pick', 'toggle-task', 'delete-task', 'undo-delete', 'select-mode', 'select-cancel', 'select-task', 'select-all', 'bulk-done', 'bulk-delete', 'trash-restore', 'trash-forget', 'trash-empty', 'clear-done', 'delete-event', 'new-note', 'delete-note',
   'toggle-myday', 'task-add-bill', 'rem-alarm', 'ev-delete-picked', 'toggle-step', 'delete-step', 'promote-step',
   'toggle-label', 'rename-bucket', 'delete-bucket', 'bucket-left', 'bucket-right', 'rename-label', 'delete-label',
   'repeat-day', 'at-folder', 'at-reconnect', 'at-tidy', 'remove-attach', 'board-add', 'clear-time',
@@ -12429,15 +12655,31 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'rem-panel-close': closeRemPanel(); break;
-    case 'rem-alarm': { // a reminder rings as an alarm on the phone, or not
+    case 'rem-alarm': { // (12 Dec) how a reminder rings on the phone: Notification, Full screen short or long
       e.preventDefault(); // (inside its tick box's label: the tick stays)
       const t = currentTask();
       const r = t && t.reminders.find((x) => x.id === btn.dataset.rem);
       if (!r) break;
-      if (r.alarm) delete r.alarm; else r.alarm = true;
-      changed('tasks');
-      renderDrawer();
-      toast(r.alarm ? `It rings as an alarm on the phone${Native.on && Native.shell < Native.OWN_RING ? ': install the latest Butler app (version 10) for that' : ' (Butler app)'}` : 'A plain reminder again');
+      RingMenu.open(btn, Reminders.ringOf(r), (k) => {
+        const live = currentTask()?.reminders.find((x) => x.id === r.id);
+        if (!live || state.readOnly) return;
+        Reminders.setRing(live, k);
+        changed('tasks');
+        renderDrawer();
+        toast(k === 'note' ? 'A notification on the phone' : `${Reminders.ringName(k)} on the phone${Native.on && Native.shell < Native.FULL_RINGS ? ': install the latest Butler app (version 12) for that' : ''}`);
+      });
+      break;
+    }
+    case 'ring-pick': { // an event alert's ring (the event pop-up)
+      const input = btn.parentElement.querySelector('input[type="hidden"]');
+      RingMenu.open(btn, input.value, (k) => {
+        input.value = k;
+        btn.className = `icon-btn rem-alarm ring-${k}`;
+        btn.title = Reminders.ringName(k);
+        btn.setAttribute('aria-label', `How it rings: ${Reminders.ringName(k)}`);
+        btn.innerHTML = ringIcon(k);
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
       break;
     }
     case 'new-task': newTaskInPanel(); break;
@@ -12454,6 +12696,17 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'qa-mic': Voice.into(btn.closest('form'), btn); break;
+    case 'time-pick': TimeWheel.open(btn); break;
+    case 'alarm-sound': // (12 Dec) one of the phone's alarm sounds, from Android's own list
+      Promise.resolve(Native.plug('ButlerWidgets')?.pickSound({ current: AlarmPrefs.get().sound?.uri || '' })).then((r) => {
+        if (r && r.uri) { AlarmPrefs.set('sound', r); toast(`Alarms ring with ${r.title || 'that sound'}`); render(); }
+      }).catch(() => toast('Android didn\'t open its list of sounds'));
+      break;
+    case 'alarm-sound-reset': AlarmPrefs.set('sound', null); toast('Alarms ring with Butler\'s chime'); render(); break;
+    case 'alarm-fullscreen':
+      Promise.resolve(Native.plug('ButlerWidgets')?.openFullScreen()).catch(() => {});
+      Native.fsAsked = 0; // asked again on coming back
+      break;
     case 'qa-pick': {
       const input = btn.parentElement.querySelector('.qa-native');
       try { input.showPicker(); } catch { input.focus(); input.click(); }
@@ -12899,8 +13152,8 @@ document.addEventListener('submit', (e) => {
     const k = form.dataset.form.slice(4);
     const r = k === 'before' ? { kind: 'before', minutes: Math.round(Math.max(0, Number(data.n) || 0) * Number(data.unit || 1)) }
       : k === 'dayof' ? { kind: 'dayof', daysBefore: Math.max(0, Math.round(Number(data.days) || 0)), time: data.time || '09:00' }
-      : { kind: 'at', at: data.at };
-    if (k === 'at' && !data.at) return;
+      : { kind: 'at', at: data.atDate && data.atTime ? `${data.atDate}T${data.atTime}` : data.at || '' };
+    if (k === 'at' && !r.at) return;
     if (t && t.reminders.some((x) => sameReminder(x, r))) { toast('It has that reminder already'); return; }
     if (t && say(Reminders.add(t, r)).ok) { askNotifications(); changed('tasks'); render(); }
     renderDrawer();
@@ -12998,6 +13251,8 @@ document.addEventListener('keydown', (e) => {
 // back from a sub-page to its parent. False when there was nothing to close (the app then leaves Butler).
 // `from`: the element Esc was pressed in (null for the back gesture).
 function stepBack(from = null) {
+  if (TimeWheel.isOpen()) { TimeWheel.close(); return true; } // the time wheel is on top of everything
+  if (RingMenu.isOpen()) { RingMenu.close(); return true; }
   if (Viewer.on()) { Viewer.close(); return true; } // the photo first, then the pop-up under it
   if (ActMenu.isOpen()) { ActMenu.close(); $('.act-toggle')?.focus(); return true; }
   if (state.bellOpen) { Bell.close(); $('.bell-btn')?.focus(); return true; }
@@ -13426,14 +13681,6 @@ document.addEventListener('change', (e) => {
     eventSummaries(form);
     return;
   }
-  if (e.target.matches?.('[data-t12]')) { // a 12-hour box changed: the HH:mm it stands for
-    const w = e.target.closest('[data-time12]');
-    const h = w.querySelector('[data-t12="h"]').value;
-    const hidden = w.querySelector('input[type="hidden"]');
-    hidden.value = h === '' ? '' : `${pad((Number(h) % 12) + (w.querySelector('[data-t12="ap"]').value === 'pm' ? 12 : 0))}:${pad(Number(w.querySelector('[data-t12="m"]').value))}`;
-    hidden.dispatchEvent(new Event('change', { bubbles: true }));
-    return;
-  }
   if (e.target.matches?.('[data-ev-hijri]')) { // (5 Dec) set by the Islamic date: its boxes, from the date as it is
     const form = e.target.form;
     form.querySelector('[data-ev-hijri-pick]').hidden = !e.target.checked;
@@ -13555,6 +13802,7 @@ document.addEventListener('change', (e) => {
     renderAssetForm();
     return;
   }
+  if (/^alarm-(snooze-min|snooze-times|vibrate)$/.test(e.target.dataset?.input || '')) { const k = e.target.dataset.input; AlarmPrefs.set(k === 'alarm-vibrate' ? 'vibrate' : k === 'alarm-snooze-min' ? 'snoozeMin' : 'snoozeTimes', k === 'alarm-vibrate' ? e.target.checked : e.target.value); return; } // (12 Dec) this phone's alarms
   if (/^digest-(on|am|pm)$/.test(e.target.dataset?.input || '')) { const k = e.target.dataset.input.slice(7); Digest.set(k, k === 'on' ? e.target.checked : e.target.value); return; } // this device only
   if (e.target.matches?.('[data-area-bucket]') && !state.readOnly) { if (e.target.value) { ButlerTasks.setBucket(e.target.dataset.areaBucket, e.target.value); toast(`${TASK_AREAS.find((x) => x.id === e.target.dataset.areaBucket).name} tasks go in ${DB.buckets.find((b) => b.id === e.target.value).name}`); } render(); return; }
   if (e.target.dataset?.personColor && !state.readOnly) { People.setColor(e.target.dataset.personColor, e.target.value); render(); return; }

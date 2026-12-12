@@ -1,5 +1,6 @@
-// An alarm reminder's full screen (round 10, 5 Dec): over the lock screen, the title and when, and two big buttons,
-// Snooze 5 min and Dismiss (AlarmService does them). Open opens the task or event in Butler. Built in code, in Butler's
+// An alarm reminder's full screen (round 10, 5 Dec): over the lock screen, the title and when, and big buttons that
+// AlarmService does: Snooze (round 12: this phone's minutes, gone once its snoozes are used up), Complete (a task:
+// ticked as a widget's tick is), Dismiss; and Details opens the task or event in Butler. Built in code, in Butler's
 // colours, so it needs no layout file.
 package app.butler.home;
 
@@ -61,9 +62,10 @@ public class AlarmActivity extends Activity {
         body.setPadding(0, (int) (12 * dp), 0, (int) (48 * dp));
         root.addView(title);
         root.addView(body);
-        root.addView(button("Snooze 5 min", Color.parseColor("#1d7a73"), Color.WHITE, dp, () -> send(AlarmService.SNOOZE)));
+        if (AlarmService.canSnooze(this)) root.addView(button(AlarmService.snoozeLabel(this), Color.parseColor("#1d7a73"), Color.WHITE, dp, () -> send(AlarmService.SNOOZE)));
+        if (AlarmService.canComplete()) root.addView(button("Complete", Color.parseColor("#1d7a73"), Color.WHITE, dp, () -> send(AlarmService.COMPLETE)));
         root.addView(button("Dismiss", Color.WHITE, teal, dp, () -> send(AlarmService.STOP)));
-        Button openIt = button("Open in Butler", Color.TRANSPARENT, Color.WHITE, dp, () -> {
+        Button openIt = button("Details", Color.TRANSPARENT, Color.WHITE, dp, () -> {
             send(AlarmService.STOP);
             try { Ring.opens(this, x).send(); } catch (Exception e) { /* Butler opens next time */ }
         });
@@ -89,7 +91,7 @@ public class AlarmActivity extends Activity {
     }
 
     private void send(String action) {
-        try { AlarmService.action(this, action, action.equals(AlarmService.SNOOZE) ? 7312 : 7313).send(); } catch (Exception e) { /* gone */ }
+        try { AlarmService.action(this, action, action.equals(AlarmService.SNOOZE) ? 7312 : action.equals(AlarmService.COMPLETE) ? 7314 : 7313).send(); } catch (Exception e) { /* gone */ }
         finish();
     }
 

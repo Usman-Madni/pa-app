@@ -408,7 +408,11 @@ ol.key li { margin: 4px 0; }
       <div class="chapter" data-chap="Tasks">
         <h2>Chapter 2</h2><div class="title">Tasks</div>
         <p class="chap-lead">Everything you need to do lives here: add it in one line, open it for the details, and tick it off.</p>
-        <section id="quickadd" data-title="Quick add">
+                <section id="times" data-title="Picking a time">
+          <h3>Picking a time</h3>
+          <p>Every time in Butler (a task's due time, reminders, events and their alerts, Morning and evening) is a button that says the time, 12-hour. Press it for the <b>time wheel</b>: hour, minutes (every minute) and am or pm. Swipe each wheel on the phone; on the laptop use the mouse wheel, click a number, or the arrow keys. The middle row is the time; <b>Save</b> keeps it, <b>Cancel</b> (or Esc, or the phone's back) leaves it as it was. Where a time can be left out (a task due any time that day, an event's end) there's <b>No time</b> too.</p>
+        </section>
+<section id="quickadd" data-title="Quick add">
           <h3>Quick add</h3>
           <p>Type a task the way you'd say it. Butler picks out the date, time, repeat, label, bucket and priority, and shows what it understood before you press <kbd>Enter</kbd>.</p>
           <div class="qa">Pay utilities bill Friday 6pm #bills @home every month !high</div>
@@ -426,7 +430,7 @@ ol.key li { margin: 4px 0; }
           <table>
             <tr><th>Start with</th><th>Makes</th></tr>
             <tr><td><code>remind me to call Ali at 6 pm</code>, <code>add a reminder to …</code></td><td>A task that rings at that time as a notification (no time: 9 am that day; no day: today, or tomorrow once 9 am has gone)</td></tr>
-            <tr><td><code>set an alarm to take medicine at 9 pm every day</code></td><td>The same, ringing as a full-screen alarm with Snooze (Butler app)</td></tr>
+            <tr><td><code>set an alarm to take medicine at 9 pm every day</code></td><td>The same, ringing full screen with the long sound (Butler app)</td></tr>
             <tr><td><code>add note gate code is 4471</code></td><td>A note</td></tr>
             <tr><td><code>add event dentist Tuesday 4 pm</code></td><td>An event (no day: today)</td></tr>
             <tr><td><code>add Ahmed's birthday on 5 March</code></td><td>A birthday, every year</td></tr>
@@ -511,7 +515,8 @@ ol.key li { margin: 4px 0; }
         <section id="reminders" data-title="Reminders">
           <h3>Reminders</h3>
           <p>A task can have several reminders. In the task panel the <b>bell row</b> says what's set ("Remind me" when nothing is); tap it and the <b>Reminders</b> panel slides over the task, like an event's Alerts. Tick the ones you want, untick to remove one, and add as many custom ones as you like with the <b>+</b> rows (each <b>Add</b> keeps the panel open for another). <b>‹ Reminders</b> (or Esc, or the phone's back) goes back to the task.</p>
-          <p><b>As an alarm.</b> Each reminder that's ticked has a small <b>alarm clock</b> button: press it and, in the Butler app on the phone, that reminder rings like an alarm: full screen (even on the lock screen), Butler's chime on a loop until you press <b>Dismiss</b> or <b>Snooze 5 min</b>, and it rings when the phone is on silent too. It stops by itself after 10 minutes. An event's alerts work the same way: each one has its own alarm clock button, so one alert can ring as an alarm and the others as plain notifications. On the laptop an alarm rings like any reminder. Needs the Butler app version 10.</p>
+          <p><b>How it rings.</b> Each reminder that's ticked has a small button beside it (a bell, or an alarm clock): press it to pick how it rings on the phone. <b>Notification</b>: a notification and a short sound. <b>Full screen: short sound</b>: full screen on the lock screen (a pop-up while you're using the phone), the sound once. <b>Full screen: long sound</b>: full screen, the sound until you answer it, ringing on silent too; it stops by itself after 10 minutes and stays as a notification. An event's alerts work the same way, each with its own button. The full screen has <b>Snooze</b>, <b>Complete</b> (a task: ticked as done without opening Butler; a bill or rent task opens Butler to ask its questions), <b>Dismiss</b> and <b>Details</b> (opens the task or event). On the laptop each rings like any reminder. Needs the Butler app version 12 (version 10 and 11 ring only the long kind).</p>
+          <p><b>Alarms on this phone</b> (Settings › Reminders, in the Butler app): how long Snooze waits (5, 10 or 15 minutes) and how many times (1, 3, 5 or until dismissed; after the last, Snooze goes and it stays a notification), vibration on or off, and the sound: Butler's chime, or <b>Choose a sound</b> for one of the phone's own alarm sounds. They're kept on that phone only. <b>Full screen alarms</b>: Android 14 and later ask before an app opens full screen by itself; if it's off, Settings says so, and <b>Turn on</b> opens Android's page for it (otherwise the alarm rings as a notification until you tap it).</p>
           <table>
             <tr><th>Kind</th><th>Example</th></tr>
             <tr><td>Before the due time</td><td>At due time · 10 min · 1 hour · 1 day before, or Custom in minutes, hours, days or weeks. For a task with no time, counted from 9:00 am that day.</td></tr>

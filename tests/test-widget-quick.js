@@ -158,6 +158,6 @@ const submit = (app, form) => form.dispatchEvent(new app.win.Event('submit', { b
   check(/setViewVisibility\(R\.id\.widget_quick, myDay \?/.test(w) && /QuickAddActivity\.open\(c, "voice"/.test(w), 'only on My Day, each opening the window');
   check(/OPTION_APPWIDGET_MIN_WIDTH/.test(w) && /onAppWidgetOptionsChanged/.test(rd('native', 'MyDayWidget.java')), 'a narrow widget keeps only + and 🎤, redrawn when resized');
   check(/\.QuickAddActivity"[^>]*exported="false"/.test(rd('native', 'manifest-widgets.xml')), 'the window is in the manifest, not open to other apps');
-  check(Number((rd('capacitor.config.json').match(/ButlerAndroid\/(\d+)"/) || [])[1]) >= 11 && /ButlerAndroid\/11 ButlerHidden/.test(rd('native', 'HiddenRefresh.java')), 'the app says it\'s version 11');
+  check(Number((rd('capacitor.config.json').match(/ButlerAndroid\/(\d+)"/) || [])[1]) >= 11 && /ButlerAndroid\/1[1-9] ButlerHidden/.test(rd('native', 'HiddenRefresh.java')), 'the app says it\'s version 11');
   done();
 })();
