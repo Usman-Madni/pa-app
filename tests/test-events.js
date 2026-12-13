@@ -79,7 +79,7 @@ const at = (y, m, d, h = 0, min = 0) => new Date(y, m - 1, d, h, min).getTime();
   };
   tw.querySelector('.tpick-btn').click();
   const box = doc.querySelector('#timewheel');
-  check(box && box.querySelectorAll('[data-col="h"] .tw-item').length === 12 && box.querySelectorAll('[data-col="m"] .tw-item').length === 60 && box.querySelectorAll('[data-col="ap"] .tw-item').length === 2, 'the start time opens the wheel: hour 1 to 12, every minute, am or pm');
+  check(box && box.querySelectorAll('[data-col="h"] [role="option"]').length === 12 && box.querySelectorAll('[data-col="m"] [role="option"]').length === 60 && box.querySelectorAll('[data-col="ap"] [role="option"]').length === 2,'the start time opens the wheel: hour 1 to 12, every minute, am or pm');
   box.querySelector('[data-tw="cancel"]').click();
   check(!doc.querySelector('#timewheel'), 'Cancel closes it');
   wheel(tw.querySelector('.tpick-btn'), 4, 37, 'pm');

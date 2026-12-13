@@ -8,6 +8,7 @@ package app.butler.home;
 
 import android.app.NotificationManager;
 import android.content.Intent;
+import android.media.AudioManager;
 import android.media.Ringtone;
 import android.media.RingtoneManager;
 import android.net.Uri;
@@ -44,6 +45,15 @@ public class WidgetsPlugin extends Plugin {
         JSObject o = new JSObject();
         o.put("text", Voice.text(result.getResultCode(), result.getData()));
         call.resolve(o);
+    }
+
+    // (13 Dec, version 13) The time wheel's tick: the phone's own touch click, so it follows the system volume,
+    // silent and vibrate, and the Touch sounds switch, as the phone's own clock does.
+    @PluginMethod
+    public void click(PluginCall call) {
+        AudioManager am = getContext().getSystemService(AudioManager.class);
+        if (am != null) am.playSoundEffect(AudioManager.FX_KEY_CLICK);
+        call.resolve();
     }
 
     @PluginMethod

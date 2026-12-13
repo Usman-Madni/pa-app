@@ -924,13 +924,14 @@ button.label-pill.on { opacity: 1; border-color: var(--lc); }
 .tw-card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-float); padding: 14px 16px 16px; width: min(340px, 100%); }
 .tw-wheels { position: relative; display: flex; justify-content: center; align-items: center; gap: 4px; height: 220px; }
 .tw-band { position: absolute; left: 6px; right: 6px; top: 88px; height: 44px; border-radius: var(--r-md); background: var(--panel-2); pointer-events: none; }
-.tw-col { position: relative; height: 220px; width: 76px; overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none; text-align: center; outline: none; overscroll-behavior: contain; border-radius: var(--r-md); }
+.tw-col { position: relative; height: 220px; width: 76px; overflow-y: auto; scrollbar-width: none; text-align: center; outline: none; overscroll-behavior: contain; border-radius: var(--r-md); -webkit-mask-image: linear-gradient(transparent, #000 32%, #000 68%, transparent); mask-image: linear-gradient(transparent, #000 32%, #000 68%, transparent); }
 .tw-col::-webkit-scrollbar { display: none; }
 .tw-col:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 .tw-pad { height: 88px; }
-.tw-item { height: 44px; line-height: 44px; font-size: 26px; color: var(--muted); opacity: .5; scroll-snap-align: center; cursor: pointer; font-variant-numeric: tabular-nums; user-select: none; }
+.tw-item { height: 44px; line-height: 44px; font-size: 26px; color: var(--muted); opacity: .5; cursor: pointer; font-variant-numeric: tabular-nums; user-select: none; will-change: transform, opacity; }
 .tw-item.sel { color: var(--text); opacity: 1; font-weight: 600; }
 .tw-col[data-col="ap"] .tw-item { font-size: 20px; }
+.tw-type { width: 60px; height: 38px; font: inherit; font-size: 24px; text-align: center; color: var(--text); background: var(--panel); border: 1px solid var(--accent); border-radius: var(--r-md); padding: 0; vertical-align: middle; }
 .tw-colon { position: relative; font-size: 26px; font-weight: 600; }
 .tw-foot { justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .time12 { display: flex; align-items: center; gap: 4px; }
@@ -9954,12 +9955,18 @@ function time12Sync(form, name) {
   w.querySelector('.tpick-btn').textContent = v ? fmtTime(v) : 'No time';
 }
 
-// ===================== The time wheel (12 Dec) =====================
+// ===================== The time wheel (12 Dec; smoother and endless 13 Dec) =====================
 // A pop-up like a phone's alarm: three wheels, hour (1-12), minutes (every minute) and am/pm, the middle row chosen;
-// Cancel and Save. Swiped on a phone; on the laptop the mouse wheel, a click on a number, or the arrow keys. Save puts
-// the HH:mm in the box it came from and tells the form ('change'). Its own layer, over any pop-up.
+// Cancel and Save. Swiped on a phone; on the laptop the mouse wheel, a click on a number, the arrow keys, or typing.
+// Save puts the HH:mm in the box it came from and tells the form ('change'). Its own layer, over any pop-up.
+// (13 Dec) A flick glides and then settles on the nearest row (no forced snapping, which stopped it dead); the middle
+// row is chosen while it moves, rows further out fade and shrink like a drum, and each row that passes the middle
+// ticks (WheelSound). Hours and minutes go round for ever: their numbers are there COPIES times over, and once the
+// wheel stops it's moved, unseen, back to the middle copy. Typing: on the laptop type the time (7 4 5 p), on a phone
+// tap the middle number for a box with the number keys; a number that can't be a time isn't taken.
 const TimeWheel = {
   ROW: 44,
+  COPIES: 9,
   el: null,
   isOpen() { return !!this.el; },
   open(btn) {
@@ -9967,66 +9974,209 @@ const TimeWheel = {
     this.close();
     this.btn = btn;
     this.input = btn.parentElement.querySelector('input[type="hidden"]');
+    this.buf = null;
     const blank = btn.dataset.blank === '1';
     const v = this.input.value || '09:00';
     const [h, m] = v.split(':').map(Number);
     const cur = { h: String(((h + 11) % 12) + 1), m: String(m), ap: h >= 12 ? 'pm' : 'am' };
-    const col = (k, list, show, label) => `<div class="tw-col" data-col="${k}" data-val="${cur[k]}" tabindex="0" role="listbox" aria-label="${label}"><div class="tw-pad"></div>${list.map((x) => `<div class="tw-item${String(x) === cur[k] ? ' sel' : ''}" role="option" data-v="${x}" aria-selected="${String(x) === cur[k]}">${show(x)}</div>`).join('')}<div class="tw-pad"></div></div>`;
+    const col = (k, list, show, label, loop) => {
+      const n = loop ? this.COPIES : 1;
+      const mid = Math.floor(n / 2);
+      const rows = Array.from({ length: list.length * n }, (_, i) => {
+        const x = list[i % list.length];
+        const real = Math.floor(i / list.length) === mid; // the copy the screen reader hears
+        return `<div class="tw-item" ${real ? `role="option" aria-selected="false"` : 'aria-hidden="true"'} data-v="${x}" data-i="${i}">${show(x)}</div>`;
+      });
+      return `<div class="tw-col" data-col="${k}" data-val="${cur[k]}" data-len="${list.length}" data-loop="${loop ? '1' : ''}" tabindex="0" role="listbox" aria-label="${label}"><div class="tw-pad"></div>${rows.join('')}<div class="tw-pad"></div></div>`;
+    };
     const el = document.createElement('div');
     el.id = 'timewheel';
     el.className = 'tw-back';
     el.innerHTML = `<div class="tw-card" role="dialog" aria-label="${esc(btn.getAttribute('aria-label') || 'Time')}">
       <div class="tw-wheels"><div class="tw-band" aria-hidden="true"></div>
-        ${col('h', Array.from({ length: 12 }, (_, i) => i + 1), String, 'Hour')}<span class="tw-colon">:</span>${col('m', Array.from({ length: 60 }, (_, i) => i), pad, 'Minutes')}${col('ap', ['am', 'pm'], (x) => x, 'am or pm')}
+        ${col('h', Array.from({ length: 12 }, (_, i) => i + 1), String, 'Hour', true)}<span class="tw-colon">:</span>${col('m', Array.from({ length: 60 }, (_, i) => i), pad, 'Minutes', true)}${col('ap', ['am', 'pm'], (x) => x, 'am or pm', false)}
       </div>
       <div class="row tw-foot">${blank ? '<button type="button" class="btn" data-tw="clear" style="margin-right:auto">No time</button>' : ''}<button type="button" class="btn" data-tw="cancel">Cancel</button><button type="button" class="btn primary" data-tw="save">Save</button></div>
     </div>`;
     document.body.appendChild(el);
     this.el = el;
     el.querySelectorAll('.tw-col').forEach((c) => {
+      const len = Number(c.dataset.len);
+      c.twIdx = (c.dataset.loop ? Math.floor(this.COPIES / 2) * len : 0) + this.slot(c, c.dataset.val);
+      this.mark(c);
       this.scrollTo(c, false);
-      c.addEventListener('scroll', () => { clearTimeout(c.twTimer); c.twTimer = setTimeout(() => this.fromScroll(c), 90); });
+      this.paint(c, c.twIdx * this.ROW);
+      c.addEventListener('scroll', () => {
+        if (!c.twFrame) c.twFrame = requestAnimationFrame(() => { c.twFrame = 0; this.paint(c); });
+        clearTimeout(c.twTimer);
+        c.twTimer = setTimeout(() => this.settle(c), 120);
+      }, { passive: true });
+      c.addEventListener('touchstart', () => { c.twTouch = true; c.twGoing = false; }, { passive: true });
+      const up = () => { c.twTouch = false; clearTimeout(c.twTimer); c.twTimer = setTimeout(() => this.settle(c), 120); };
+      c.addEventListener('touchend', up, { passive: true });
+      c.addEventListener('touchcancel', up, { passive: true });
+      c.addEventListener('wheel', (e) => this.onWheel(c, e), { passive: false });
       c.addEventListener('keydown', (e) => {
+        if (e.target !== c) return;
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); this.step(c, e.key === 'ArrowUp' ? -1 : 1); }
       });
     });
     el.addEventListener('click', (e) => {
       e.stopPropagation();
       const item = e.target.closest('.tw-item');
-      if (item) { this.pick(item.closest('.tw-col'), item.dataset.v, true); return; }
+      if (item) {
+        const c = item.closest('.tw-col');
+        if (Number(item.dataset.i) === c.twIdx) this.typeIn(c, item); // the middle number: type it
+        else this.pick(c, item.dataset.v, true);
+        return;
+      }
       const b = e.target.closest('[data-tw]');
       if (b) { if (b.dataset.tw === 'save') this.save(); else if (b.dataset.tw === 'clear') this.save(''); else this.close(); return; }
       if (e.target === el) this.close(); // a tap outside the card
     });
     el.addEventListener('keydown', (e) => {
+      if (e.target.matches?.('input')) return; // the typing box has its own keys
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.close(); }
       else if (e.key === 'Enter') { e.preventDefault(); this.save(); }
+      else if (/^\d$/.test(e.key)) { e.preventDefault(); this.typed(e.key); }
+      else if (/^[ap]$/i.test(e.key)) { e.preventDefault(); this.pick(this.col('ap'), e.key.toLowerCase() === 'a' ? 'am' : 'pm', true); }
     });
     el.querySelector('.tw-col').focus();
   },
-  items(c) { return [...c.querySelectorAll('.tw-item')]; },
-  scrollTo(c, smooth) {
-    const i = Math.max(0, this.items(c).findIndex((x) => x.dataset.v === c.dataset.val));
-    try { c.scrollTo({ top: i * this.ROW, behavior: smooth ? 'smooth' : 'auto' }); } catch { c.scrollTop = i * this.ROW; }
-  },
-  fromScroll(c) {
+  col(k) { return this.el.querySelector(`[data-col="${k}"]`); },
+  items(c) { return c.twItems || (c.twItems = [...c.querySelectorAll('.tw-item')]); },
+  slot(c, v) { return Math.max(0, this.items(c).slice(0, Number(c.dataset.len)).findIndex((x) => x.dataset.v === String(v))); },
+  // The chosen row: bold, and the one the screen reader hears.
+  mark(c) {
     const list = this.items(c);
-    const i = Math.max(0, Math.min(list.length - 1, Math.round(c.scrollTop / this.ROW)));
-    this.pick(c, list[i].dataset.v, false);
+    const len = Number(c.dataset.len);
+    const real = c.dataset.loop ? Math.floor(this.COPIES / 2) * len + (c.twIdx % len) : c.twIdx;
+    list.forEach((x, i) => {
+      x.classList.toggle('sel', i === c.twIdx);
+      if (x.hasAttribute('role')) x.setAttribute('aria-selected', String(i === real));
+    });
   },
-  pick(c, v, scroll) {
+  scrollTo(c, smooth) {
+    c.twTries = 0;
+    if (smooth) { c.twGoing = true; clearTimeout(c.twTimer); c.twTimer = setTimeout(() => this.settle(c), 400); } // settles even if no scroll comes
+    try { c.scrollTo({ top: c.twIdx * this.ROW, behavior: smooth ? 'smooth' : 'auto' }); } catch { c.scrollTop = c.twIdx * this.ROW; }
+    if (!smooth) c.twGoing = false;
+  },
+  // While it moves: the row in the middle is chosen (ticking as each passes), the rest fade and shrink with distance.
+  paint(c, top = c.scrollTop) {
+    const list = this.items(c);
+    const i = Math.max(0, Math.min(list.length - 1, Math.round(top / this.ROW)));
+    if (i !== c.twShown) {
+      if (c.twShown !== undefined) WheelSound.tick();
+      c.twShown = i;
+      if (!c.twGoing) { c.twIdx = i; c.dataset.val = list[i].dataset.v; this.mark(c); }
+    }
+    for (let j = Math.max(0, i - 4); j <= Math.min(list.length - 1, i + 4); j++) {
+      const d = Math.min(3, Math.abs(j * this.ROW - top) / this.ROW);
+      list[j].style.opacity = String(Math.max(0.15, 1 - d * 0.3));
+      list[j].style.transform = `scale(${(1 - d * 0.09).toFixed(3)})`;
+    }
+  },
+  // It stopped: ease onto the nearest row, then (an endless wheel) move back to the middle copy, unseen.
+  settle(c) {
+    if (c.twTouch || !this.el) return;
+    // A turn Butler started (a key, a click, the mouse wheel) ends on its own row; a swipe on the nearest one.
+    const i = c.twGoing ? c.twIdx : Math.round(c.scrollTop / this.ROW);
+    if (Math.abs(c.scrollTop - i * this.ROW) > 1) {
+      clearTimeout(c.twTimer);
+      if (++c.twTries > 3) { c.scrollTop = i * this.ROW; return; } // never settles: go straight there
+      try { c.scrollTo({ top: i * this.ROW, behavior: 'smooth' }); } catch { c.scrollTop = i * this.ROW; }
+      c.twTimer = setTimeout(() => this.settle(c), 200);
+      return;
+    }
+    c.twTries = 0;
+    if (c.twGoing) c.twGoing = false;
+    else { const list = this.items(c); c.twIdx = Math.max(0, Math.min(list.length - 1, i)); c.dataset.val = list[c.twIdx].dataset.v; }
+    if (c.dataset.loop) {
+      const len = Number(c.dataset.len);
+      const shift = (Math.floor(this.COPIES / 2) - Math.floor(c.twIdx / len)) * len;
+      if (shift) { c.twIdx += shift; c.twShown = c.twIdx; c.scrollTop = c.twIdx * this.ROW; this.paint(c); }
+    }
+    this.mark(c);
+  },
+  // A mouse wheel: a row a notch; a touchpad's small moves add up to a row.
+  onWheel(c, e) {
+    e.preventDefault();
+    if (e.deltaMode === 1) { this.step(c, Math.sign(e.deltaY) * Math.max(1, Math.round(Math.abs(e.deltaY) / 3))); return; }
+    if (Math.abs(e.deltaY) >= 50) { this.step(c, Math.sign(e.deltaY) * Math.max(1, Math.round(Math.abs(e.deltaY) / 100))); return; }
+    c.twAcc = (c.twAcc || 0) + e.deltaY;
+    const n = Math.trunc(c.twAcc / 30);
+    if (n) { c.twAcc -= n * 30; this.step(c, n); }
+  },
+  // Choose a value: on an endless wheel, its nearest copy.
+  pick(c, v, scroll, smooth = true) {
+    const len = Number(c.dataset.len);
+    let i = this.slot(c, v);
+    if (c.dataset.loop) {
+      const base = c.twIdx - (c.twIdx % len) + i;
+      i = [base - len, base, base + len].reduce((a, b) => (Math.abs(b - c.twIdx) < Math.abs(a - c.twIdx) ? b : a));
+      i = Math.max(0, Math.min(this.items(c).length - 1, i));
+    }
+    c.twIdx = i;
     c.dataset.val = String(v);
-    this.items(c).forEach((x) => { const on = x.dataset.v === String(v); x.classList.toggle('sel', on); x.setAttribute('aria-selected', String(on)); });
-    if (scroll) this.scrollTo(c, true);
+    this.mark(c);
+    if (scroll) this.scrollTo(c, smooth);
   },
   step(c, n) {
+    if (!n) return;
     const list = this.items(c);
-    const i = list.findIndex((x) => x.dataset.v === c.dataset.val);
-    this.pick(c, list[Math.max(0, Math.min(list.length - 1, i + n))].dataset.v, true);
+    const i = Math.max(0, Math.min(list.length - 1, c.twIdx + n));
+    c.twIdx = i;
+    c.dataset.val = list[i].dataset.v;
+    this.mark(c);
+    this.scrollTo(c, true);
   },
-  // The HH:mm the wheels show.
+  // A number this wheel can show (hour 1-12, minutes 0-59), or null.
+  valid(c, s) {
+    if (!/^\d{1,2}$/.test(String(s))) return null;
+    const n = Number(s);
+    return c.dataset.col === 'h' ? (n >= 1 && n <= 12 ? n : null) : c.dataset.col === 'm' ? (n <= 59 ? n : null) : null;
+  },
+  // The laptop: digits typed go into the wheel in focus (the hour if none), then on to the next once it's whole.
+  typed(d) {
+    const at = document.activeElement?.closest?.('.tw-col');
+    const c = at && at.dataset.col !== 'ap' ? at : this.col('h');
+    if (!this.buf || this.buf.c !== c || Date.now() - this.buf.at > 1500) this.buf = { c, s: '' };
+    let s = this.buf.s + d;
+    if (this.valid(c, s) === null && s !== '0') s = d; // not a time: start again from this digit
+    const n = this.valid(c, s);
+    this.buf = { c, s, at: Date.now() };
+    if (n !== null) this.pick(c, String(n), true, false);
+    if (s.length === 2 || (n !== null && n * 10 > (c.dataset.col === 'h' ? 12 : 59))) {
+      this.buf = null;
+      this.col(c.dataset.col === 'h' ? 'm' : 'ap').focus();
+    }
+  },
+  // The middle number tapped: a box with the number keys over it; Enter or leaving it takes the number if it fits.
+  typeIn(c, item) {
+    if (c.dataset.col === 'ap' || item.querySelector('input')) return;
+    const was = item.textContent;
+    item.innerHTML = `<input class="tw-type" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" aria-label="Type the ${c.dataset.col === 'h' ? 'hour' : 'minutes'}">`;
+    const box = item.firstChild;
+    let over = false;
+    const done = (keep) => {
+      if (over) return;
+      over = true;
+      const n = keep ? this.valid(c, box.value) : null;
+      item.textContent = was;
+      if (n !== null) this.pick(c, String(n), true, false);
+    };
+    box.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); done(e.key === 'Enter'); c.focus(); }
+    });
+    box.addEventListener('blur', () => done(true));
+    box.focus();
+  },
+  // The HH:mm the wheels show (a number still being typed counts).
   value() {
-    const g = (k) => this.el.querySelector(`[data-col="${k}"]`).dataset.val;
+    this.el.querySelectorAll('.tw-type').forEach((b) => b.blur());
+    const g = (k) => this.col(k).dataset.val;
     return `${pad((Number(g('h')) % 12) + (g('ap') === 'pm' ? 12 : 0))}:${pad(Number(g('m')))}`;
   },
   save(v = this.value()) {
@@ -10040,11 +10190,55 @@ const TimeWheel = {
   },
   close() {
     if (!this.el) return;
-    this.el.remove();
+    const el = this.el;
     this.el = null;
+    el.querySelectorAll('.tw-col').forEach((c) => clearTimeout(c.twTimer));
+    el.remove();
     this.btn?.focus();
   },
 };
+
+// (13 Dec) The wheel's tick as a row passes the middle, when this device's Wheel sound is on (it starts on). In the
+// Butler app (version 13) it's the phone's own touch click, so it follows the system volume, silent and vibrate and
+// the phone's Touch sounds switch; on a computer a short click made here (no sound file), at the computer's volume.
+// In a phone's browser, or an older Butler app, the wheel is quiet: a page's sound would ignore silent mode.
+const WheelSound = {
+  APP: 13,
+  GAP: 30, // ms: a fast flick ticks no faster than this
+  last: 0,
+  on() { return device.get('wheelSound', true) !== false; },
+  set(v) { device.set('wheelSound', !!v); },
+  how() { return Native.on ? (Native.shell >= this.APP ? 'phone' : '') : /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ? '' : 'page'; },
+  tick() {
+    if (!this.on()) return;
+    const now = Date.now();
+    if (now - this.last < this.GAP) return;
+    this.last = now;
+    const how = this.how();
+    if (how === 'phone') { try { Promise.resolve(Native.plug('ButlerWidgets')?.click()).catch(() => {}); } catch { /* an app without it */ } }
+    else if (how === 'page') this.click();
+  },
+  click() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const a = this.ctx || (this.ctx = new AC());
+      if (a.state === 'suspended') a.resume();
+      const t = a.currentTime;
+      const o = a.createOscillator();
+      const g = a.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(1800, t);
+      g.gain.setValueAtTime(0.12, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.025);
+      o.connect(g);
+      g.connect(a.destination);
+      o.start(t);
+      o.stop(t + 0.03);
+    } catch { /* no sound here */ }
+  },
+};
+window.WheelSound = WheelSound;
 window.TimeWheel = TimeWheel;
 
 // The alerts ticked in the event pop-up, as minutes before its start (2 Dec): timed ones from their list and Custom;
@@ -10778,6 +10972,8 @@ function renderSettings() {
           <h2>This device</h2>
           <p class="sub">Shown in the data file as who saved last. Kept on this device only.</p>
           <div class="row"><input class="input grow" data-input="device-name" value="${esc(deviceName())}" maxlength="40" aria-label="This device's name"></div>
+          <label class="check-line"><input type="checkbox" data-input="wheel-sound" ${WheelSound.on() ? 'checked' : ''}> Tick as the time wheel turns</label>
+          ${WheelSound.how() ? '' : `<p class="sub" data-wheel-quiet>${Native.on ? `The tick needs the newest Butler app (version ${WheelSound.APP}).` : 'In a phone\'s browser the wheel is quiet; the Butler app ticks.'}</p>`}
         </div>
       </div>
     </section>
@@ -13803,6 +13999,7 @@ document.addEventListener('change', (e) => {
     return;
   }
   if (/^alarm-(snooze-min|snooze-times|vibrate)$/.test(e.target.dataset?.input || '')) { const k = e.target.dataset.input; AlarmPrefs.set(k === 'alarm-vibrate' ? 'vibrate' : k === 'alarm-snooze-min' ? 'snoozeMin' : 'snoozeTimes', k === 'alarm-vibrate' ? e.target.checked : e.target.value); return; } // (12 Dec) this phone's alarms
+  if (e.target.dataset?.input === 'wheel-sound') { WheelSound.set(e.target.checked); return; } // (13 Dec) this device only
   if (/^digest-(on|am|pm)$/.test(e.target.dataset?.input || '')) { const k = e.target.dataset.input.slice(7); Digest.set(k, k === 'on' ? e.target.checked : e.target.value); return; } // this device only
   if (e.target.matches?.('[data-area-bucket]') && !state.readOnly) { if (e.target.value) { ButlerTasks.setBucket(e.target.dataset.areaBucket, e.target.value); toast(`${TASK_AREAS.find((x) => x.id === e.target.dataset.areaBucket).name} tasks go in ${DB.buckets.find((b) => b.id === e.target.value).name}`); } render(); return; }
   if (e.target.dataset?.personColor && !state.readOnly) { People.setColor(e.target.dataset.personColor, e.target.value); render(); return; }

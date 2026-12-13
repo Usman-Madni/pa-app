@@ -25,7 +25,7 @@ const local = (ms) => { const d = new Date(ms); const p = (x) => String(x).padSt
   check(dueBtn() && dueBtn().textContent.trim() === win.eval('fmtTime')('09:00'), 'the due time is a button saying the time, 12-hour');
   dueBtn().click();
   const wheel = () => doc.querySelector('#timewheel');
-  check(wheel() && wheel().querySelectorAll('[data-col="m"] .tw-item').length === 60 && wheel().querySelector('[data-col="h"]').dataset.val === '9' && wheel().querySelector('[data-col="m"]').dataset.val === '0' && wheel().querySelector('[data-col="ap"]').dataset.val === 'am', 'it opens the wheel on 9:00 am, every minute offered');
+  check(wheel() && wheel().querySelectorAll('[data-col="m"] [role="option"]').length === 60 && wheel().querySelector('[data-col="h"]').dataset.val === '9' && wheel().querySelector('[data-col="m"]').dataset.val === '0' && wheel().querySelector('[data-col="ap"]').dataset.val === 'am', 'it opens the wheel on 9:00 am, every minute offered');
   wheel().querySelector('[data-col="h"] [data-v="6"]').click();
   const mcol = wheel().querySelector('[data-col="m"]');
   for (let i = 0; i < 3; i++) mcol.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
@@ -41,7 +41,90 @@ const local = (ms) => { const d = new Date(ms); const p = (x) => String(x).padSt
   dueBtn().click();
   wheel().querySelector('[data-tw="clear"]').click();
   check(!wheel() && t.due === '2030-03-04T23:59', 'No time (where a time may be left out): due any time that day');
+
+  // (13 Dec) Endless hours and minutes; am/pm stays two rows
+  const key = (el, k) => el.dispatchEvent(new win.KeyboardEvent('keydown', { key: k, bubbles: true }));
+  const col = (k) => wheel().querySelector(`[data-col="${k}"]`);
+  dueBtn().click();
+  col('h').querySelector('[data-v="12"]').click();
+  key(col('h'), 'ArrowDown');
+  col('m').querySelector('[data-v="58"]').click();
+  key(col('m'), 'ArrowDown');
+  key(col('m'), 'ArrowDown');
+  key(col('ap'), 'ArrowDown');
+  key(col('ap'), 'ArrowDown');
+  check(col('h').dataset.val === '1' && col('m').dataset.val === '0' && col('ap').dataset.val === 'pm', 'hours go 12 → 1 and minutes 59 → 00; am/pm stops at pm');
+  check(col('h').querySelectorAll('.tw-item').length > 12 && col('h').querySelectorAll('.tw-item.sel').length === 1 && col('h').querySelector('.tw-item.sel').dataset.v === '1', 'an endless wheel has its numbers many times over, one chosen');
+  key(col('h'), 'ArrowUp');
+  key(col('h'), 'ArrowUp');
+  check(col('h').dataset.val === '11', 'and back: 1 → 12 → 11');
+  wheel().querySelector('[data-tw="cancel"]').click();
+
+  // Typing the time on the laptop: 7 4 5 p
+  dueBtn().click();
+  for (const k of ['7', '4', '5', 'p']) key(doc.activeElement && wheel().contains(doc.activeElement) ? doc.activeElement : wheel(), k);
+  check(col('h').dataset.val === '7' && col('m').dataset.val === '45' && col('ap').dataset.val === 'pm', `typing 7 4 5 p: 7:45 pm (${col('h').dataset.val}:${col('m').dataset.val} ${col('ap').dataset.val})`);
+  col('h').focus();
+  key(col('h'), '1');
+  key(col('h'), '0');
+  check(col('h').dataset.val === '10' && doc.activeElement === col('m'), 'typing 1 0: 10, then on to the minutes');
+  col('h').focus();
+  key(col('h'), '1');
+  key(col('h'), '3');
+  check(col('h').dataset.val === '3', 'hour 13 isn\'t taken: the 3 starts again');
+  wheel().querySelector('[data-tw="save"]').click();
+  check(t.due === '2030-03-04T15:45', `saved as typed: 3:45 pm (${t.due})`);
+
+  // Tapping the middle number: a box with the number keys
+  dueBtn().click();
+  const mid = (k) => col(k).querySelector('.tw-item.sel');
+  mid('m').click();
+  const tbox = () => col('m').querySelector('input.tw-type');
+  check(tbox() && tbox().getAttribute('inputmode') === 'numeric', 'tapping the middle minutes opens a box with the number keys');
+  tbox().value = '75';
+  key(tbox(), 'Enter');
+  check(!tbox() && col('m').dataset.val === '45', 'minute 75 isn\'t taken');
+  mid('m').click();
+  tbox().value = '20';
+  key(tbox(), 'Enter');
+  mid('h').click();
+  col('h').querySelector('input.tw-type').value = '8';
+  wheel().querySelector('[data-tw="save"]').click();
+  check(t.due === '2030-03-04T20:20', `typed in the boxes, then Save straight away: 8:20 pm (${t.due})`);
+
+  // The tick as each row passes the middle (a computer: a click made by the page)
+  let clicks = 0;
+  win.AudioContext = function () { return { state: 'running', currentTime: 0, destination: {}, resume() {}, createOscillator: () => { clicks++; return { type: '', frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} }; }, createGain: () => ({ gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }) }; };
+  const WS = win.WheelSound;
+  const TW = win.TimeWheel;
+  dueBtn().click();
+  const hc = col('h');
+  const at0 = hc.twIdx;
+  WS.last = 0;
+  TW.paint(hc, (at0 + 2) * TW.ROW + 10);
+  check(clicks === 1 && hc.dataset.val === '10' && hc.querySelector('.tw-item.sel').dataset.v === '10', `swiped two rows: it ticks and the middle row is chosen as it moves (${clicks}, ${hc.dataset.val})`);
+  WS.last = 0;
+  TW.paint(hc, (at0 + 2) * TW.ROW + 12);
+  check(clicks === 1, 'no tick while the same row stays in the middle');
+  WS.last = Date.now(); // a tick just now
+  TW.paint(hc, (at0 + 3) * TW.ROW);
+  check(clicks === 1, 'a fast flick ticks no faster than every ' + WS.GAP + ' ms');
+  WS.set(false);
+  WS.last = 0;
+  TW.paint(hc, (at0 + 5) * TW.ROW);
+  check(clicks === 1 && hc.dataset.val === '1', 'Wheel sound off: quiet');
+  WS.set(true);
+  wheel().querySelector('[data-tw="cancel"]').click();
   win.eval('closeTaskDrawer')();
+  win.eval('setView')('settings');
+  win.eval('render')();
+  const ws = doc.querySelector('[data-input="wheel-sound"]');
+  check(ws && ws.checked && !doc.querySelector('[data-wheel-quiet]'), 'Settings › This device: the tick, on to start with');
+  ws.checked = false;
+  ws.dispatchEvent(new win.Event('change', { bubbles: true }));
+  check(WS.on() === false, 'turned off in Settings (this device only)');
+  WS.set(true);
+  win.eval('setView')('today');
 
   // --- The reminder on a date and time, and the day panel ---
   win.eval('openTaskDrawer')(t.id);
@@ -114,8 +197,26 @@ const local = (ms) => { const d = new Date(ms); const p = (x) => String(x).padSt
   old.win.eval('setView')('settings');
   old.win.eval('render')();
   check(!old.doc.querySelector('[data-alarm-prefs]') && /version 12/.test(old.doc.querySelector('#main').textContent), 'an older app is told to install version 12 for these');
+  check(old.win.WheelSound.how() === '' && /version 13/.test(old.doc.querySelector('[data-wheel-quiet]')?.textContent || ''), 'an older app: the wheel is quiet, and Settings says version 13 ticks');
   await tick(300);
   old.close();
+
+  // (13 Dec) The Butler app version 13 ticks with the phone's own touch click; a phone's browser stays quiet
+  let taps = 0;
+  const a13 = loadApp({ fsa: false, ua: 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile ButlerAndroid/13', before: (w) => { w.Capacitor = { isNativePlatform: () => true, Plugins: { LocalNotifications: ln, ButlerWidgets: { update: async () => {}, fullScreen: async () => ({ allowed: true }), click: async () => { taps++; } } } }; } });
+  await tick(50);
+  a13.win.WheelSound.last = 0;
+  a13.win.WheelSound.tick();
+  check(a13.win.WheelSound.how() === 'phone' && taps === 1, 'the app version 13: each tick is the phone\'s own click');
+  await tick(300);
+  a13.close();
+  const br = loadApp({ fsa: false, ua: 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile Safari/537.36' });
+  await tick(50);
+  br.win.eval('setView')('settings');
+  br.win.eval('render')();
+  check(br.win.WheelSound.how() === '' && /quiet/.test(br.doc.querySelector('[data-wheel-quiet]')?.textContent || ''), 'a phone\'s browser: quiet (its sound would ignore silent mode), and Settings says so');
+  await tick(300);
+  br.close();
 
   // --- The Android side ---
   const dir = path.join(__dirname, '..', 'android-app');
@@ -132,6 +233,7 @@ const local = (ms) => { const d = new Date(ms); const p = (x) => String(x).padSt
   check(/canUseFullScreenIntent/.test(plugin) && /ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT/.test(plugin) && /ACTION_RINGTONE_PICKER/.test(plugin) && /TYPE_ALARM/.test(plugin), 'the plugin asks about full screen, opens Android\'s page, and opens the phone\'s alarm sounds');
   const javaAll = ['Ring.java', 'AlarmService.java', 'AlarmActivity.java'].map((f) => rd('native', f).replace(/\/\/.*$/gm, '')).join('\n');
   check(!/\bsort|Comparator|java\.util\.Calendar|\bCalendar\.|tickAsks|done\s*=\s*true/.test(javaAll), 'the Java never decides anything about a task');
-  check(Number((rd('capacitor.config.json').match(/ButlerAndroid\/(\d+)"/) || [])[1]) === 12 && /ButlerAndroid\/12 ButlerHidden/.test(rd('native', 'HiddenRefresh.java')), 'the app says it\'s version 12');
+  check(/public void click\(PluginCall call\)/.test(plugin) && /playSoundEffect\(AudioManager\.FX_KEY_CLICK\)/.test(plugin), 'the plugin plays the phone\'s own touch click for the wheel');
+  check(Number((rd('capacitor.config.json').match(/ButlerAndroid\/(\d+)"/) || [])[1]) === 13 && /ButlerAndroid\/13 ButlerHidden/.test(rd('native', 'HiddenRefresh.java')), 'the app says it\'s version 13');
   done();
 })();
