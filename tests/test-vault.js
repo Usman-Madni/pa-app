@@ -39,10 +39,11 @@ const { loadApp, fakeFolder, check, done, answer, submitForm, confirmDone, tick 
   doc.querySelector('[data-view="vault"]').click();
   check(doc.querySelector('.nav-btn.active').dataset.view === 'vault' && /<h1>Vault<\/h1>/.test(doc.querySelector('#main').innerHTML), 'the Vault is in the sidebar');
   check(!/AB1234567/.test(main()) && /Ending 4567/.test(main()) === false, 'the overview doesn\'t show numbers');
-  doc.querySelector('[data-vault-tab="travel"]').click();
+  check(!doc.querySelector('[data-vault-tab="travel"]') && [...doc.querySelectorAll('[data-vault-tab]')].map((b) => b.textContent).join() === 'Overview,Folders,Documents', 'three tabs: Overview, Folders, Documents (no tab per kind)');
+  doc.querySelector('[data-vault-tab="docs"]').click();
   check(/Ending 4567/.test(main()) && !/AB1234567/.test(main()), 'a list shows only the end of a number');
   doc.querySelector('#main [data-action="asset-form"][data-form-type="doc"]').click();
-  check(modal().elements.cat.value === 'travel' && modal().elements.renewMonths.value === '3', 'Add document starts in the open tab, reminding 3 months before');
+  check(modal().elements.cat.value === 'id' && modal().elements.renewMonths.value === '3', 'Add document starts as an ID, reminding 3 months before');
   submitForm(win, 'asset-doc', { cat: 'id', type: 'National ID card', name: 'ID card', number: '12345-6789012-3', issued: '2020-01-01', expires: '2019-01-01' });
   check(/can't expire before it was issued/.test(modal().textContent) && PA.DB.docs.length === 1, 'an expiry before the issue date is refused');
   submitForm(win, 'asset-doc', { expires: inYear(3, 1, 10) });
@@ -105,7 +106,7 @@ const { loadApp, fakeFolder, check, done, answer, submitForm, confirmDone, tick 
   const folder = fakeFolder('Attachments');
   PA.AT.dir = folder;
   PA.AT.status = 'ok';
-  doc.querySelector('[data-vault-tab="travel"]').click();
+  doc.querySelector('[data-vault-tab="docs"]').click();
   doc.querySelector(`#main [data-action="open-doc"][data-id="${pass.id}"]`).click();
   const input = doc.querySelector('#modal [data-input="rec-attach"]');
   Object.defineProperty(input, 'files', { value: [new win.File(['%PDF'], 'scan.pdf', { type: 'application/pdf' })], configurable: true });

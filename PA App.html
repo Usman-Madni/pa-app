@@ -263,6 +263,10 @@ button:disabled { cursor: not-allowed; }
 .type-opt.on { font-weight: 600; }
 .id-extra:empty { display: none; }
 .id-extra { display: grid; gap: 10px; }
+.id-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.id-info .wide { grid-column: 1 / -1; }
+.id-rel { display: flex; gap: 8px; flex-wrap: wrap; }
+.id-rel > .field:first-child { flex: 0 0 auto; }
 [data-id-expiry][hidden] { display: none; }
 .owner-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 12px; }
 .owner-grid label { display: grid; grid-template-columns: auto 1fr 72px; align-items: center; gap: 6px; font-size: var(--t-sm); }
@@ -1591,6 +1595,30 @@ const Assets = {
   held(a, date) { return (!a.acquired || a.acquired <= date) && (!a.closed || a.closed > date); },
   // Whether it counts for zakat: its own tick (`zakat`: true/false), else by kind (property, vehicles, other don't).
   zakatable(a) { return a.zakat == null ? !ZAKAT_SKIP.includes(a.kind) : !!a.zakat; },
+  // (22 Dec) "Details to fill in": its own tick (`incomplete`: {note, task}), kept until you untick it; gold or silver
+  // with no weight needs them too, ticked or not.
+  noWeight(a) { return this.metal(a) && !(Number(a.grams) > 0); },
+  needsDetails(a) { return !!a.incomplete || this.noWeight(a); },
+  detailsNote(a) { return [a.incomplete?.note, this.noWeight(a) && !a.incomplete?.note ? 'no weight yet' : ''].filter(Boolean).join('; '); },
+  // Someone's assets that a zakat record on that day would count, but that need details first.
+  toFill(person, date) { return DB.assets.filter((a) => this.held(a, date) && this.shareOf(a, person, date) > 0 && this.zakatable(a) && this.needsDetails(a)); },
+  // Tick or untick it (the caller saves assets, and tasks when one is made or ticked). A task, when asked for, says
+  // "Fill in <name>'s details" for its owners; unticking ticks that task off. Returns the task made, if one was.
+  setIncomplete(a, on, note = '', makeTask = false) {
+    const t = a.incomplete?.task ? DB.tasks.find((x) => x.id === a.incomplete.task) : null;
+    if (!on) {
+      if (t && !t.done) Series.tick(t, new Date(), true);
+      delete a.incomplete;
+      return null;
+    }
+    a.incomplete = { note: String(note || '').trim() };
+    if (t) a.incomplete.task = t.id;
+    if (!makeTask || (t && !t.done)) return null;
+    const n = normalizeTask({ id: uid(), title: `Fill in ${a.name}${/s$/i.test(a.name) ? "'" : "'s"} details`, people: this.ownersOn(a).map((o) => o.id), created: Date.now(), notes: `${a.incomplete.note ? `${a.incomplete.note}. ` : ''}Open it in Butler's Assets, fill in what's missing, then untick "Details to fill in".` });
+    DB.tasks.push(n);
+    a.incomplete.task = n.id;
+    return n;
+  },
   amountOn(a, date) {
     const v = (a.values || []).filter((x) => x.date <= date).sort(byDate).pop();
     return v ? Number(v.amount) : null;
@@ -2148,14 +2176,15 @@ const Zakat = {
     return out;
   },
   // ----- A record (draft) -----
-  build(person, hy, date) {
+  // leaveOut: asset ids not counted this time (22 Dec: details still to fill in).
+  build(person, hy, date, leaveOut = []) {
     const rates = Assets.ratesOn(date);
     const rec = {
       id: uid(), person, hyear: hy, date, status: 'draft', rates: rates ? { gold: { ...rates.gold }, silver: rates.silver, fx: { ...rates.fx } } : { gold: {}, silver: 0, fx: {} },
       items: [], roundUp: true, excess: 'carry', total: 0, nisab: 0, raw: 0, due: 0, made: Date.now(), doneAt: 0,
     };
     rec.items = DB.assets.filter((a) => Assets.held(a, date) && Assets.shareOf(a, person, date) > 0 && (Assets.metal(a) || Assets.amountOn(a, date) != null)) // an account with no amount yet that day wasn't there
-      .map((a) => ({ asset: a.id, name: a.name, kind: a.kind, value: null, counted: Assets.zakatable(a), manual: false }));
+      .map((a) => ({ asset: a.id, name: a.name, kind: a.kind, value: null, counted: Assets.zakatable(a) && !leaveOut.includes(a.id), manual: false }));
     this.revalue(rec);
     return rec;
   },
@@ -2328,11 +2357,43 @@ const DOC_TYPES = ['CNIC', 'Passport', 'Driving licence', 'Visa', 'Birth certifi
 //   CNIC: 13 digits as 12345-1234567-1; `lifetime` (no expiry, no renew reminder).
 //   Passport: two letters and 7 digits (AB1234567); `cnic`, the CNIC number printed in it.
 //   Driving licence: the holder's CNIC number unless `otherNumber`; `issuedBy` (where) and `categories` (what it allows).
+//   (22 Dec) And what's printed on each (INFO below): name, father's or husband's name, gender, dates, addresses…
 const IdDocs = {
   CNIC_RE: /^\d{5}-\d{7}-\d$/,
   PASSPORT_RE: /^[A-Z]{2}\d{7}$/,
   ISSUERS: ['Punjab', 'Sindh', 'Khyber Pakhtunkhwa', 'Balochistan', 'Islamabad', 'Azad Kashmir', 'Gilgit-Baltistan'],
   CLASSES: ['Motorcycle', 'Car / Jeep', 'LTV', 'HTV', 'PSV', 'Tractor'],
+  GENDERS: ['Male', 'Female', 'Transgender'],
+  BLOOD: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'],
+  // (22 Dec) What each one has printed on it, all optional: [key in `details`, label, how it's typed]. Each kind shows
+  // only its own. 'name', 'surname' and 'given' are filled in from the one person ticked under Whose (still editable);
+  // 'relation' is a name with a Father/Husband choice (`relation: 'husband'`, else father).
+  INFO: {
+    cnic: [['name', 'Name', 'name'], ['relName', 'Father or husband', 'relation'], ['gender', 'Gender', 'gender'], ['country', 'Country of stay', 'text'], ['dob', 'Date of birth', 'date'], ['address', 'Present address', 'area'], ['permAddress', 'Permanent address', 'area']],
+    passport: [['surname', 'Surname', 'surname'], ['given', 'Given names', 'given'], ['father', "Father's name", 'text'], ['gender', 'Gender', 'gender'], ['dob', 'Date of birth', 'date'], ['birthPlace', 'Place of birth', 'text'], ['authority', 'Issuing authority', 'text'], ['tracking', 'Tracking number', 'text'], ['booklet', 'Booklet number', 'text']],
+    licence: [['name', 'Name', 'name'], ['father', "Father's name", 'text'], ['dob', 'Date of birth', 'date'], ['address', 'Address', 'area'], ['blood', 'Blood group', 'blood']],
+  },
+  // A full name split for a passport: the last word the surname, the rest the given names.
+  namePart(full, part) {
+    const w = String(full || '').trim().split(/\s+/).filter(Boolean);
+    if (part === 'surname') return w.length > 1 ? w[w.length - 1] : '';
+    if (part === 'given') return w.length > 1 ? w.slice(0, -1).join(' ') : w.join(' ');
+    return w.join(' ');
+  },
+  infoFields(kind, det = {}) {
+    const list = this.INFO[kind] || [];
+    if (!list.length) return '';
+    const opts = (vals, cur) => `<option value=""></option>${vals.map((x) => `<option ${cur === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}`;
+    return `<div class="id-info">${list.map(([k, label, how]) => {
+      const v = esc(det[k] || '');
+      if (how === 'relation') return `<div class="id-rel wide"><label class="field">${label}<select class="input" name="id-relation"><option value="father">Father</option><option value="husband" ${det.relation === 'husband' ? 'selected' : ''}>Husband</option></select></label><label class="field grow">Their name<input class="input" name="id-${k}" value="${v}" maxlength="80" autocomplete="off"></label></div>`;
+      if (how === 'gender' || how === 'blood') return `<label class="field">${label}<select class="input" name="id-${k}">${opts(how === 'gender' ? this.GENDERS : this.BLOOD, det[k])}</select></label>`;
+      if (how === 'date') return `<label class="field">${label}<input class="input" type="date" name="id-${k}" value="${v}"></label>`;
+      if (how === 'area') return `<label class="field wide">${label}<textarea class="input" name="id-${k}" rows="2" maxlength="300">${v}</textarea></label>`;
+      const named = ['name', 'surname', 'given'].includes(how);
+      return `<label class="field${named ? ' wide' : ''}">${label}<input class="input" name="id-${k}" value="${v}" maxlength="80" autocomplete="off"${named ? ` data-id-name="${how}"` : ''}></label>`;
+    }).join('')}</div>`;
+  },
   // Which one a type is: 'cnic', 'passport', 'licence' or ''.
   of(type) {
     const t = String(type || '');
@@ -2355,7 +2416,8 @@ const IdDocs = {
     return '';
   },
   // The extra fields on the document form, for its kind.
-  fields(kind, det = {}) {
+  fields(kind, det = {}) { return this.numberFields(kind, det) + this.infoFields(kind, det); },
+  numberFields(kind, det = {}) {
     if (kind === 'cnic') return `<label class="check-line"><input type="checkbox" name="id-lifetime" ${det.lifetime ? 'checked' : ''}> Lifetime (no expiry)</label>`;
     if (kind === 'passport') return `<label class="field">CNIC number in it<input class="input" name="id-cnic" value="${esc(det.cnic || '')}" inputmode="numeric" placeholder="12345-1234567-1" autocomplete="off" maxlength="15"></label>`;
     if (kind === 'licence') {
@@ -2375,6 +2437,12 @@ const IdDocs = {
       if (data['id-issuedBy']) x.issuedBy = data['id-issuedBy'];
       const cats = this.CLASSES.filter((_, i) => data[`id-class-${i}`] === 'on');
       if (cats.length) x.categories = cats;
+    }
+    for (const [k, , how] of this.INFO[kind] || []) {
+      const v = String(data[`id-${k}`] || '').trim();
+      if (!v) continue;
+      x[k] = v;
+      if (how === 'relation' && data['id-relation'] === 'husband') x.relation = 'husband';
     }
     return Object.keys(x).length ? x : null;
   },
@@ -3134,7 +3202,8 @@ const deviceName = () => device.get('name', /Android|iPhone|iPad/i.test(navigato
 // people:  {id, name, zakat: {day, month, since?, skip?: [Islamic years with no record]} | null, color?: a label colour's hex} — whose tasks, notes and events they are (see People)
 // Tasks, notes and events may carry people: [person ids]; none means yours ('me').
 // assets:  {id, kind, name, karat, grams, currency, values: [{date, amount}], owners: [{from, people: [{id, share}]}],
-//           acquired, closed, notes, created, unit:'g'|'tola', zakat: true|false|null} — what people own or owe (see Assets)
+//           acquired, closed, notes, created, unit:'g'|'tola', zakat: true|false|null,
+//           incomplete?: {note, task?: id} (22 Dec: "Details to fill in")} — what people own or owe (see Assets)
 // rates:   {id, date, gold: {'24','22','21','18'}, silver, fx: {USD, …}} — rupees per tola / per unit on a date
 // zakat:   {id, person, hyear, date, status:'draft'|'done', rates, items: [{asset, name, kind, value, counted, manual}],
 //           roundUp, excess:'carry'|'charity', total, nisab, raw, due, made, doneAt, dueBy?} — a zakat record (see Zakat)
@@ -3196,7 +3265,7 @@ const SCHEMA = {
   people: { label: 'People', kind: 'list', fields: [['name', 'Name', 'text'], ['zakat', 'Zakat day', 'obj'], ['color', 'Colour', 'text', false]] },
   assets: { label: 'Assets', kind: 'list', open: 'asset', fields: [
     ['name', 'Name', 'text'], ['kind', 'Kind', 'text'], ['karat', 'Karat', 'text'], ['grams', 'Grams', 'num'], ['unit', 'Typed in', 'text', false], ['currency', 'Currency', 'text'], ['values', 'Values', 'list'],
-    ['owners', 'Owners', 'obj'], ['zakat', 'Zakatable', 'bool', false], ['acquired', 'Acquired', 'date'], ['closed', 'Closed', 'date'], ['plan', 'Upkeep plan', 'list', false], ['car', 'Car', 'obj', false],
+    ['owners', 'Owners', 'obj'], ['zakat', 'Zakatable', 'bool', false], ['incomplete', 'Details to fill in', 'obj'], ['acquired', 'Acquired', 'date'], ['closed', 'Closed', 'date'], ['plan', 'Upkeep plan', 'list', false], ['car', 'Car', 'obj', false],
     ['readings', 'Readings', 'list', false], ['attachments', 'Files', 'list'], ['notes', 'Notes', 'text', false], ['imported', 'Imported', 'bool', false], ['created', 'Added', 'ms', false]] },
   docs: { label: 'Documents', kind: 'list', open: 'doc', fields: [
     ['name', 'Name', 'text'], ['cat', 'Category', 'text'], ['type', 'Type', 'text'], ['number', 'Number', 'text'], ['issued', 'Issued', 'date'], ['expires', 'Expires', 'date'], ['renewMonths', 'Remind (months)', 'num'],
@@ -7198,7 +7267,7 @@ function assetKindTab(kind, who, list) {
     const owners = Assets.ownersOn(a);
     const latest = Assets.latest(a);
     const detail = Assets.metal(a)
-      ? `${a.kind === 'gold' ? `${esc(a.karat)}K, ` : ''}${esc(fmtWeight(a))}`
+      ? `${a.kind === 'gold' ? `${esc(a.karat)}K, ` : ''}${Assets.noWeight(a) ? 'No weight yet' : esc(fmtWeight(a))}`
       : `${latest ? `${esc(a.currency || 'PKR')} ${esc(groupAmount(Math.round(latest.amount)))} on ${esc(fmtDate(latest.date))}` : 'No amount yet'}`;
     const photo = firstPhoto(a);
     const note = String(a.notes || '').trim();
@@ -7206,9 +7275,10 @@ function assetKindTab(kind, who, list) {
       <li class="item asset-row ${a.closed ? 'done' : ''}">
         ${photo ? `<button type="button" class="thumb-btn" data-action="view-photo" data-key="assets" data-id="${esc(a.id)}" title="See its photos" aria-label="See the photos of ${esc(a.name)}"><img class="asset-thumb" data-thumb="assets:${esc(a.id)}" alt=""></button>` : `<span class="tl-mark">${ic(Assets.kind(a.kind).icon)}</span>`}
         <div class="body clickable" ${a.kind === 'vehicle' ? `data-vehicle-open="${esc(a.id)}"` : `data-action="open-asset" data-id="${esc(a.id)}"`}>
-          <div class="title">${esc(a.name)}${Assets.zakatable(a) === !ZAKAT_SKIP.includes(a.kind) ? '' : ` <span class="pill">${Assets.zakatable(a) ? 'Zakatable' : 'Not zakatable'}</span>`}${a.kind === 'property' && Rentals.forProperty(a.id).length ? ' <span class="pill">Rented out</span>' : ''}</div>
+          <div class="title">${esc(a.name)}${Assets.zakatable(a) === !ZAKAT_SKIP.includes(a.kind) ? '' : ` <span class="pill">${Assets.zakatable(a) ? 'Zakatable' : 'Not zakatable'}</span>`}${a.kind === 'property' && Rentals.forProperty(a.id).length ? ' <span class="pill">Rented out</span>' : ''}${Assets.needsDetails(a) ? ` <span class="pill zk-left" data-needs-details title="${esc(Assets.detailsNote(a))}">${ic('pencil', 'sm')} Details to fill in</span>` : ''}</div>
           <div class="meta"><span>${detail}</span>${a.acquired ? `<span>Since ${esc(fmtDate(a.acquired))}</span>` : ''}${a.closed ? `<span>Closed ${esc(fmtDate(a.closed))}</span>` : ''}${(a.attachments || []).length ? `<span>${ic('paperclip', 'sm')}${a.attachments.length}</span>` : ''}</div>
           ${People.several() ? `<div class="meta owners-line">${owners.map((o) => personName(o.id, `${Math.round(Number(o.share) * 100) / 100}%`)).join('')}</div>` : ''}
+          ${Assets.detailsNote(a) ? `<div class="meta asset-note">To fill in: ${esc(Assets.detailsNote(a))}</div>` : ''}
           ${note ? `<div class="meta asset-note">${esc(note.length > 90 ? `${note.slice(0, 90)}…` : note)}</div>` : ''}
         </div>
         <span class="asset-value">${v == null ? '<span class="meta">Needs a rate</span>' : rupees(v)}</span>
@@ -8830,7 +8900,9 @@ function propertyUtilitiesBlock(a) {
 }
 
 // ===================== Vault page =====================
-// Tabs: Overview (what needs renewing, and what's coming up), then one per category in use. A row opens the document.
+// Tabs: Overview (what needs renewing, and what's coming up), Folders, and Documents (all of them in one list, grouped
+// and sorted as you choose; 22 Dec, instead of a tab per kind). A row opens the document; its picture, if it has one,
+// shows at the start of the row and opens large.
 const docState = (d) => {
   const s = Vault.state(d);
   return s === 'expired' ? '<span class="pill zk-left">Expired</span>' : s === 'renew' ? `<span class="pill med">Renew by ${esc(fmtDate(d.expires))}</span>` : '';
@@ -8840,7 +8912,7 @@ function docRow(d) {
   const num = String(d.number || '').replace(/\s/g, '');
   return `
     <li class="item">
-      <span class="tl-mark">${ic(Vault.cat(d.cat).icon)}</span>
+      ${firstPhoto(d) ? `<button type="button" class="thumb-btn" data-action="view-photo" data-key="docs" data-id="${esc(d.id)}" title="See its pictures" aria-label="See the pictures of ${esc(d.name)}"><img class="asset-thumb" data-thumb="docs:${esc(d.id)}" alt=""></button>` : `<span class="tl-mark">${ic(Vault.cat(d.cat).icon)}</span>`}
       <div class="body clickable" data-action="open-doc" data-id="${esc(d.id)}">
         <div class="title">${esc(d.name)} ${whoBadges(d)}</div>
         <div class="meta">${d.type && d.type !== d.name ? `<span>${esc(d.type)}</span>` : ''}${num ? `<span>Ending ${esc(num.slice(-4))}</span>` : ''}${d.expires ? `<span>Expires ${esc(fmtDate(d.expires))}</span>` : ''}${linked.length ? `<span>${ic('link', 'sm')}${esc(linked.join(', '))}</span>` : ''}${(d.attachments || []).length ? `<span>${ic('paperclip', 'sm')}${d.attachments.length}</span>` : ''}</div>
@@ -8997,8 +9069,10 @@ async function vaultFolderAction(action, { top, path }) {
 }
 function renderVault() {
   const docs = Vault.list();
-  const tabs = ['overview', 'folders', ...DOC_CATS.filter((c) => docs.some((d) => d.cat === c.id)).map((c) => c.id)];
+  const papers = docs.filter((d) => !d.plain);
+  const tabs = ['overview', 'folders', ...(papers.length ? ['docs'] : [])];
   let tab = device.get('vaultTab', 'overview');
+  if (DOC_CATS.some((c) => c.id === tab)) tab = 'docs'; // a kind's tab, from before
   if (!tabs.includes(tab)) tab = 'overview';
   const due = docs.filter((d) => ['expired', 'renew'].includes(Vault.state(d))).sort((a, b) => a.expires.localeCompare(b.expires));
   const soon = docs.filter((d) => Vault.state(d) === 'ok' && d.expires <= toISO(addMonthsClamped(new Date(), 12))).sort((a, b) => a.expires.localeCompare(b.expires));
@@ -9009,10 +9083,10 @@ function renderVault() {
       <h2 class="vault-h">Expiring in the next year</h2>${list(soon, 'Nothing expires in the next year')}`
       : `<div class="card empty-state"><p><b>Nothing here yet.</b> Keep IDs, passports, licences, deeds and certificates here, with their numbers, dates and scans. Anything that expires gets a renew reminder.</p>
         <button class="btn edit-only" data-action="asset-form" data-form-type="doc" data-kind="id" aria-label="Add a document">${ic('plus', 'sm')}Document</button></div>`)
-    : listTools(`vault-${tab}`, docs.filter((d) => d.cat === tab), {
-      group: { none: 'No grouping', ...(People.several() ? { whose: 'Whose' } : {}), type: 'Type', state: 'Renewal' },
+    : listTools('vault-docs', papers, {
+      group: { none: 'No grouping', kind: 'Kind', ...(People.several() ? { whose: 'Whose' } : {}), type: 'Type', state: 'Renewal' },
       sort: { name: 'By name', expiry: 'Expiring first' },
-      key: { whose: (d) => People.of(d).map((id) => People.name(id)).join(' and '), type: (d) => d.type || 'No type', state: (d) => ({ expired: 'Expired', renew: 'To renew', ok: 'In date', '': "Doesn't expire" }[Vault.state(d)]) },
+      key: { kind: (d) => Vault.cat(d.cat).name, whose: (d) => People.of(d).map((id) => People.name(id)).join(' and '), type: (d) => d.type || 'No type', state: (d) => ({ expired: 'Expired', renew: 'To renew', ok: 'In date', '': "Doesn't expire" }[Vault.state(d)]) },
       cmp: { name: (x, y) => x.name.localeCompare(y.name), expiry: (x, y) => (x.expires || '9').localeCompare(y.expires || '9') },
       row: docRow,
       empty: 'Nothing here',
@@ -9020,9 +9094,9 @@ function renderVault() {
   return `
     <div class="page-head">
       <div><h1>Vault</h1><p class="sub">${docs.length ? [docs.filter((d) => !d.plain).length ? plural(docs.filter((d) => !d.plain).length, 'document') : '', docs.some((d) => d.plain) ? plural(docs.filter((d) => d.plain).length, 'file') : ''].filter(Boolean).join(', ') + (due.length ? `, ${due.length} to renew` : '') : 'Documents, with their numbers, dates and scans'}</p></div>
-      <div class="row edit-only page-actions">${tab === 'folders' ? '' : `<button class="btn" data-action="asset-form" data-form-type="doc" data-kind="${tab === 'overview' ? 'id' : esc(tab)}" aria-label="Add a document">${ic('plus', 'sm')}Document</button>`}</div>
+      <div class="row edit-only page-actions">${tab === 'folders' ? '' : `<button class="btn" data-action="asset-form" data-form-type="doc" data-kind="id" aria-label="Add a document">${ic('plus', 'sm')}Document</button>`}</div>
     </div>
-    <div class="tabs asset-tabs" role="tablist">${tabs.map((k) => `<button class="tab ${k === tab ? 'active' : ''}" data-vault-tab="${k}" role="tab" aria-selected="${k === tab}">${k === 'overview' ? 'Overview' : k === 'folders' ? 'Folders' : esc(Vault.cat(k).name)}</button>`).join('')}</div>
+    <div class="tabs asset-tabs" role="tablist">${tabs.map((k) => `<button class="tab ${k === tab ? 'active' : ''}" data-vault-tab="${k}" role="tab" aria-selected="${k === tab}">${k === 'overview' ? 'Overview' : k === 'folders' ? 'Folders' : 'Documents'}</button>`).join('')}</div>
     <div class="asset-body">${body}</div>`;
 }
 
@@ -9081,6 +9155,20 @@ function idSync(form) {
   num.inputMode = num.placeholder.startsWith('1') ? 'numeric' : 'text';
   const life = kind === 'cnic' && form.elements['id-lifetime']?.checked;
   form.querySelectorAll('[data-id-expiry]').forEach((l) => { l.hidden = life; });
+  idName(form);
+}
+// (22 Dec) The name on it from the one person ticked under Whose (yours when there's only you), as long as what's in
+// the box is empty or was filled in this way: anything typed stays.
+function idName(form) {
+  const boxes = form ? [...form.querySelectorAll('[data-id-name]')] : [];
+  if (!boxes.length) return;
+  const who = People.several() ? People.list().filter((p) => form.elements[`doc-p-${p.id}`]?.checked).map((p) => p.id) : [ME];
+  const full = who.length === 1 ? People.get(who[0])?.name || '' : '';
+  for (const b of boxes) {
+    if (b.value && b.value !== b.dataset.auto) continue;
+    b.value = IdDocs.namePart(full, b.dataset.idName);
+    b.dataset.auto = b.value;
+  }
 }
 // Butler's own list of types (Chrome's showed only the one already typed): every type on a tap, fewer as you type.
 const TypePick = {
@@ -9131,12 +9219,34 @@ document.addEventListener('keydown', (e) => {
   if (!form || !form.querySelector('[data-id-extra]')) return;
   if (t === 'input' && e.target.matches('[data-type-pick]') && !TypePick.picking) TypePick.show(e.target, false);
   if (e.target.name === 'type' || e.target.name === 'id-other' || e.target.name === 'id-lifetime') idSync(form);
+  if (t === 'change' && /^doc-p-/.test(e.target.name || '')) idName(form);
   if (t === 'input' && (e.target.name === 'number' || e.target.name === 'id-cnic')) {
     const kind = e.target.name === 'id-cnic' ? 'cnic' : IdDocs.of(form.elements.type.value);
     const v = IdDocs.shape(kind, e.target.value, form.elements['id-other']?.checked);
     if (v !== e.target.value) e.target.value = v;
   }
 }));
+
+// (22 Dec) "Details to fill in" on the asset form: the tick, what's missing, and a task to do it (Assets.setIncomplete).
+function incompleteBox(a) {
+  const inc = a?.incomplete;
+  const t = inc?.task ? DB.tasks.find((x) => x.id === inc.task && !x.done) : null;
+  return `<fieldset class="owner-box incomplete-box">
+    <label class="check-line"><input type="checkbox" name="incomplete" data-incomplete ${inc ? 'checked' : ''}> Details to fill in <span class="meta">(marked on it until you untick it)</span></label>
+    ${a && Assets.noWeight(a) && !inc ? '<p class="meta" style="margin:0">No weight yet: it counts as needing details until it has one.</p>' : ''}
+    <div class="incomplete-more" data-incomplete-more ${inc ? '' : 'hidden'}>
+      <label class="field">What's missing <span class="meta">(optional)</span><input class="input" name="incompleteNote" value="${esc(inc?.note || '')}" maxlength="120" placeholder="e.g. weigh it at the jeweller"></label>
+      ${t ? `<p class="meta" style="margin:0">${ic('list-check', 'sm')} Task: ${esc(t.title)}</p>` : '<label class="check-line"><input type="checkbox" name="incompleteTask"> Make a task to fill them in</label>'}
+    </div>
+  </fieldset>`;
+}
+document.addEventListener('change', (e) => {
+  if (!e.target.matches?.('[data-incomplete]')) return;
+  const form = e.target.form;
+  const more = form.querySelector('[data-incomplete-more]');
+  if (more) more.hidden = !e.target.checked;
+  form.querySelectorAll('[data-need]').forEach((x) => { x.required = !e.target.checked; }); // a weight or amount can wait
+});
 
 // An asset's documents from the vault (open one, or link another), the other way round from a document's assets.
 function assetDocsBlock(a) {
@@ -9298,7 +9408,7 @@ function drawAssetForm() {
     <form class="modal wide${layout.sheet ? ' sheet' : ''}" data-form="asset-${f.type}" role="dialog" aria-label="${esc(title)}" autocomplete="off">
       ${(state.formStack || []).length ? `<button type="button" class="link-btn form-back" data-action="asset-back">${ic('chevron-left', 'sm')}Back</button>` : ''}
       <h3>${esc(title)}</h3>
-      ${layout.fold ? `<details class="sheet-details"><summary>${ic('pencil', 'sm')}Details</summary><fieldset class="plain" ${locked ? 'disabled' : ''}>${inner}</fieldset></details>` : `<fieldset class="plain" ${locked ? 'disabled' : ''}>${inner}</fieldset>`}${layout.top || ''}${layout.side ? `<div class="sheet-cols"><div class="sheet-main">${after}</div><div class="sheet-side">${layout.side}</div></div>` : after}
+      ${layout.fold ? `<details class="sheet-details" ${layout.fold === 'open' ? 'open' : ''}><summary>${ic('pencil', 'sm')}Details</summary><fieldset class="plain" ${locked ? 'disabled' : ''}>${inner}</fieldset></details>` : `<fieldset class="plain" ${locked ? 'disabled' : ''}>${inner}</fieldset>`}${layout.top || ''}${layout.side ? `<div class="sheet-cols"><div class="sheet-main">${after}</div><div class="sheet-side">${layout.side}</div></div>` : after}
       <p class="form-error" role="alert" hidden></p>
       <div class="row" style="justify-content:flex-end">${foot || ''}<button type="button" class="btn" data-action="asset-cancel">${ro || !save || f.type === 'zakat-record' ? 'Close' : 'Cancel'}</button>${ro || !save ? '' : `<button class="btn primary">${esc(save)}</button>`}</div>
     </form>`;
@@ -9751,6 +9861,7 @@ function drawAssetForm() {
     const unit = a ? a.unit || 'g' : device.get('metalUnit', 'g'); // as it was typed; a new one as the last was
     const zakatable = a ? Assets.zakatable(a) : !ZAKAT_SKIP.includes(kind);
     html = box(a ? a.name : 'Add asset', `
+      ${f.zakatFill && state.zakatFill ? `<p class="banner warn" style="margin:0" data-zakat-fill>Before the zakat record: fill in what's missing, untick "Details to fill in" and save.${state.zakatFill.queue.length ? ` ${plural(state.zakatFill.queue.length, 'more')} after this.` : ' The record is made after this.'}</p>` : ''}
       <div class="row">
         ${a ? '' : `<label class="field">Kind<select class="input" name="kind" data-asset-kind>${ASSET_KINDS.map((k) => `<option value="${k.id}" ${k.id === kind ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label>`}
         <label class="field grow">Name<input class="input" name="name" value="${esc(a ? a.name : '')}" placeholder="${esc({ cash: 'e.g. Savings account', gold: 'e.g. Gold set', silver: 'e.g. Silver ring', property: 'e.g. Plot 12', vehicle: 'e.g. Family car (or leave it: make, model, plate)', debt: 'e.g. Car loan', owed: 'e.g. Loan to a friend' }[kind] || 'Name')}" maxlength="80" ${kind === 'vehicle' ? '' : 'required'}></label>
@@ -9758,12 +9869,12 @@ function drawAssetForm() {
       ${metal ? `
         <div class="row">
           ${kind === 'gold' ? `<label class="field">Karat<select class="input" name="karat">${KARATS.map((k) => `<option value="${k}" ${String(a ? a.karat : '22') === k ? 'selected' : ''}>${k}K</option>`).join('')}</select></label>` : ''}
-          <label class="field">Weight<input class="input" type="number" min="0" step="any" name="weight" value="${a ? Math.round((unit === 'tola' ? Assets.tola(a) : a.grams) * 1000) / 1000 : ''}" required></label>
+          <label class="field">Weight<input class="input" type="number" min="0" step="any" name="weight" value="${a && a.grams ? Math.round((unit === 'tola' ? Assets.tola(a) : a.grams) * 1000) / 1000 : ''}" ${a?.incomplete ? '' : 'required'} data-need></label>
           <label class="field">In<select class="input" name="unit"><option value="g" ${unit === 'tola' ? '' : 'selected'}>grams</option><option value="tola" ${unit === 'tola' ? 'selected' : ''}>tola (11.7 g)</option></select></label>
         </div>` : `
         <div class="row">
           <label class="field">Currency<select class="input" name="currency">${currencyOptions(a ? a.currency : 'PKR')}</select></label>
-          <label class="field">${kind === 'cash' ? 'Balance' : kind === 'debt' ? 'Still owed' : kind === 'owed' ? 'Owed to you' : 'Value'}<input class="input" ${amountAttrs('')} name="amount" ${a ? '' : 'required'} placeholder="${a ? 'New amount' : ''}"></label>
+          <label class="field">${kind === 'cash' ? 'Balance' : kind === 'debt' ? 'Still owed' : kind === 'owed' ? 'Owed to you' : 'Value'}<input class="input" ${amountAttrs('')} name="amount" ${a ? '' : 'required data-need'} placeholder="${a ? 'New amount' : ''}"></label>
           <label class="field">On<input class="input" type="date" name="date" value="${todayISO()}"></label>
         </div>
         ${history.length ? `<div class="value-history"><div class="meta">${kind === 'cash' ? 'Balance history' : kind === 'debt' || kind === 'owed' ? 'Still owed, by date' : 'Value history'} <span class="meta">(change a date or amount here)</span></div>${history.map((v) => `<div class="vh-row vh-edit" data-vh="${esc(v.date)}"><input class="input" type="date" value="${esc(v.date)}" data-vh-date aria-label="Date"><span class="amt-in"><span class="meta">${esc(a.currency || 'PKR')}</span><input class="input" ${amountAttrs(v.amount)} data-vh-amount aria-label="Amount on ${esc(fmtDate(v.date))}"></span><button type="button" class="icon-btn edit-only" data-action="asset-value-off" data-date="${esc(v.date)}" title="Remove this amount" aria-label="Remove the amount of ${esc(fmtDate(v.date))}">${ic('x', 'sm')}</button></div>`).join('')}</div>` : ''}`}
@@ -9773,11 +9884,12 @@ function drawAssetForm() {
         ${a ? `<label class="field">Sold or closed on<input class="input" type="date" name="closed" value="${esc(a.closed || '')}"></label>` : ''}
       </div>
       <label class="check-line"><input type="checkbox" name="zakat" ${zakatable ? 'checked' : ''}> Zakatable <span class="meta">(counts towards zakat; ${ZAKAT_SKIP.includes(kind) ? 'things for personal use usually don\'t' : 'savings, gold, silver and money owed usually do'})</span></label>
+      ${incompleteBox(a)}
       ${ownerInputs(owners, a && (a.owners || []).length > 1 ?'Who owns it now. To change owners from a date on (keeping who had it before), use Transfer.' : '')}
       <label class="field">Notes<textarea class="input" name="notes" rows="2">${esc(a ? a.notes : '')}</textarea></label>`,
       a ? `<button type="button" class="btn danger edit-only" data-action="delete-asset" style="margin-right:auto">Delete</button>` : '', a && a.kind === 'vehicle' ? 'Save car details' : 'Save', ro,
       a ? (a.kind === 'vehicle' ? fuelBlock(a) : '') + (a.kind === 'property' ? propertyRentalsBlock(a) + propertyUtilitiesBlock(a) : '') + assetDocsBlock(a) + filesBlock(a, 'assets') : '',
-      a ? { sheet: true, fold: true, side: upkeepBlock(a) } : {});
+      a ? { sheet: true, fold: f.zakatFill || Assets.needsDetails(a) ? 'open' : true, side: upkeepBlock(a) } : {}); // details to fill in: opened
   } else if (f.type === 'transfer') {
     const list = Assets.list().filter((a) => !a.closed);
     const a = DB.assets.find((x) => x.id === f.id) || list[0];
@@ -10695,6 +10807,44 @@ function eventSummaries(form) {
   if (until) until.hidden = !freq;
 }
 
+// (22 Dec) Making a zakat record: first, the person's assets it would count that need details (Assets.toFill). Fill
+// them in now (each asset's form in turn, then the record), count them as they are, or leave them out this time.
+async function zakatMake(data, how = '') {
+  const hy = Number(data.hyear);
+  if (!hy || !data.date) return formError('Pick a zakat day.');
+  if (Zakat.recordFor(data.person, hy)) return formError('That year already has a record.');
+  state.zakatFill = null;
+  const fill = Assets.toFill(data.person, data.date);
+  if (fill.length && !how) {
+    const names = fill.map((a) => `${a.name}${Assets.detailsNote(a) ? ` (${Assets.detailsNote(a)})` : ''}`);
+    how = await askChoice(`${andList(names)} ${fill.length === 1 ? 'has' : 'have'} details to fill in. What should the record do?`, [
+      { value: 'fill', label: 'Fill in now' }, { value: 'count', label: 'Count them as they are' }, { value: 'leave', label: 'Leave them out this time' }], { yes: 'Go on' });
+    if (!how) return;
+  }
+  if (how === 'fill' && fill.length) {
+    state.zakatFill = { data: { ...data }, queue: fill.map((a) => a.id) };
+    return zakatFillNext();
+  }
+  const r = Zakat.build(data.person, hy, data.date, how === 'leave' ? fill.map((a) => a.id) : []);
+  DB.zakat.push(r);
+  changed('zakat');
+  zakatTasks();
+  device.set('zakatTab', 'records');
+  state.formStack = [];
+  state.assetForm = { type: 'zakat-record', id: r.id };
+  renderAssetForm();
+  render();
+}
+function zakatFillNext() {
+  const z = state.zakatFill;
+  if (!z) return;
+  const id = z.queue.shift();
+  if (id && DB.assets.some((a) => a.id === id)) { state.assetForm = { type: 'asset', id, zakatFill: true }; renderAssetForm(); return; }
+  if (id) return zakatFillNext();
+  state.zakatFill = null;
+  zakatMake(z.data, 'count');
+}
+
 function submitAssetForm(type, data) {
   const f = state.assetForm;
   if (!f || state.readOnly) return;
@@ -10726,7 +10876,13 @@ function submitAssetForm(type, data) {
       device.set('assetTab', n.kind);
       toast(`Added "${n.name}"`);
     }
+    const it = a || DB.assets[DB.assets.length - 1];
+    const hadTask = !!it.incomplete?.task;
+    const made = Assets.setIncomplete(it, data.incomplete === 'on', data.incompleteNote, data.incompleteTask === 'on');
     changed('assets');
+    if (made || (hadTask && data.incomplete !== 'on')) changed('tasks');
+    if (made) toast(`Made the task "${made.title}"`);
+    if (f.zakatFill && state.zakatFill) { zakatFillNext(); render(); return; } // filling in before a zakat record: the next one
   } else if (type === 'transfer') {
     const a = DB.assets.find((x) => x.id === data.asset);
     if (!a) return closeAssetForm();
@@ -10937,7 +11093,7 @@ function submitAssetForm(type, data) {
     changed('docs');
     Vault.keepFolder(Vault.topOf(d), d.folder);
     vaultTasks();
-    if (device.get('vaultTab', 'overview') !== 'folders' && !d.plain) device.set('vaultTab', d.cat);
+    if (device.get('vaultTab', 'overview') !== 'folders' && !d.plain) device.set('vaultTab', 'docs');
     toast(`Saved "${d.name}"${d.expires && d.renewMonths ? `. A reminder to renew it comes on ${fmtDate(Vault.renewOn(d))}` : ''}`);
     if (!f.id) { state.assetForm = { type: 'doc', id: d.id }; renderAssetForm(); render(); return; } // stays open, to add scans
   } else if (type === 'upkeep') {
@@ -10997,17 +11153,7 @@ function submitAssetForm(type, data) {
     upkeepReturn();
     return;
   } else if (type === 'zakat-make') {
-    const hy = Number(data.hyear);
-    if (!hy || !data.date) return formError('Pick a zakat day.');
-    if (Zakat.recordFor(data.person, hy)) return formError('That year already has a record.');
-    const r = Zakat.build(data.person, hy, data.date);
-    DB.zakat.push(r);
-    changed('zakat');
-    zakatTasks();
-    device.set('zakatTab', 'records');
-    state.assetForm = { type: 'zakat-record', id: r.id };
-    renderAssetForm();
-    render();
+    zakatMake(data);
     return;
   } else if (type === 'zakat-record') {
     const form = $('#modal form');
