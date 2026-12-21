@@ -56,6 +56,25 @@ public class WidgetsPlugin extends Plugin {
         call.resolve();
     }
 
+    // (21 Dec, version 14) "Appear on top": lets an alarm open full screen over the app you're using.
+    @PluginMethod
+    public void overlay(PluginCall call) {
+        JSObject o = new JSObject();
+        o.put("allowed", Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(getContext()));
+        call.resolve(o);
+    }
+
+    @PluginMethod
+    public void openOverlay(PluginCall call) {
+        try {
+            getContext().startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getContext().getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            call.resolve();
+        } catch (Exception e) {
+            try { getContext().startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); call.resolve(); }
+            catch (Exception e2) { call.reject("Android didn't open its settings"); }
+        }
+    }
+
     @PluginMethod
     public void fullScreen(PluginCall call) {
         boolean allowed = true;

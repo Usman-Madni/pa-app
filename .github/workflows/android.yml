@@ -77,7 +77,9 @@ jobs:
       - name: Exact reminders
         run: |
           sed -i 's#<application#<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n\n    <application#' android/app/src/main/AndroidManifest.xml
-          grep -E "EXACT_ALARM|BOOT_COMPLETED|FULL_SCREEN|FOREGROUND_SERVICE|VIBRATE" android/app/src/main/AndroidManifest.xml
+          # (version 14) Appear on top: an alarm opens full screen over the app in use, once the user allows it
+          sed -i 's#<application#<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />\n    <application#' android/app/src/main/AndroidManifest.xml
+          grep -E "EXACT_ALARM|BOOT_COMPLETED|FULL_SCREEN|FOREGROUND_SERVICE|VIBRATE|SYSTEM_ALERT_WINDOW" android/app/src/main/AndroidManifest.xml
 
       # Microsoft's sign-in comes back to app.butler.home://auth (registered in Azure as a mobile app), and a widget
       # opens app.butler.home://open?…: Android hands those addresses to Butler. Added to the app's main screen.

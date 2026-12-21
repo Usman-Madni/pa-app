@@ -248,6 +248,22 @@ button:disabled { cursor: not-allowed; }
 .form-error { margin: 0; color: var(--danger); font-size: var(--t-sm); }
 .owner-box { border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 12px 12px; margin: 0; }
 .owner-box legend { font-size: var(--t-sm); color: var(--muted); padding: 0 4px; }
+.doc-links { padding: 0; }
+.doc-links > summary { cursor: pointer; padding: 10px 12px; color: var(--muted); font-size: var(--t-sm); list-style-position: inside; }
+.doc-links > summary b { color: var(--text); font-weight: 600; }
+.doc-links[open] > summary { border-bottom: 1px solid var(--border); }
+.dl-list { display: grid; gap: 10px; padding: 10px 12px 12px; max-height: 320px; overflow-y: auto; }
+.dl-head { display: flex; align-items: center; gap: 6px; font-size: var(--t-sm); color: var(--muted); margin-bottom: 4px; }
+.dl-group[hidden], .doc-links label[hidden] { display: none; }
+.type-pick { position: relative; }
+.type-menu { position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px; z-index: 5; max-height: 240px; overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-float); padding: 4px; }
+.type-menu[hidden] { display: none; }
+.type-opt { padding: 8px 10px; border-radius: var(--r-sm, 6px); cursor: pointer; color: var(--text); font-size: var(--t-sm); }
+.type-opt:hover, .type-opt.cur { background: var(--panel-2); }
+.type-opt.on { font-weight: 600; }
+.id-extra:empty { display: none; }
+.id-extra { display: grid; gap: 10px; }
+[data-id-expiry][hidden] { display: none; }
 .owner-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 12px; }
 .owner-grid label { display: grid; grid-template-columns: auto 1fr 72px; align-items: center; gap: 6px; font-size: var(--t-sm); }
 .owner-grid .input { padding: 5px 8px; text-align: right; }
@@ -926,6 +942,7 @@ button.label-pill.on { opacity: 1; border-color: var(--lc); }
 .tw-band { position: absolute; left: 6px; right: 6px; top: 88px; height: 44px; border-radius: var(--r-md); background: var(--panel-2); pointer-events: none; }
 .tw-col { position: relative; height: 220px; width: 76px; overflow-y: auto; scrollbar-width: none; text-align: center; outline: none; overscroll-behavior: contain; border-radius: var(--r-md); -webkit-mask-image: linear-gradient(transparent, #000 32%, #000 68%, transparent); mask-image: linear-gradient(transparent, #000 32%, #000 68%, transparent); }
 .tw-col::-webkit-scrollbar { display: none; }
+@media (pointer: fine) { .tw-col { cursor: grab; } .tw-col:active { cursor: grabbing; } }
 .tw-col:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 .tw-pad { height: 88px; }
 .tw-item { height: 44px; line-height: 44px; font-size: 26px; color: var(--muted); opacity: .5; cursor: pointer; font-variant-numeric: tabular-nums; user-select: none; will-change: transform, opacity; }
@@ -2306,7 +2323,63 @@ const DOC_CATS = [
   { id: 'property', name: 'Property papers', icon: 'home' }, { id: 'certificate', name: 'Certificates', icon: 'certificate' },
   { id: 'other', name: 'Other', icon: 'file-text' },
 ];
-const DOC_TYPES = ['National ID card', 'Passport', 'Driving licence', 'Visa', 'Birth certificate', 'Marriage certificate', 'Degree', 'Property deed', 'Vehicle registration', 'Insurance policy', 'Will'];
+const DOC_TYPES = ['CNIC', 'Passport', 'Driving licence', 'Visa', 'Birth certificate', 'Marriage certificate', 'Degree', 'Property deed', 'Vehicle registration', 'Insurance policy', 'Will'];
+// (21 Dec) The local ID papers' own numbers and fields (a document's `details`, only on these):
+//   CNIC: 13 digits as 12345-1234567-1; `lifetime` (no expiry, no renew reminder).
+//   Passport: two letters and 7 digits (AB1234567); `cnic`, the CNIC number printed in it.
+//   Driving licence: the holder's CNIC number unless `otherNumber`; `issuedBy` (where) and `categories` (what it allows).
+const IdDocs = {
+  CNIC_RE: /^\d{5}-\d{7}-\d$/,
+  PASSPORT_RE: /^[A-Z]{2}\d{7}$/,
+  ISSUERS: ['Punjab', 'Sindh', 'Khyber Pakhtunkhwa', 'Balochistan', 'Islamabad', 'Azad Kashmir', 'Gilgit-Baltistan'],
+  CLASSES: ['Motorcycle', 'Car / Jeep', 'LTV', 'HTV', 'PSV', 'Tractor'],
+  // Which one a type is: 'cnic', 'passport', 'licence' or ''.
+  of(type) {
+    const t = String(type || '');
+    return /\bcnic\b|national id/i.test(t) ? 'cnic' : /passport/i.test(t) ? 'passport' : /driv(ing|er'?s?)\s*licen[cs]e/i.test(t) ? 'licence' : '';
+  },
+  // Dashes put in as the digits are typed: 12345-1234567-1.
+  cnic(s) {
+    const d = String(s || '').replace(/\D/g, '').slice(0, 13);
+    return d.slice(0, 5) + (d.length > 5 ? '-' + d.slice(5, 12) : '') + (d.length > 12 ? '-' + d.slice(12) : '');
+  },
+  passport(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 9); },
+  // A number shaped for its kind (a licence's only when it's the CNIC's).
+  shape(kind, s, other) { return kind === 'cnic' || (kind === 'licence' && !other) ? this.cnic(s) : kind === 'passport' ? this.passport(s) : s; },
+  // What's wrong with what was typed, or ''.
+  problem(kind, number, det = {}) {
+    const n = String(number || '').trim();
+    if ((kind === 'cnic' || (kind === 'licence' && !det.otherNumber)) && n && !this.CNIC_RE.test(n)) return `A CNIC number has 13 digits, as 12345-1234567-1${kind === 'licence' ? ' (tick "A different number" if the licence has its own)' : ''}.`;
+    if (kind === 'passport' && n && !this.PASSPORT_RE.test(n)) return 'A passport number is two letters and 7 digits, as AB1234567.';
+    if (kind === 'passport' && det.cnic && !this.CNIC_RE.test(det.cnic)) return 'The CNIC number in the passport has 13 digits, as 12345-1234567-1.';
+    return '';
+  },
+  // The extra fields on the document form, for its kind.
+  fields(kind, det = {}) {
+    if (kind === 'cnic') return `<label class="check-line"><input type="checkbox" name="id-lifetime" ${det.lifetime ? 'checked' : ''}> Lifetime (no expiry)</label>`;
+    if (kind === 'passport') return `<label class="field">CNIC number in it<input class="input" name="id-cnic" value="${esc(det.cnic || '')}" inputmode="numeric" placeholder="12345-1234567-1" autocomplete="off" maxlength="15"></label>`;
+    if (kind === 'licence') {
+      return `<label class="check-line"><input type="checkbox" name="id-other" ${det.otherNumber ? 'checked' : ''}> A different number from the CNIC</label>
+        <label class="field">Issued by<select class="input" name="id-issuedBy"><option value=""></option>${this.ISSUERS.map((x) => `<option ${det.issuedBy === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+        <fieldset class="owner-box"><legend>Categories</legend><div class="check-row">${this.CLASSES.map((x, i) => `<label><input type="checkbox" name="id-class-${i}" ${(det.categories || []).includes(x) ? 'checked' : ''}> ${esc(x)}</label>`).join('')}</div></fieldset>`;
+    }
+    return '';
+  },
+  // The details to keep from the form, or null.
+  read(kind, data) {
+    let x = {};
+    if (kind === 'cnic' && data['id-lifetime'] === 'on') x.lifetime = true;
+    if (kind === 'passport' && (data['id-cnic'] || '').trim()) x.cnic = this.cnic(data['id-cnic']);
+    if (kind === 'licence') {
+      if (data['id-other'] === 'on') x.otherNumber = true;
+      if (data['id-issuedBy']) x.issuedBy = data['id-issuedBy'];
+      const cats = this.CLASSES.filter((_, i) => data[`id-class-${i}`] === 'on');
+      if (cats.length) x.categories = cats;
+    }
+    return Object.keys(x).length ? x : null;
+  },
+};
+
 const Vault = {
   cat(id) { return DOC_CATS.find((c) => c.id === id) || DOC_CATS[DOC_CATS.length - 1]; },
   list() { return DB.docs.filter((d) => !d.place && People.shows(d)); }, // plain files kept outside the Vault are in Folders only
@@ -3127,7 +3200,7 @@ const SCHEMA = {
     ['readings', 'Readings', 'list', false], ['attachments', 'Files', 'list'], ['notes', 'Notes', 'text', false], ['imported', 'Imported', 'bool', false], ['created', 'Added', 'ms', false]] },
   docs: { label: 'Documents', kind: 'list', open: 'doc', fields: [
     ['name', 'Name', 'text'], ['cat', 'Category', 'text'], ['type', 'Type', 'text'], ['number', 'Number', 'text'], ['issued', 'Issued', 'date'], ['expires', 'Expires', 'date'], ['renewMonths', 'Remind (months)', 'num'],
-    ['people', 'Whose', 'people'], ['assets', 'Assets', 'refs:assets'], ['folder', 'Folder', 'text'], ['plain', 'Plain file', 'bool'], ['attachments', 'Files', 'list'], ['notes', 'Notes', 'text', false],
+    ['details', 'Details', 'obj', false], ['people', 'Whose', 'people'], ['assets', 'Assets', 'refs:assets'], ['folder', 'Folder', 'text'], ['plain', 'Plain file', 'bool'], ['attachments', 'Files', 'list'], ['notes', 'Notes', 'text', false],
     ['place', 'Kept with', 'obj', false], ['named', 'Named after', 'obj', false], ['term', 'Agreement term', 'text', false], ['bill', 'Bill', 'ref:bills', false], ['rental', 'Agreement', 'ref:rentals', false],
     ['fromTask', 'From task', 'ref:tasks', false], ['created', 'Added', 'ms', false]] },
   utilities: { label: 'Connections', kind: 'list', open: 'utility', fields: [
@@ -8953,6 +9026,118 @@ function renderVault() {
     <div class="asset-body">${body}</div>`;
 }
 
+// (21 Dec) A document's "Linked to": one line saying which assets ("None", "Corolla, Plot 12"); opened, the assets
+// grouped by kind. The kind the document is about comes first (a property paper: Property; a vehicle's: Vehicles), then
+// property, vehicles, investments, owed, other, and cash, gold, silver and debts last. Only assets owned today by
+// someone ticked under Whose are listed; one already linked stays, ticked, and says so if it isn't theirs.
+const DOC_LINK_ORDER = ['property', 'vehicle', 'investment', 'owed', 'other', 'cash', 'gold', 'silver', 'debt'];
+function docLinkFirst(cat, type) {
+  if (/vehicle|car\b|bike|motor|registration|token tax/i.test(type || '')) return 'vehicle';
+  if (cat === 'property' || /deed|property|plot|house|fard|registry|allotment/i.test(type || '')) return 'property';
+  if (/bank|account|cheque/i.test(type || '')) return 'cash';
+  return '';
+}
+function docLinks(v) {
+  const linked = new Set(v.assets || []);
+  const today = todayISO();
+  const list = DB.assets.filter((a) => linked.has(a.id) || Assets.held(a, today)).sort((a, b) => a.name.localeCompare(b.name));
+  if (!list.length) return '';
+  const groups = DOC_LINK_ORDER.map((k) => {
+    const these = list.filter((a) => Assets.kind(a.kind).id === k);
+    if (!these.length) return '';
+    const kind = Assets.kind(k);
+    return `<div class="dl-group" data-dl-kind="${k}"><div class="dl-head">${ic(kind.icon, 'sm')}${esc(kind.name)}</div><div class="check-row">${these.map((a) => `<label data-dl-owners="${esc(Assets.ownersOn(a).map((o) => o.id).join(' '))}"><input type="checkbox" name="doc-a-${esc(a.id)}" data-dl-name="${esc(a.name)}" ${linked.has(a.id) ? 'checked' : ''}> ${esc(a.name)}<span class="meta dl-not" hidden> (not theirs)</span></label>`).join('')}</div></div>`;
+  }).join('');
+  return `<details class="owner-box doc-links" data-doc-links><summary>Linked to: <b data-dl-text></b></summary><div class="dl-list">${groups}</div></details>`;
+}
+// The line, the order and which assets show, kept up as Whose, Kind or Type change (nothing else on the form moves).
+function docLinksSync(form) {
+  const box = form && form.querySelector('[data-doc-links]');
+  if (!box) return;
+  const who = People.several() ? People.list().filter((p) => form.elements[`doc-p-${p.id}`]?.checked).map((p) => p.id) : null;
+  box.querySelectorAll('label[data-dl-owners]').forEach((l) => {
+    const theirs = !who || l.dataset.dlOwners.split(' ').some((id) => who.includes(id));
+    const on = l.querySelector('input').checked;
+    l.hidden = !theirs && !on;
+    l.querySelector('.dl-not').hidden = theirs || !on;
+  });
+  box.querySelectorAll('.dl-group').forEach((g) => { g.hidden = !g.querySelector('label:not([hidden])'); });
+  const first = docLinkFirst(form.elements.cat?.value, form.elements.type?.value);
+  const list = box.querySelector('.dl-list');
+  [first, ...DOC_LINK_ORDER.filter((k) => k !== first)].forEach((k) => { const g = list.querySelector(`[data-dl-kind="${k}"]`); if (g) list.appendChild(g); });
+  const names = [...box.querySelectorAll('input:checked')].map((x) => x.dataset.dlName);
+  box.querySelector('[data-dl-text]').textContent = names.length ? names.join(', ') : 'None';
+}
+
+// (21 Dec) The document form follows its Type: a CNIC, passport or licence gets its own fields and number shape
+// (IdDocs); a lifetime CNIC has no expiry. Typed values stay while the kind is the same.
+function idSync(form) {
+  const box = form && form.querySelector('[data-id-extra]');
+  if (!box) return;
+  const kind = IdDocs.of(form.elements.type.value);
+  if (box.dataset.idExtra !== kind) { box.dataset.idExtra = kind; box.innerHTML = IdDocs.fields(kind, {}); }
+  const num = form.elements.number;
+  num.placeholder = kind === 'cnic' || (kind === 'licence' && !form.elements['id-other']?.checked) ? '12345-1234567-1' : kind === 'passport' ? 'AB1234567' : '';
+  num.inputMode = num.placeholder.startsWith('1') ? 'numeric' : 'text';
+  const life = kind === 'cnic' && form.elements['id-lifetime']?.checked;
+  form.querySelectorAll('[data-id-expiry]').forEach((l) => { l.hidden = life; });
+}
+// Butler's own list of types (Chrome's showed only the one already typed): every type on a tap, fewer as you type.
+const TypePick = {
+  show(input, all) {
+    const menu = input.parentElement.querySelector('.type-menu');
+    const q = input.value.trim().toLowerCase();
+    const list = all || !q ? DOC_TYPES : DOC_TYPES.filter((x) => x.toLowerCase().includes(q));
+    menu.innerHTML = list.map((x) => `<div class="type-opt${x.toLowerCase() === q ? ' on' : ''}" role="option" data-type-opt="${esc(x)}">${esc(x)}</div>`).join('');
+    menu.hidden = !list.length;
+    input.setAttribute('aria-expanded', String(!menu.hidden));
+  },
+  hide(input) {
+    const menu = input?.parentElement?.querySelector('.type-menu');
+    if (menu) menu.hidden = true;
+    input?.setAttribute('aria-expanded', 'false');
+  },
+  choose(input, v) {
+    input.value = v;
+    this.picking = true; // the list stays shut as the form hears it
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    this.picking = false;
+    this.hide(input);
+  },
+  move(input, n) {
+    const opts = [...input.parentElement.querySelectorAll('.type-opt')];
+    if (!opts.length) return;
+    const i = opts.findIndex((o) => o.classList.contains('cur'));
+    opts.forEach((o) => o.classList.remove('cur'));
+    const j = (i + n + opts.length) % opts.length;
+    opts[j].classList.add('cur');
+    opts[j].scrollIntoView?.({ block: 'nearest' });
+  },
+};
+document.addEventListener('focusin', (e) => { if (e.target.matches?.('[data-type-pick]')) TypePick.show(e.target, true); });
+document.addEventListener('focusout', (e) => { if (e.target.matches?.('[data-type-pick]')) setTimeout(() => TypePick.hide(e.target), 150); });
+document.addEventListener('mousedown', (e) => { const o = e.target.closest?.('[data-type-opt]'); if (o) { e.preventDefault(); TypePick.choose(o.closest('.type-pick').querySelector('input'), o.dataset.typeOpt); } });
+document.addEventListener('click', (e) => { const o = e.target.closest?.('[data-type-opt]'); if (o) { e.stopPropagation(); TypePick.choose(o.closest('.type-pick').querySelector('input'), o.dataset.typeOpt); } }, true);
+document.addEventListener('keydown', (e) => {
+  if (!e.target.matches?.('[data-type-pick]')) return;
+  const menu = e.target.parentElement.querySelector('.type-menu');
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (menu.hidden) TypePick.show(e.target, true); TypePick.move(e.target, e.key === 'ArrowDown' ? 1 : -1); }
+  else if (e.key === 'Enter' && !menu.hidden && menu.querySelector('.cur')) { e.preventDefault(); TypePick.choose(e.target, menu.querySelector('.cur').dataset.typeOpt); }
+  else if (e.key === 'Escape' && !menu.hidden) { e.preventDefault(); e.stopPropagation(); TypePick.hide(e.target); }
+}, true);
+['input', 'change'].forEach((t) => document.addEventListener(t, (e) => {
+  const form = e.target.form;
+  if (!form || !form.querySelector('[data-id-extra]')) return;
+  if (t === 'input' && e.target.matches('[data-type-pick]') && !TypePick.picking) TypePick.show(e.target, false);
+  if (e.target.name === 'type' || e.target.name === 'id-other' || e.target.name === 'id-lifetime') idSync(form);
+  if (t === 'input' && (e.target.name === 'number' || e.target.name === 'id-cnic')) {
+    const kind = e.target.name === 'id-cnic' ? 'cnic' : IdDocs.of(form.elements.type.value);
+    const v = IdDocs.shape(kind, e.target.value, form.elements['id-other']?.checked);
+    if (v !== e.target.value) e.target.value = v;
+  }
+}));
+
 // An asset's documents from the vault (open one, or link another), the other way round from a document's assets.
 function assetDocsBlock(a) {
   const linked = Vault.forAsset(a.id);
@@ -9402,8 +9587,6 @@ function drawAssetForm() {
     const plain = !!(d && d.plain); // a plain file: its dates and number only once asked for
     const folders = [...new Set(['Documents', Vault.folderOf(v), ...Vault.tops().flatMap((t) => Vault.paths(t))])].filter((p) => !Vault.reserved(p)).sort((a, b) => a.localeCompare(b));
     const on = People.of(v);
-    const shownAssets = new Set(Assets.list(People.viewing()).map((a) => a.id)); // the person shown's (everyone's when all are), and any already linked
-    const assets = DB.assets.filter((a) => shownAssets.has(a.id) || (v.assets || []).includes(a.id)).sort((a, b) => a.name.localeCompare(b.name));
     const linkedNow = (v.assets || []).map((id) => DB.assets.find((a) => a.id === id)).filter(Boolean);
     $('#modal').innerHTML = box(d ? d.name : 'Add document', `
       ${f.renewed ? `<p class="banner warn" style="margin:0">Renewed? Type the new expiry date, and the next reminder follows from it.</p>` : ''}
@@ -9411,24 +9594,27 @@ function drawAssetForm() {
       <div class="doc-full" ${plain ? 'style="display:none"' : ''}>
       <div class="row">
         <label class="field">Kind<select class="input" name="cat">${DOC_CATS.map((c) => `<option value="${c.id}" ${c.id === v.cat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
-        <label class="field grow">Type<input class="input" name="type" list="doc-types" value="${esc(v.type)}" placeholder="e.g. Passport" maxlength="60"><datalist id="doc-types">${DOC_TYPES.map((x) => `<option value="${esc(x)}">`).join('')}</datalist></label>
+        <label class="field grow type-pick">Type<input class="input" name="type" value="${esc(v.type)}" placeholder="e.g. Passport" maxlength="60" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" data-type-pick><div class="type-menu" role="listbox" hidden></div></label>
       </div>
       </div>
       <label class="field">Name<input class="input" name="name" value="${esc(v.name)}" placeholder="${plain ? '' : 'e.g. My passport'}" maxlength="80"></label>
       <label class="field">Folder<select class="input" name="folder">${folders.map((p) => `<option value="${esc(p)}" ${p === Vault.folderOf(v) ? 'selected' : ''}>${esc(p.split('/').join(' › '))}</option>`).join('')}</select></label>
       <div class="doc-full" ${plain ? 'style="display:none"' : ''}>
-      <label class="field">Number<input class="input" name="number" value="${esc(v.number)}" autocomplete="off" maxlength="80"></label>
+      <label class="field">Number<input class="input" name="number" value="${esc(v.number)}" autocomplete="off" maxlength="80" data-id-number></label>
+      <div class="id-extra" data-id-extra="${IdDocs.of(v.type)}">${IdDocs.fields(IdDocs.of(v.type), v.details || {})}</div>
       <div class="row">
         <label class="field">Issued<input class="input" type="date" name="issued" value="${esc(v.issued)}"></label>
-        <label class="field">Expires<input class="input" type="date" name="expires" value="${esc(v.expires)}"></label>
-        <label class="field">Remind to renew<select class="input" name="renewMonths">${[[0, 'No reminder'], [1, '1 month before'], [2, '2 months before'], [3, '3 months before'], [6, '6 months before'], [12, 'A year before']].map(([m, l]) => `<option value="${m}" ${Number(v.renewMonths) === m ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="field" data-id-expiry>Expires<input class="input" type="date" name="expires" value="${esc(v.expires)}"></label>
+        <label class="field" data-id-expiry>Remind to renew<select class="input" name="renewMonths">${[[0, 'No reminder'], [1, '1 month before'], [2, '2 months before'], [3, '3 months before'], [6, '6 months before'], [12, 'A year before']].map(([m, l]) => `<option value="${m}" ${Number(v.renewMonths) === m ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       </div>
       </div>
       ${People.several() ? `<fieldset class="owner-box"><legend>Whose</legend><div class="check-row">${People.list().map((p) => `<label><input type="checkbox" name="doc-p-${esc(p.id)}" ${on.includes(p.id) ? 'checked' : ''}> ${avatar(p.id)}${esc(p.name)}</label>`).join('')}</div></fieldset>` : ''}
-      ${assets.length ? `<fieldset class="owner-box"><legend>Belongs to an asset (optional)</legend><div class="check-row">${assets.map((a) => `<label><input type="checkbox" name="doc-a-${esc(a.id)}" ${(v.assets || []).includes(a.id) ? 'checked' : ''}> ${ic(Assets.kind(a.kind).icon, 'sm')}${esc(a.name)}</label>`).join('')}</div></fieldset>` : ''}
+      ${docLinks(v)}
       <label class="field">Notes<textarea class="input" name="notes" rows="2">${esc(v.notes)}</textarea></label>`,
     d ? '<button type="button" class="btn danger edit-only" data-action="delete-doc" style="margin-right:auto">Delete</button>' : '', 'Save', ro,
     `${linkedNow.length ? `<div class="value-history"><div class="meta">Assets</div>${linkedNow.map((a) => `<div class="vh-row"><button type="button" class="link-btn" data-action="open-asset" data-id="${esc(a.id)}">${ic(Assets.kind(a.kind).icon, 'sm')} ${esc(a.name)}</button><span></span><span></span></div>`).join('')}</div>` : ''}${filesBlock(d, 'docs')}`);
+    docLinksSync($('#modal form'));
+    idSync($('#modal form'));
     $('#modal input[name="name"]')?.focus();
     return;
   }
@@ -9964,6 +10150,9 @@ function time12Sync(form, name) {
 // ticks (WheelSound). Hours and minutes go round for ever: their numbers are there COPIES times over, and once the
 // wheel stops it's moved, unseen, back to the middle copy. Typing: on the laptop type the time (7 4 5 p), on a phone
 // tap the middle number for a box with the number keys; a number that can't be a time isn't taken.
+// (21 Dec) Butler moves it itself at the end (`glide`: from the speed it's going to a stop, no jolt), taking over
+// from a finger's fling as it slows; a mouse wheel's notches add up to one smooth turn, a touchpad and a mouse drag
+// move it freely. The hour passing 11 ↔ 12 turns am and pm over (not a click or typing).
 const TimeWheel = {
   ROW: 44,
   COPIES: 9,
@@ -10003,19 +10192,23 @@ const TimeWheel = {
     el.querySelectorAll('.tw-col').forEach((c) => {
       const len = Number(c.dataset.len);
       c.twIdx = (c.dataset.loop ? Math.floor(this.COPIES / 2) * len : 0) + this.slot(c, c.dataset.val);
+      c.twTrail = [];
       this.mark(c);
-      this.scrollTo(c, false);
+      c.scrollTop = c.twIdx * this.ROW;
       this.paint(c, c.twIdx * this.ROW);
       c.addEventListener('scroll', () => {
+        if (c.twAnim) return; // Butler is moving it: the glide paints each frame
+        this.trail(c);
         if (!c.twFrame) c.twFrame = requestAnimationFrame(() => { c.twFrame = 0; this.paint(c); });
         clearTimeout(c.twTimer);
-        c.twTimer = setTimeout(() => this.settle(c), 120);
+        if (!c.twTouch && !c.twDrag) c.twTimer = setTimeout(() => this.settle(c), 90);
       }, { passive: true });
-      c.addEventListener('touchstart', () => { c.twTouch = true; c.twGoing = false; }, { passive: true });
-      const up = () => { c.twTouch = false; clearTimeout(c.twTimer); c.twTimer = setTimeout(() => this.settle(c), 120); };
+      c.addEventListener('touchstart', () => { this.halt(c); c.twTouch = true; c.twNoFlip = false; c.twTrail = []; }, { passive: true });
+      const up = () => { c.twTouch = false; this.watch(c); };
       c.addEventListener('touchend', up, { passive: true });
       c.addEventListener('touchcancel', up, { passive: true });
       c.addEventListener('wheel', (e) => this.onWheel(c, e), { passive: false });
+      c.addEventListener('pointerdown', (e) => this.dragStart(c, e));
       c.addEventListener('keydown', (e) => {
         if (e.target !== c) return;
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); this.step(c, e.key === 'ArrowUp' ? -1 : 1); }
@@ -10026,6 +10219,7 @@ const TimeWheel = {
       const item = e.target.closest('.tw-item');
       if (item) {
         const c = item.closest('.tw-col');
+        if (Date.now() - (c.twDragged || 0) < 300) return; // the end of a drag, not a click
         if (Number(item.dataset.i) === c.twIdx) this.typeIn(c, item); // the middle number: type it
         else this.pick(c, item.dataset.v, true);
         return;
@@ -10056,18 +10250,78 @@ const TimeWheel = {
       if (x.hasAttribute('role')) x.setAttribute('aria-selected', String(i === real));
     });
   },
-  scrollTo(c, smooth) {
-    c.twTries = 0;
-    if (smooth) { c.twGoing = true; clearTimeout(c.twTimer); c.twTimer = setTimeout(() => this.settle(c), 400); } // settles even if no scroll comes
-    try { c.scrollTo({ top: c.twIdx * this.ROW, behavior: smooth ? 'smooth' : 'auto' }); } catch { c.scrollTop = c.twIdx * this.ROW; }
-    if (!smooth) c.twGoing = false;
+  max(c) { return (this.items(c).length - 1) * this.ROW; },
+  // (21 Dec) Where it was a moment ago, for its speed (px per ms).
+  trail(c, top = c.scrollTop) {
+    const now = performance.now();
+    c.twTrail.push([now, top]);
+    while (c.twTrail.length > 2 && now - c.twTrail[0][0] > 100) c.twTrail.shift();
   },
-  // While it moves: the row in the middle is chosen (ticking as each passes), the rest fade and shrink with distance.
+  speed(c) {
+    const t = c.twTrail;
+    if (t.length < 2) return 0;
+    const [a, b] = [t[0], t[t.length - 1]];
+    return b[0] - a[0] > 0 && performance.now() - b[0] < 80 ? (b[1] - a[1]) / (b[0] - a[0]) : 0;
+  },
+  // (21 Dec) Butler moves the wheel itself: from where it is, at the speed it's going, easing to a stop on `to`
+  // (a cubic that starts at that speed and ends at none). Chrome's own smooth scroll ended with a jolt.
+  glide(c, to, { v = 0, ms } = {}) {
+    this.halt(c);
+    to = Math.max(0, Math.min(this.max(c), to));
+    const from = c.scrollTop;
+    const d = to - from;
+    if (v * d <= 0) v = 0; // going the other way: start from still
+    const T = ms !== undefined ? ms : Math.max(160, Math.min(520, Math.abs(d) ? (v ? 2 * Math.abs(d / v) : 120 + Math.sqrt(Math.abs(d)) * 18) : 0));
+    const raf = window.requestAnimationFrame;
+    if (!T || !raf || Math.abs(d) < 0.5) { c.scrollTop = to; this.paint(c, to); this.finish(c); return; }
+    const a0 = { from, to, v, T, t0: performance.now(), tok: 0 };
+    c.twAnim = a0;
+    c.style.overflowY = 'hidden'; // stops the phone's own fling, so the two don't fight
+    // Each frame comes from the screen's refresh, or a timer if the refresh is held back (a busy or hidden page).
+    const next = () => { const tok = ++a0.tok; a0.id = raf(() => frame(tok)); setTimeout(() => frame(tok), 40); };
+    const frame = (tok) => {
+      const a = c.twAnim;
+      if (!a || a !== a0 || tok !== a.tok || !this.el) return;
+      const s = Math.min(1, (performance.now() - a.t0) / a.T);
+      const h10 = s * s * s - 2 * s * s + s;
+      const h01 = -2 * s * s * s + 3 * s * s;
+      const top = a.from + h10 * a.v * a.T + h01 * (a.to - a.from);
+      c.scrollTop = top;
+      a.now = top;
+      this.paint(c, top);
+      if (s < 1) next();
+      else { c.twAnim = null; c.style.overflowY = ''; this.finish(c); }
+    };
+    next();
+  },
+  // How fast a glide is going now (to carry on smoothly when the mouse wheel turns again).
+  animSpeed(c) {
+    const a = c.twAnim;
+    if (!a) return 0;
+    const s = Math.min(1, (performance.now() - a.t0) / a.T);
+    return ((3 * s * s - 4 * s + 1) * a.v * a.T + (-6 * s * s + 6 * s) * (a.to - a.from)) / a.T;
+  },
+  halt(c) {
+    if (c.twAnim) { cancelAnimationFrame?.(c.twAnim.id); c.twAnim = null; c.style.overflowY = ''; }
+    clearTimeout(c.twTimer);
+    clearTimeout(c.twWatch);
+  },
+  // Turn to row twIdx (a key, a click, typing).
+  scrollTo(c, smooth) {
+    if (!smooth) { this.halt(c); c.twGoing = true; c.scrollTop = c.twIdx * this.ROW; this.paint(c, c.twIdx * this.ROW); this.finish(c); return; }
+    c.twGoing = true;
+    this.glide(c, c.twIdx * this.ROW, { v: this.animSpeed(c) });
+  },
+  // While it moves: the row in the middle is chosen (ticking as each passes; the hour passing 11 and 12 turns am
+  // and pm over, as a phone's clock does), the rest fade and shrink with distance.
   paint(c, top = c.scrollTop) {
     const list = this.items(c);
     const i = Math.max(0, Math.min(list.length - 1, Math.round(top / this.ROW)));
     if (i !== c.twShown) {
-      if (c.twShown !== undefined) WheelSound.tick();
+      if (c.twShown !== undefined) {
+        WheelSound.tick();
+        if (c.dataset.col === 'h' && !c.twNoFlip) this.flips(c, c.twShown, i);
+      }
       c.twShown = i;
       if (!c.twGoing) { c.twIdx = i; c.dataset.val = list[i].dataset.v; this.mark(c); }
     }
@@ -10077,38 +10331,102 @@ const TimeWheel = {
       list[j].style.transform = `scale(${(1 - d * 0.09).toFixed(3)})`;
     }
   },
-  // It stopped: ease onto the nearest row, then (an endless wheel) move back to the middle copy, unseen.
+  // (21 Dec) The hour went from row a to row b: each time it passed between 11 and 12, am and pm swap.
+  flips(c, a, b) {
+    const list = this.items(c);
+    let n = 0;
+    for (let k = Math.min(a, b); k < Math.max(a, b); k++) {
+      const pair = list[k].dataset.v + '|' + list[k + 1].dataset.v;
+      if (pair === '11|12' || pair === '12|11') n++;
+    }
+    if (n % 2) { const ap = this.col('ap'); this.pick(ap, ap.dataset.val === 'am' ? 'pm' : 'am', true); }
+  },
+  // A finger let go: follow its own glide, and take over while it's slowing, easing onto the row it's heading for.
+  watch(c) {
+    clearTimeout(c.twWatch);
+    const look = () => {
+      if (c.twTouch || c.twAnim || !this.el) return;
+      this.trail(c);
+      const v = this.speed(c);
+      if (Math.abs(v) < 0.45) this.land(c, v);
+      else c.twWatch = setTimeout(look, 16);
+    };
+    c.twWatch = setTimeout(look, 16);
+  },
+  // Ease onto the row it's heading for, at the speed it's going.
+  land(c, v = 0) {
+    const ahead = c.scrollTop + v * 140;
+    const row = Math.max(0, Math.min(this.items(c).length - 1, Math.round(ahead / this.ROW)));
+    c.twGoing = false;
+    this.glide(c, row * this.ROW, { v });
+  },
+  // It came to rest (a glide ended, or a scroll stopped): on a row, then (an endless wheel) moved back to the middle
+  // copy, unseen.
   settle(c) {
-    if (c.twTouch || !this.el) return;
-    // A turn Butler started (a key, a click, the mouse wheel) ends on its own row; a swipe on the nearest one.
-    const i = c.twGoing ? c.twIdx : Math.round(c.scrollTop / this.ROW);
-    if (Math.abs(c.scrollTop - i * this.ROW) > 1) {
-      clearTimeout(c.twTimer);
-      if (++c.twTries > 3) { c.scrollTop = i * this.ROW; return; } // never settles: go straight there
-      try { c.scrollTo({ top: i * this.ROW, behavior: 'smooth' }); } catch { c.scrollTop = i * this.ROW; }
-      c.twTimer = setTimeout(() => this.settle(c), 200);
+    if (c.twTouch || c.twDrag || c.twAnim || !this.el) return;
+    if (Math.abs(c.scrollTop - Math.round(c.scrollTop / this.ROW) * this.ROW) > 1 || (c.twGoing && Math.abs(c.scrollTop - c.twIdx * this.ROW) > 1)) {
+      if (c.twGoing) this.glide(c, c.twIdx * this.ROW); else this.land(c, this.speed(c));
       return;
     }
-    c.twTries = 0;
+    this.finish(c);
+  },
+  finish(c) {
+    if (!this.el) return;
+    const list = this.items(c);
     if (c.twGoing) c.twGoing = false;
-    else { const list = this.items(c); c.twIdx = Math.max(0, Math.min(list.length - 1, i)); c.dataset.val = list[c.twIdx].dataset.v; }
+    else { c.twIdx = Math.max(0, Math.min(list.length - 1, Math.round(c.scrollTop / this.ROW))); c.dataset.val = list[c.twIdx].dataset.v; }
+    c.twNoFlip = false;
     if (c.dataset.loop) {
       const len = Number(c.dataset.len);
       const shift = (Math.floor(this.COPIES / 2) - Math.floor(c.twIdx / len)) * len;
-      if (shift) { c.twIdx += shift; c.twShown = c.twIdx; c.scrollTop = c.twIdx * this.ROW; this.paint(c); }
+      if (shift) { c.twIdx += shift; c.twShown = c.twIdx; c.scrollTop = c.twIdx * this.ROW; this.paint(c, c.twIdx * this.ROW); }
     }
     this.mark(c);
   },
-  // A mouse wheel: a row a notch; a touchpad's small moves add up to a row.
+  // (21 Dec) The laptop. A mouse wheel's notches add up into one smooth turn (quick notches spin it); a touchpad
+  // moves it freely and it glides onto a row when the fingers stop.
   onWheel(c, e) {
     e.preventDefault();
-    if (e.deltaMode === 1) { this.step(c, Math.sign(e.deltaY) * Math.max(1, Math.round(Math.abs(e.deltaY) / 3))); return; }
-    if (Math.abs(e.deltaY) >= 50) { this.step(c, Math.sign(e.deltaY) * Math.max(1, Math.round(Math.abs(e.deltaY) / 100))); return; }
-    c.twAcc = (c.twAcc || 0) + e.deltaY;
-    const n = Math.trunc(c.twAcc / 30);
-    if (n) { c.twAcc -= n * 30; this.step(c, n); }
+    const notch = e.deltaMode === 1 ? Math.sign(e.deltaY) * Math.max(1, Math.round(Math.abs(e.deltaY) / 3))
+      : Math.abs(e.deltaY) >= 50 ? Math.sign(e.deltaY) * Math.max(1, Math.round(Math.abs(e.deltaY) / 100)) : 0;
+    if (notch) { this.step(c, notch); return; }
+    if (c.twAnim) this.halt(c);
+    c.twGoing = false;
+    c.scrollTop = Math.max(0, Math.min(this.max(c), c.scrollTop + e.deltaY));
+    this.trail(c);
+    this.paint(c);
+    clearTimeout(c.twTimer);
+    c.twTimer = setTimeout(() => this.land(c, this.speed(c) * 0.6), 110);
   },
-  // Choose a value: on an endless wheel, its nearest copy.
+  // (21 Dec) Dragging a wheel with the mouse, like a finger; let go while moving and it glides on.
+  dragStart(c, e) {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('input')) return;
+    this.halt(c);
+    const y0 = e.clientY;
+    const top0 = c.scrollTop;
+    let moved = false;
+    c.twTrail = [];
+    const move = (m) => {
+      if (!moved && Math.abs(m.clientY - y0) < 4) return;
+      if (!moved) { moved = true; c.twDrag = true; c.twGoing = false; c.twNoFlip = false; }
+      c.scrollTop = Math.max(0, Math.min(this.max(c), top0 - (m.clientY - y0)));
+      this.trail(c);
+      this.paint(c);
+    };
+    const up = () => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+      if (!moved) return;
+      c.twDrag = false;
+      c.twDragged = Date.now();
+      const v = this.speed(c);
+      const row = Math.round((c.scrollTop + v * 260) / this.ROW);
+      this.glide(c, row * this.ROW, { v });
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+  },
+  // Choose a value (a click, typing): on an endless wheel, its nearest copy. Am/pm stays as it is.
   pick(c, v, scroll, smooth = true) {
     const len = Number(c.dataset.len);
     let i = this.slot(c, v);
@@ -10119,15 +10437,19 @@ const TimeWheel = {
     }
     c.twIdx = i;
     c.dataset.val = String(v);
+    c.twNoFlip = true;
     this.mark(c);
     if (scroll) this.scrollTo(c, smooth);
+    else c.twNoFlip = false;
   },
+  // Turn it n rows (the arrow keys, a mouse wheel's notches): it carries on from where a turn under way is heading.
   step(c, n) {
     if (!n) return;
     const list = this.items(c);
     const i = Math.max(0, Math.min(list.length - 1, c.twIdx + n));
     c.twIdx = i;
     c.dataset.val = list[i].dataset.v;
+    c.twNoFlip = false;
     this.mark(c);
     this.scrollTo(c, true);
   },
@@ -10600,11 +10922,17 @@ function submitAssetForm(type, data) {
     if (!people.length) return formError('Pick whose it is.');
     const assets = DB.assets.filter((a) => data[`doc-a-${a.id}`] === 'on').map((a) => a.id);
     if (data.issued && data.expires && data.expires < data.issued) return formError('It can\'t expire before it was issued.');
+    const idKind = IdDocs.of(data.type);
+    const details = IdDocs.read(idKind, data); // (21 Dec) a CNIC's, passport's or licence's own fields
+    const idProblem = IdDocs.problem(idKind, data.number, details || {});
+    if (idProblem) return formError(idProblem);
+    if (details?.lifetime) Object.assign(data, { expires: '', renewMonths: 0 });
     const fields = { cat: data.cat, type: (data.type || '').trim(), name: (data.name || data.type || '').trim() || 'Document', number: (data.number || '').trim(), issued: data.issued || '', expires: data.expires || '', renewMonths: Number(data.renewMonths) || 0, people, assets, notes: data.notes || '' };
     let d = f.id ? DB.docs.find((x) => x.id === f.id) : null;
     if (d && d.plain && data.track !== 'on') Object.assign(fields, { cat: 'file', type: '', number: '', issued: '', expires: '', renewMonths: 0 }); // still a plain file
     if (d) Object.assign(d, fields); else d = Vault.add(fields);
     if (d.plain && data.track === 'on') { delete d.plain; if (d.cat === 'file') d.cat = 'other'; }
+    if (details && !d.plain) d.details = details; else delete d.details;
     d.folder = data.folder || 'Documents';
     changed('docs');
     Vault.keepFolder(Vault.topOf(d), d.folder);
@@ -10848,17 +11176,21 @@ const AlarmPrefs = {
   SNOOZE_MIN: [5, 10, 15],
   SNOOZE_TIMES: [1, 3, 5, 0],
   get() {
-    return { snoozeMin: device.get('alarmSnoozeMin', 5), snoozeTimes: device.get('alarmSnoozeTimes', 3), vibrate: device.get('alarmVibrate', true), sound: device.get('alarmSound', null) };
+    return { snoozeMin: device.get('alarmSnoozeMin', 5), snoozeTimes: device.get('alarmSnoozeTimes', 3), vibrate: device.get('alarmVibrate', true), sound: device.get('alarmSound', null), inUse: device.get('alarmInUse', 'all') };
   },
+  // (21 Dec) While you're using the phone: which alarms open full screen over the app you're in.
+  IN_USE: [['all', 'Full screen for all alarms'], ['long', 'Full screen for long alarms only'], ['none', 'A pop-up only']],
   set(key, value) {
     if (key === 'snoozeMin' && this.SNOOZE_MIN.includes(Number(value))) device.set('alarmSnoozeMin', Number(value));
     else if (key === 'snoozeTimes' && this.SNOOZE_TIMES.includes(Number(value))) device.set('alarmSnoozeTimes', Number(value));
     else if (key === 'vibrate') device.set('alarmVibrate', !!value);
+    else if (key === 'inUse' && this.IN_USE.some(([k]) => k === value)) device.set('alarmInUse', value);
     else if (key === 'sound') { if (value && value.uri) device.set('alarmSound', { uri: String(value.uri), title: String(value.title || 'Alarm sound') }); else device.remove('alarmSound'); }
     Native.widgets(); // the app hears it with the next rows
   },
   timesText(n) { return n ? `${n} ${n === 1 ? 'time' : 'times'}` : 'until dismissed'; },
   fullScreen: null, // true / false once Android has said (Native.fullScreenCheck)
+  overApps: null, // "Appear on top" allowed, once Android has said (from the app version 14)
 };
 
 // The Android app rings reminders itself (since 4 Dec the only way: To Do is gone).
@@ -10877,6 +11209,9 @@ function alarmSettings() {
       <label class="check-line"><input type="checkbox" data-input="alarm-vibrate" ${p.vibrate ? 'checked' : ''}> Vibrate</label>
       <p class="sub" data-alarm-sound>Sound: <b>${esc(p.sound ? p.sound.title : 'Butler\'s chime')}</b></p>
       <div class="row"><button type="button" class="btn small" data-action="alarm-sound">${ic('bell', 'sm')}Choose a sound</button>${p.sound ? '<button type="button" class="btn small" data-action="alarm-sound-reset">Butler\'s chime</button>' : ''}</div>
+      ${Native.shell >= Native.OVER_APPS ? `<label class="field">While you're using the phone<select class="input" data-input="alarm-in-use">${AlarmPrefs.IN_USE.map(([k, l]) => `<option value="${k}" ${p.inUse === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      ${p.inUse !== 'none' && AlarmPrefs.overApps === false ? `<p class="sub overdue" data-alarm-over>Appear on top is off: while you're using the phone alarms show as a pop-up. <button type="button" class="btn small" data-action="alarm-over">Turn on</button></p>` : AlarmPrefs.overApps ? '<p class="sub" data-alarm-over>Appear on top is allowed.</p>' : ''}`
+        : `<p class="sub" data-alarm-over>Install the newest Butler app (version ${Native.OVER_APPS}) for alarms full screen while you're using the phone.</p>`}
       ${fs === false ? `<p class="sub overdue" data-alarm-fullscreen>Full screen alarms are off: Android shows them as a notification until you tap it. <button type="button" class="btn small" data-action="alarm-fullscreen">Turn on</button></p>` : fs ? '<p class="sub" data-alarm-fullscreen>Full screen alarms are allowed.</p>' : ''}
     </div>`;
 }
@@ -11278,7 +11613,14 @@ const Native = {
       AlarmPrefs.fullScreen = !!(r && r.allowed);
       if (was !== AlarmPrefs.fullScreen && state.view === 'settings') render();
     }).catch(() => {});
+    if (this.shell < this.OVER_APPS) return;
+    Promise.resolve(this.plug('ButlerWidgets')?.overlay()).then((r) => {
+      const was = AlarmPrefs.overApps;
+      AlarmPrefs.overApps = !!(r && r.allowed);
+      if (was !== AlarmPrefs.overApps && state.view === 'settings') render();
+    }).catch(() => {});
   },
+  OVER_APPS: 14, // (21 Dec) the app that opens an alarm over the app in use, once "Appear on top" is allowed
   // (12 Dec) A task's alarm can be ticked from its full screen (Complete): which task, and whether ticking it asks
   // something (then the app opens Butler to tick it there, as a widget does).
   completeOf(n) {
@@ -12899,6 +13241,10 @@ document.addEventListener('click', (e) => {
       }).catch(() => toast('Android didn\'t open its list of sounds'));
       break;
     case 'alarm-sound-reset': AlarmPrefs.set('sound', null); toast('Alarms ring with Butler\'s chime'); render(); break;
+    case 'alarm-over': // (21 Dec) Android's "Appear on top" page for Butler
+      Promise.resolve(Native.plug('ButlerWidgets')?.openOverlay()).catch(() => {});
+      Native.fsAsked = 0; // asked again on coming back
+      break;
     case 'alarm-fullscreen':
       Promise.resolve(Native.plug('ButlerWidgets')?.openFullScreen()).catch(() => {});
       Native.fsAsked = 0; // asked again on coming back
@@ -13998,6 +14344,7 @@ document.addEventListener('change', (e) => {
     renderAssetForm();
     return;
   }
+  if (e.target.dataset?.input === 'alarm-in-use') { AlarmPrefs.set('inUse', e.target.value); render(); return; } // (21 Dec) this phone only
   if (/^alarm-(snooze-min|snooze-times|vibrate)$/.test(e.target.dataset?.input || '')) { const k = e.target.dataset.input; AlarmPrefs.set(k === 'alarm-vibrate' ? 'vibrate' : k === 'alarm-snooze-min' ? 'snoozeMin' : 'snoozeTimes', k === 'alarm-vibrate' ? e.target.checked : e.target.value); return; } // (12 Dec) this phone's alarms
   if (e.target.dataset?.input === 'wheel-sound') { WheelSound.set(e.target.checked); return; } // (13 Dec) this device only
   if (/^digest-(on|am|pm)$/.test(e.target.dataset?.input || '')) { const k = e.target.dataset.input.slice(7); Digest.set(k, k === 'on' ? e.target.checked : e.target.value); return; } // this device only
@@ -14035,6 +14382,11 @@ function shareFilter() {
   box.querySelector('.share-none').hidden = any;
 }
 document.addEventListener('input', (e) => { if (e.target.matches?.('[data-share-q]')) shareFilter(); });
+// (21 Dec) A document's Linked to follows Whose, Kind and Type.
+['input', 'change'].forEach((t) => document.addEventListener(t, (e) => {
+  const form = e.target.form;
+  if (form && form.querySelector('[data-doc-links]') && /^(doc-[pa]-|cat$|type$)/.test(e.target.name || '')) docLinksSync(form);
+}));
 document.addEventListener('change', (e) => { if (e.target.matches?.('[data-share-kind]')) shareFilter(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && DF.status === 'ok') DF.check(); });
 // A delete waiting for Undo happens now if the page is left or put in the background (a phone may never come back).

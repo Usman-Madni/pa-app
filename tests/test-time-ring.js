@@ -115,6 +115,28 @@ const local = (ms) => { const d = new Date(ms); const p = (x) => String(x).padSt
   check(clicks === 1 && hc.dataset.val === '1', 'Wheel sound off: quiet');
   WS.set(true);
   wheel().querySelector('[data-tw="cancel"]').click();
+
+  // (21 Dec) Am/pm follows the hour: turning 11 → 12 swaps it, 12 → 11 swaps it back; a click or typing doesn't
+  dueBtn().click();
+  col('h').querySelector('[data-v="11"]').click();
+  col('ap').querySelector('[data-v="am"]').click();
+  await tick(700);
+  key(col('h'), 'ArrowDown');
+  await tick(700);
+  check(col('h').dataset.val === '12' && col('ap').dataset.val === 'pm', `11 am turned on to 12: 12 pm (${col('h').dataset.val} ${col('ap').dataset.val})`);
+  key(col('h'), 'ArrowUp');
+  await tick(700);
+  check(col('h').dataset.val === '11' && col('ap').dataset.val === 'am', 'and back to 11: 11 am');
+  key(col('h'), 'ArrowDown');
+  key(col('h'), 'ArrowDown');
+  await tick(700);
+  check(col('h').dataset.val === '1' && col('ap').dataset.val === 'pm', '11 am, two turns on: 1 pm');
+  col('h').querySelector('.tw-item:not(.sel)[data-v="10"]').click();
+  await tick(700);
+  check(col('h').dataset.val === '10' && col('ap').dataset.val === 'pm', 'clicking 10 keeps pm (only turning across 12 swaps it)');
+  TW.paint(col('h'), col('h').twIdx * TW.ROW + 2 * TW.ROW);
+  check(col('h').dataset.val === '12' && col('ap').dataset.val === 'am', `a swipe from 10 pm past 12: 12 am (${col('h').dataset.val} ${col('ap').dataset.val})`);
+  wheel().querySelector('[data-tw="cancel"]').click();
   win.eval('closeTaskDrawer')();
   win.eval('setView')('settings');
   win.eval('render')();
@@ -203,11 +225,31 @@ const local = (ms) => { const d = new Date(ms); const p = (x) => String(x).padSt
 
   // (13 Dec) The Butler app version 13 ticks with the phone's own touch click; a phone's browser stays quiet
   let taps = 0;
-  const a13 = loadApp({ fsa: false, ua: 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile ButlerAndroid/13', before: (w) => { w.Capacitor = { isNativePlatform: () => true, Plugins: { LocalNotifications: ln, ButlerWidgets: { update: async () => {}, fullScreen: async () => ({ allowed: true }), click: async () => { taps++; } } } }; } });
+  const sent14 = [];
+  const over = [];
+  const a13 = loadApp({ fsa: false, ua: 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile ButlerAndroid/14', before: (w) => { w.Capacitor = { isNativePlatform: () => true, Plugins: { LocalNotifications: ln, ButlerWidgets: { update: async ({ data }) => { sent14.push(JSON.parse(data)); }, fullScreen: async () => ({ allowed: true }), overlay: async () => ({ allowed: false }), openOverlay: async () => { over.push(1); }, click: async () => { taps++; } } } }; } });
   await tick(50);
   a13.win.WheelSound.last = 0;
   a13.win.WheelSound.tick();
-  check(a13.win.WheelSound.how() === 'phone' && taps === 1, 'the app version 13: each tick is the phone\'s own click');
+  check(a13.win.WheelSound.how() === 'phone' && taps === 1, 'the app: each tick is the phone\'s own click');
+  // (21 Dec) While you're using the phone
+  a13.win.PA.state.readOnly = false;
+  a13.win.eval('setView')('settings');
+  a13.win.eval('render')();
+  await tick(30);
+  a13.win.eval('render')();
+  const inUse = () => a13.doc.querySelector('[data-input="alarm-in-use"]');
+  check(inUse() && inUse().value === 'all' && inUse().options.length === 3, 'Settings: while you\'re using the phone, full screen for all alarms to start with (3 choices)');
+  check(/Appear on top is off/.test(a13.doc.querySelector('[data-alarm-over]')?.textContent || ''), 'Appear on top off: it says alarms are a pop-up, with Turn on');
+  a13.doc.querySelector('[data-action="alarm-over"]').click();
+  check(over.length === 1, 'Turn on opens Android\'s Appear on top page');
+  inUse().value = 'long';
+  inUse().dispatchEvent(new a13.win.Event('change', { bubbles: true }));
+  await tick(1700);
+  check((sent14[sent14.length - 1] || {}).alarm?.inUse === 'long', 'the choice goes to the app with the rows (this phone only)');
+  inUse().value = 'none';
+  inUse().dispatchEvent(new a13.win.Event('change', { bubbles: true }));
+  check(!a13.doc.querySelector('[data-action="alarm-over"]'), 'a pop-up only: no need to turn Appear on top on');
   await tick(300);
   a13.close();
   const br = loadApp({ fsa: false, ua: 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile Safari/537.36' });
@@ -234,6 +276,9 @@ const local = (ms) => { const d = new Date(ms); const p = (x) => String(x).padSt
   const javaAll = ['Ring.java', 'AlarmService.java', 'AlarmActivity.java'].map((f) => rd('native', f).replace(/\/\/.*$/gm, '')).join('\n');
   check(!/\bsort|Comparator|java\.util\.Calendar|\bCalendar\.|tickAsks|done\s*=\s*true/.test(javaAll), 'the Java never decides anything about a task');
   check(/public void click\(PluginCall call\)/.test(plugin) && /playSoundEffect\(AudioManager\.FX_KEY_CLICK\)/.test(plugin), 'the plugin plays the phone\'s own touch click for the wheel');
-  check(Number((rd('capacitor.config.json').match(/ButlerAndroid\/(\d+)"/) || [])[1]) === 13 && /ButlerAndroid\/13 ButlerHidden/.test(rd('native', 'HiddenRefresh.java')), 'the app says it\'s version 13');
+  // (21 Dec) In use: the full screen over the app in use only with "Appear on top", and as this phone chose
+  check(/static boolean opensFull/.test(svc) && /isKeyguardLocked\(\)/.test(svc) && /Settings\.canDrawOverlays\(c\)/.test(svc) && /optString\("inUse", "all"\)/.test(svc) && /"long"\.equals\(mode\) && "short"\.equals\(Ring\.kindOf\(x\)\)/.test(svc) && /if \(opensFull\(this, ringing\)\)/.test(svc), 'in use: all, long only or a pop-up, and only with Appear on top; locked or dark always full screen');
+  check(/public void overlay\(/.test(plugin) && /ACTION_MANAGE_OVERLAY_PERMISSION/.test(plugin) && /SYSTEM_ALERT_WINDOW/.test(fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'android.yml'), 'utf8')), 'the plugin asks about Appear on top and opens its page; the app asks for it');
+  check(Number((rd('capacitor.config.json').match(/ButlerAndroid\/(\d+)"/) || [])[1]) === 14 && /ButlerAndroid\/14 ButlerHidden/.test(rd('native', 'HiddenRefresh.java')), 'the app says it\'s version 14');
   done();
 })();

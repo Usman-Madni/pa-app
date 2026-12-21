@@ -10,6 +10,7 @@ package app.butler.home;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.KeyguardManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
@@ -22,6 +23,8 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import org.json.JSONObject;
@@ -87,6 +90,19 @@ public class AlarmService extends Service {
         try { c.startActivity(t); } catch (Exception e) { /* Butler ticks it when opened */ }
     }
 
+    // (21 Dec, version 14) Whether to open the full screen now. Locked or dark: always (Android's full-screen
+    // notification does it too). In use: Android only shows a pop-up, unless Butler may appear on top of other apps;
+    // then this phone's choice (alarm "inUse": "all", "long" or "none") says which ones open over what you're doing.
+    static boolean opensFull(Context c, JSONObject x) {
+        PowerManager pm = c.getSystemService(PowerManager.class);
+        KeyguardManager km = c.getSystemService(KeyguardManager.class);
+        boolean inUse = pm != null && pm.isInteractive() && (km == null || !km.isKeyguardLocked());
+        if (!inUse) return true;
+        String mode = Ring.prefsOf(c).optString("inUse", "all");
+        if ("none".equals(mode) || ("long".equals(mode) && "short".equals(Ring.kindOf(x)))) return false;
+        return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(c);
+    }
+
     private void begin() {
         NotificationManager nm = getSystemService(NotificationManager.class);
         Notification.Builder b;
@@ -117,7 +133,9 @@ public class AlarmService extends Service {
             else startForeground(NOTE, n);
         } catch (Exception e) { Ring.show(this, ringing); stopSelf(); return; }
         play("short".equals(Ring.kindOf(ringing)));
-        try { startActivity(full); } catch (Exception e) { /* Android shows the full-screen notification instead */ }
+        if (opensFull(this, ringing)) {
+            try { startActivity(full); } catch (Exception e) { /* Android shows the full-screen notification instead */ }
+        }
         handler.postDelayed(() -> finishUp("Rang for 10 minutes: tap to open it"), LONGEST_MS);
     }
 

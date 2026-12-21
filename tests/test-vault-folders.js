@@ -112,7 +112,8 @@ const { loadApp, fakeFile, fakeFolder, answer, submitForm, tick, check, done } =
   win.eval('changed')('assets');
   win.eval('openAssetForm')('doc', {});
   const af = doc.querySelector('#modal form');
-  check(af.elements[`doc-a-${robinCar.id}`] && !af.elements[`doc-a-${mineCar.id}`], 'a new document, with Robin shown: only Robin\'s assets to link');
+  const shownLink = (a) => af.elements[`doc-a-${a.id}`] && !af.elements[`doc-a-${a.id}`].closest('label').hidden;
+  check(shownLink(robinCar) && !shownLink(mineCar), 'a new document, with Robin shown: only Robin\'s assets to link');
   win.eval('closeAssetForm')(true);
   doc.querySelector('[data-vault-go=""]').click();
   const rob = [...main().querySelectorAll('.vault-folder .title')].map((x) => x.textContent);
