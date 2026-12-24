@@ -145,6 +145,27 @@ const { loadApp, fakeFile, fakeFolder, answer, tick, check, done } = require('./
   // Restart: permission needs a click again
   const storage = {};
   for (let i = 0; i < win.localStorage.length; i++) { const k = win.localStorage.key(i); storage[k] = win.localStorage.getItem(k); }
+  // --- A file shared with something in the Bin stays, so restoring it brings the file back too (24 Dec) ---
+  const paper = { id: 'paper', type: 'Agreement', name: 'Flat papers', people: ['me'], attachments: [], created: 1 };
+  PA.DB.docs.push(paper);
+  await PA.AT.add(paper, [new win.File(['scan'], 'scan.pdf', { type: 'application/pdf' })], 'docs');
+  const scan = paper.attachments[0].file;
+  const t2 = PA.addTask({ title: 'Sign the papers' });
+  PA.AT.link(t2, 'tasks', paper.attachments[0]);
+  const Trash = win.eval('Trash');
+  Trash.discard([['docs', paper]], 'Flat papers');
+  const unshare = PA.AT.remove(t2, t2.attachments[0].id);
+  await answer(win, true);
+  await unshare;
+  check(!t2.attachments.length && folder.at(scan), 'removed from a task while its document is in the Bin: the file stays');
+  Trash.restore(PA.DB.trash.find((e) => e.item.id === 'paper').id);
+  const back = PA.DB.docs.find((d) => d.id === 'paper');
+  check(back && back.attachments[0].file === scan && folder.at(scan), 'restored: the document has its file');
+  const last = PA.AT.remove(back, back.attachments[0].id, 'docs');
+  await answer(win, true);
+  await last;
+  check(!folder.at(scan), 'removed from the last thing using it: the file goes');
+
   app.close();
   folder.permission = 'prompt';
   const again = loadApp({ storage, pickFolder: folder });

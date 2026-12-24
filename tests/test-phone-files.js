@@ -127,6 +127,13 @@ const signedIn = { dev_odAuth: JSON.stringify({ access: 'od', exp: Date.now() + 
   await answer(win, true);
   await removing2;
   check(g.files['Me/Tasks/November bill.pdf'], 'a file another task still uses is kept');
+  const c = PA.normalizeTask({ id: 'c', title: 'A third', attachments: [{ ...PA.DB.tasks.find((t) => t.id === 'b').attachments[0], id: 'shared2' }] });
+  PA.DB.tasks.push(c);
+  win.eval('Trash').discard([['tasks', PA.DB.tasks.find((t) => t.id === 'b')]], 'Another copy');
+  const removing3 = PA.AT.remove(c, 'shared2');
+  await answer(win, true);
+  await removing3;
+  check(!c.attachments.length && g.files['Me/Tasks/November bill.pdf'], 'and one something in the Bin still uses');
   await tick(100);
 
   // --- The data read again while a photo uploads (back from the camera): the photo still lands on the record ---

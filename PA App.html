@@ -3226,7 +3226,7 @@ const device = {
 };
 // Which Butler this is, shown in Settings: the day it was put online and which one that day. Changed with every push
 // (test-version checks).
-const VERSION = '24 Dec 2026 (2)';
+const VERSION = '24 Dec 2026 (3)';
 const deviceName = () => device.get('name', /Android|iPhone|iPad/i.test(navigator.userAgent) ? 'Phone' : 'Computer');
 
 // ===================== Shared data =====================
@@ -4232,6 +4232,11 @@ const Files = {
     return out;
   },
   looseCount() { return new Set(this.KEYS.flatMap((k) => (DB[k] || []).flatMap((r) => (r.attachments || []).map((a) => a.file).filter((f) => f && this.loose(f))))).size; },
+  // Whether anything uses this file: a record, or one waiting in the Bin (24 Dec), which would come back without it.
+  used(path) {
+    const has = (r) => ((r && r.attachments) || []).some((a) => a.file === path);
+    return this.KEYS.some((k) => (DB[k] || []).some(has)) || DB.trash.some((e) => has(e.item));
+  },
   // A file moved or renamed: every record that used the old path (ones in the Bin too) uses the new one. Gives the
   // data keys changed.
   repoint(from, to) {
@@ -4531,7 +4536,7 @@ const AT = {
     changed(key);
     if (state.assetForm) renderAssetForm();
     // Delete the file only when nothing else (another copy of a repeating task, a document, an asset) still uses it.
-    const stillUsed = ['tasks', 'docs', 'assets', 'upkeep', 'musings', 'events'].some((k) => DB[k].some((t) => (t.attachments || []).some((a) => a.file === att.file)));
+    const stillUsed = Files.used(att.file);
     if (!stillUsed && state.phone) { try { await OD.graph('DELETE', OD.filePath(att.file)); } catch { /* already gone, or no signal: the file stays */ } } // to the OneDrive recycle bin
     else if (!stillUsed && this.status === 'ok') { try { await (await this.folder(Files.dir(att.file))).removeEntry(Files.base(att.file)); await this.dropEmpty(Files.dir(att.file)); } catch { /* already gone */ } }
     render();
