@@ -989,8 +989,6 @@ label.rem-alarm:has(input:checked) { color: var(--accent); background: var(--acc
 .hijri-boxes input[type="number"] { width: 76px; }
 .rem-panel .rem-back { font-weight: 600; flex: none; align-self: flex-start; }
 .rem-nodue { margin: 8px 0; }
-.ev-file { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; cursor: pointer; }
-.ev-file input { font-size: var(--t-sm); }
 /* Cancel and Save stay in reach while the form scrolls (on a phone above all) */
 .ev-form > .row:last-child { position: sticky; bottom: -1px; background: var(--panel); padding: 10px 0 4px; margin-top: 6px; z-index: 1; }
 /* The phone shows a mark per day instead of names: late days get the late colour */
@@ -1010,6 +1008,18 @@ label.rem-alarm:has(input:checked) { color: var(--accent); background: var(--acc
 .link-btn:hover { text-decoration: underline; }
 .link-btn:disabled { color: var(--text); cursor: default; text-decoration: none; }
 .link-btn.hijri-today { flex: none; color: inherit; font: inherit; white-space: normal; text-decoration: underline dotted; text-underline-offset: 3px; }
+.file-row.vh-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+.file-row .link-btn { text-align: left; min-width: 0; overflow-wrap: anywhere; text-decoration: none; }
+.file-row .link-btn:hover { text-decoration: underline; }
+.p-row.file-row .link-btn { flex: 1; }
+.file-tools { display: inline-flex; align-items: center; flex: none; }
+.file-add { display: contents; }
+.p-row + .file-add > .p-row:first-child, .p-sub + .file-add > .p-row:first-child, .file-add:has(> .p-row) + .p-row { border-top: 1px solid var(--border); }
+.file-pending { display: grid; gap: 6px; }
+.camera video.viewer-img { display: block; width: min(1100px, 100%); } /* it has no src: .viewer-img hides those */
+.camera [hidden], .camera video.viewer-img[hidden] { display: none; }
+.camera .viewer-bar .input { width: auto; max-width: 100%; }
+.camera .camera-btns { margin-left: auto; }
 .keep-btn { opacity: .45; }
 .keep-btn.on { opacity: 1; color: var(--accent); }
 .history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -3336,6 +3346,7 @@ const DB = {
     for (const k of DATA_KEYS) {
       try { this[k] = JSON.parse(localStorage.getItem('pa_' + k)) || []; } catch { this[k] = []; }
     }
+    this.extra = this.extraOf(device.get('extraStores', {}));
     this.tasks = this.tasks.map(normalizeTask);
     Stamps.reset();
   },
@@ -3343,12 +3354,18 @@ const DB = {
     if (state.readOnly) return;
     try { localStorage.setItem('pa_' + k, JSON.stringify(this[k])); } catch { toast('Could not save in this browser: storage is full or blocked'); }
   },
-  exportAll() { return Object.fromEntries(DATA_KEYS.map((k) => [k, this[k]])); },
+  // (24 Dec) Butler opens from the copy on the device, so for a moment it can be older than the one that last saved the
+  // data. Lists it doesn't know yet are carried along untouched, never dropped.
+  extra: {},
+  extraOf(data) { return Object.fromEntries(Object.entries(data || {}).filter(([k, v]) => !DATA_KEYS.includes(k) && k !== 'todo' && Array.isArray(v))); },
+  exportAll() { return { ...this.extra, ...Object.fromEntries(DATA_KEYS.map((k) => [k, this[k]])) }; },
   loads: 0, // how many times everything was replaced
   importAll(data) {
     if (!data || !REQUIRED_KEYS.every((k) => Array.isArray(data[k]))) throw new Error('This file has no PA App data in it');
     this.loads++;
     for (const k of DATA_KEYS) this[k] = Array.isArray(data[k]) ? data[k] : [];
+    this.extra = this.extraOf(data);
+    if (!state.readOnly) device.set('extraStores', this.extra);
     this.tasks = this.tasks.map(normalizeTask);
     Stamps.reset();
     for (const k of DATA_KEYS) this.persist(k);
@@ -3448,12 +3465,43 @@ const Undo = {
     return `the change to${q || ' it'}`;
   },
   files(sig) { try { return (JSON.parse(sig).attachments || []).map((a) => a.file).filter(Boolean); } catch { return []; } },
+  // (24 Dec) Deleting part of a record (a rent payment, a term, a job off the plan) has no place in the Bin: change() does
+  // it, and a message offers Undo, which takes back just what change() did, whatever was done since.
+  offers: new Map(),
+  cut() { const last = this.steps[this.steps.length - 1]; if (last) last.at = 0; }, // the next change is its own step
+  offer(what, change) {
+    this.cut();
+    const before = new Set(this.steps);
+    change();
+    const mine = this.steps.filter((x) => !before.has(x));
+    this.cut();
+    if (!mine.length) return;
+    const id = uid();
+    this.offers.set(id, mine);
+    const el = document.createElement('div');
+    el.className = 'toast toast-undo';
+    el.innerHTML = `<span>Deleted ${esc(what)}</span><button type="button" class="toast-btn" data-action="undo-offer" data-id="${esc(id)}">Undo</button>`;
+    $('#toasts').append(el);
+    setTimeout(() => { el.remove(); this.offers.delete(id); }, PendingDelete.UNDO_MS);
+    Notices.add(`Deleted ${what}`);
+  },
+  takeBack(id) {
+    const mine = this.offers.get(id);
+    if (!mine || state.readOnly) return false;
+    this.offers.delete(id);
+    this.steps = this.steps.filter((x) => !mine.includes(x));
+    for (const step of [...mine].reverse()) this.apply(step);
+    return true;
+  },
   async undo() {
     if (state.readOnly) return false;
     const waiting = [...PendingDelete.groups.keys()].pop();
     if (waiting) { PendingDelete.undo(waiting); toast('Undone: the delete'); return true; }
     const step = this.steps.pop();
     if (!step) { toast('Nothing to undo'); return false; }
+    return this.apply(step);
+  },
+  apply(step) {
     // A file this step took away (and nothing uses now) is gone from the folder: that can't come back.
     const used = new Set([...['tasks', 'docs', 'assets', 'upkeep', 'musings', 'events'].flatMap((k) => DB[k]), ...DB.trash.map((e) => e.item || {})].flatMap((r) => (r.attachments || []).map((a) => a.file)));
     const lost = step.changes.some((c) => c.before && this.files(c.before).some((f) => !(c.after && this.files(c.after).includes(f)) && !used.has(f)));
@@ -3506,7 +3554,8 @@ function mergeData(mine, theirs, now = Date.now()) {
     if (m.at > now - Stamps.KEEP_MS && (!marks.has(k) || marks.get(k).at < m.at)) marks.set(k, m);
   }
   const out = { deleted: [...marks.values()] };
-  for (const key of RECORD_KEYS) {
+  const lists = [...new Set([...RECORD_KEYS, ...Object.keys(DB.extraOf(mine)), ...Object.keys(DB.extraOf(theirs))])]; // and a newer Butler's
+  for (const key of lists) {
     const a = new Map((mine[key] || []).map((r) => [r.id, r]));
     const b = new Map((theirs[key] || []).map((r) => [r.id, r]));
     const ids = [...a.keys(), ...[...b.keys()].filter((id) => !a.has(id))]; // this side's order, then theirs
@@ -4142,6 +4191,7 @@ const AT = {
     }
     render();
     renderDrawer();
+    FilesUI.refresh();
   },
 
   // After a browser restart; must run from a click.
@@ -4149,6 +4199,7 @@ const AT = {
     if (!this.dir) return this.pickFolder();
     try { this.status = (await this.dir.requestPermission({ mode: 'readwrite' })) === 'granted' ? 'ok' : 'reconnect'; } catch { this.status = 'reconnect'; }
     renderDrawer();
+    FilesUI.refresh();
   },
 
   // A folder inside the attachments folder ("Me/Tasks"), made when asked; '' is the attachments folder itself.
@@ -4238,7 +4289,7 @@ const AT = {
   // Rename an attachment and its real file. A 📌 kept file is shared by every repeat, so they all
   // follow; a this-one-only file changes for this task alone (if an older copy still shares it,
   // this task gets its own renamed copy and the other keeps the old name).
-  async rename(task, attId, newBase) {
+  async rename(task, attId, newBase, key = 'tasks') {
     const att = task && task.attachments.find((a) => a.id === attId);
     if (!att || state.readOnly) return;
     if (!state.phone && this.status !== 'ok') return toast('Reconnect the attachments folder first');
@@ -4247,22 +4298,34 @@ const AT = {
     const ext = dot > 0 ? name.slice(dot) : '';
     const base = (newBase || '').trim().replace(new RegExp(`${ext.replace('.', '\\.')}$`, 'i'), '');
     if (!base || `${safeFileName(base)}${ext}` === name) return;
-    const users = DB.tasks.filter((t) => t.attachments.some((a) => a.file === att.file));
-    let keys = ['tasks'];
+    // Only a task's own file can be shared by an older copy of it that keeps the old name; a file that's (also) in the
+    // Vault, or on anything else, is one file: everything that uses it follows.
+    const uses = (r) => (r.attachments || []).some((a) => a.file === att.file);
+    const split = key === 'tasks' && !att.keep && !DB.docs.some(uses) && DB.tasks.filter(uses).length > 1;
+    let keys = [key];
+    const done = (from, to) => { // a plain file in the Vault goes by its file's name
+      const bare = (p) => Files.base(p).replace(/\.[^.]+$/, '');
+      for (const d of DB.docs) if (d.plain && (d.attachments || []).length === 1 && d.attachments[0].file === to && (d.named || bare(from).startsWith(d.name))) { d.name = shortName(bare(to), 80); keys = [...new Set([...keys, 'docs'])]; }
+      this.thumbs.delete(from);
+      changed(...keys);
+      toast(`Renamed to "${Files.base(to)}"`);
+      render();
+      renderDrawer();
+      FilesUI.names();
+      Musings.auto.delete(attId); // your own name for it now
+    };
     if (state.phone) {
       // In OneDrive the file is renamed for everything that uses it (an old file shared by two copies included).
       const target = await OD.renameFile(att.file, safeFileName(base), ext);
       if (!target) return;
-      keys = Files.repoint(att.file, target);
-      changed(...keys);
-      toast(`Renamed to "${Files.base(target)}"`);
-      render();
-      renderDrawer();
-      return;
+      const from = att.file;
+      keys = Files.repoint(from, target);
+      return done(from, target);
     }
     const target = await this.freePath(Files.dir(att.file), `${safeFileName(base)}${ext}`);
+    const from = att.file;
     try {
-      if (att.keep || users.length <= 1) {
+      if (!split) {
         await this.moveFile(att.file, target);
         keys = Files.repoint(att.file, target);
       } else {
@@ -4273,10 +4336,7 @@ const AT = {
     } catch (e) {
       return toast(`Could not rename: ${e.message}`);
     }
-    changed(...keys);
-    toast(`Renamed to "${Files.base(target)}"`);
-    render();
-    renderDrawer();
+    done(from, target);
   },
 
   async copyFile(from, to) {
@@ -5943,6 +6003,17 @@ function renderPersonPick() {
   $('#person-pick').innerHTML = html;
   $('#who-bar').innerHTML = `<div class="who-row">${html}<button type="button" class="icon-btn who-search" data-view="search" aria-label="Search">${ic('search')}</button></div>`; // the phone's way to search
 }
+// (24 Dec) Whose, on a pop-up: the one set of tick boxes (documents, utilities, rentals, events), and what was ticked.
+// prefix: each box is <prefix>-p-<person>. Nothing to pick when there's only you.
+const Whose = {
+  checks(prefix, on) { return `<div class="check-row">${People.list().map((p) => `<label><input type="checkbox" name="${prefix}-p-${esc(p.id)}" ${on.includes(p.id) ? 'checked' : ''}> ${avatar(p.id)}${esc(p.name)}</label>`).join('')}</div>`; },
+  box(prefix, on) { return People.several() ? `<fieldset class="owner-box"><legend>Whose</legend>${this.checks(prefix, on)}</fieldset>` : ''; },
+  read(prefix, data) { return People.several() ? People.list().filter((p) => data[`${prefix}-p-${p.id}`] === 'on').map((p) => p.id) : [ME]; },
+  now(prefix, form) { return People.several() ? People.list().filter((p) => form.elements[`${prefix}-p-${p.id}`]?.checked).map((p) => p.id) : [ME]; },
+};
+// The one "Remind to renew" list (documents and rental agreements).
+const RENEW_MONTHS = [[0, 'No reminder'], [1, '1 month before'], [2, '2 months before'], [3, '3 months before'], [6, '6 months before'], [12, 'A year before']];
+const renewSelect = (months) => `<select class="input" name="renewMonths">${RENEW_MONTHS.map(([m, l]) => `<option value="${m}" ${Number(months) === m ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 // Small initials beside a task or note that isn't only the person being shown.
 function whoBadges(r) {
   if (!People.several()) return '';
@@ -6199,7 +6270,7 @@ function vaultPick(r, key) {
   const groups = new Map();
   for (const d of DB.docs.filter((x) => People.shows(x))) {
     for (const a of d.attachments || []) {
-      if (have.has(a.file)) continue;
+      if (have.has(a.file) || (key === 'musings' && !isImage(a))) continue; // a piece's gallery holds only pictures
       const top = Vault.topOf(d);
       const g = [People.several() || top === 'shared' ? Vault.topName(top) : '', ...String(Vault.folderOf(d)).split('/')].filter(Boolean).join(' › ');
       if (!groups.has(g)) groups.set(g, []);
@@ -6210,34 +6281,206 @@ function vaultPick(r, key) {
   return `<select class="input vault-pick edit-only" data-vault-link data-key="${key}" data-rec="${esc(r.id)}" aria-label="Attach a file from the Vault"><option value="">From Vault…</option>${[...groups].sort(([x], [y]) => x.localeCompare(y)).map(([g, opts]) => `<optgroup label="${esc(g)}">${opts.join('')}</optgroup>`).join('')}</select>`;
 }
 const fromVaultMark = (a) => (a.vault ? `<span class="meta vault-mark" title="From the Vault">${ic('id', 'sm')}</span>` : '');
+// (24 Dec) The one Files section, wherever something can have files (tasks, documents, assets, upkeep, events, bills,
+// rentals, Musings, the Vault's folders): a file's row, its buttons and the ways to add one are drawn only here, and
+// answered only by rec-file-open / -rename / -remove (or plain-remove, for a file that's its own thing in the Vault).
+const FilesUI = {
+  attrs(o) { return Object.entries(o).map(([k, v]) => `data-${k}="${esc(v ?? '')}"`).join(' '); },
+  // Rename and Remove. plain: the record is the file itself (Vault): removing it puts it in the Bin.
+  tools(a, key, r, { plain = false } = {}) {
+    const at = this.attrs({ key, rec: r.id, att: a.id });
+    return `<button type="button" class="icon-btn edit-only" data-action="rec-file-rename" ${at} title="Rename" aria-label="Rename ${esc(a.name)}">${ic('pencil', 'sm')}</button>${plain
+      ? `<button type="button" class="icon-btn edit-only" data-action="plain-remove" data-id="${esc(r.id)}" title="Delete" aria-label="Delete ${esc(a.name)}">${ic('x', 'sm')}</button>`
+      : `<button type="button" class="icon-btn edit-only" data-action="rec-file-remove" ${at} title="Remove" aria-label="Remove ${esc(a.name)}">${ic('x', 'sm')}</button>`}`;
+  },
+  // One file. panel: as a row of the task panel; pin: a repeating task's "keep on every repeat".
+  row(a, key, r, { panel = false, pin = false, plain = false } = {}) {
+    const name = `<a href="#" role="button" class="link-btn" data-action="rec-file-open" ${this.attrs({ key, rec: r.id, att: a.id })} title="Open ${esc(a.name)}">`; // a link still works when read-only disables the panel
+    const label = `<span data-file-name="${esc(`${key}:${r.id}:${a.id}`)}">${esc(a.name)}</span>`;
+    const pinned = pin ? `<button type="button" class="icon-btn keep-btn ${a.keep ? 'on' : ''}" data-action="toggle-keep" data-att="${esc(a.id)}"
+        title="${a.keep ? 'Kept on every repeat: click to keep it with this one only' : 'This one only: click to keep it on every repeat'}" aria-pressed="${!!a.keep}" aria-label="Keep on every repeat">${ic('pin')}</button>` : '';
+    if (panel) return `<div class="p-row file-row"><span class="p-ico">${fileMark(a, key, r)}</span>${name}${label}</a>${fromVaultMark(a)}<span class="meta">${fmtSize(a.size)}</span>${pinned}${this.tools(a, key, r, { plain })}</div>`;
+    return `<div class="vh-row file-row">${name}${fileMark(a, key, r)} ${label}</a><span class="meta">${fromVaultMark(a)}${fmtSize(a.size)}</span><span class="file-tools">${pinned}${this.tools(a, key, r, { plain })}</span></div>`;
+  },
+  // Add file and Take photo (the phone's camera, or the laptop's own window: Camera). input: whose change handler
+  // takes them; data: what that needs. With no folder to put them in yet, the button that sorts that out instead.
+  adders(input, data = {}, opts = {}) {
+    if (state.readOnly) return '';
+    const { label = 'Add file', icon = 'paperclip', accept = '', multiple = true, panel = false } = opts;
+    const look = (i, text) => (panel ? `<span class="p-ico">${ic(i)}</span><span class="p-text">${text}</span>` : `${ic(i, 'sm')}${text}`);
+    const cls = panel ? 'p-row p-click' : 'btn small';
+    let html;
+    if (!state.phone && AT.status !== 'ok') {
+      html = AT.status === 'reconnect'
+        ? `<button type="button" class="${cls}" data-action="at-reconnect">${look(icon, 'Reconnect attachments folder')}</button><span class="meta ${panel ? 'p-sub' : ''}">Browsers ask again for folder access after a restart.</span>`
+        : `<button type="button" class="${cls}" data-action="at-folder">${look('folder', 'Choose attachments folder')}</button><span class="meta ${panel ? 'p-sub' : ''}">Pick a folder once; files you add are copied there.</span>`;
+    } else {
+      const at = this.attrs({ input, ...data });
+      html = `<label class="${cls}">${look(icon, esc(label))}<input type="file" ${multiple ? 'multiple' : ''} ${accept ? `accept="${accept}"` : ''} ${at} hidden></label>`;
+      if (state.phone) html += `<label class="${cls}">${look('camera', 'Take photo')}<input type="file" accept="image/*" capture="environment" ${at} hidden></label>`;
+      else if (Camera.can()) html += `<button type="button" class="${cls}" data-action="camera">${look('camera', 'Take photo')}</button>`;
+    }
+    return `<span class="file-add edit-only" data-file-add="${esc(JSON.stringify([input, data, opts]))}">${html}</span>`;
+  },
+  // The adding buttons again, in place (the folder was chosen or reconnected): nothing typed around them is lost.
+  refresh() { for (const el of $$('[data-file-add]')) el.outerHTML = this.adders(...JSON.parse(el.dataset.fileAdd)); },
+  // The names on screen, in place, after a rename.
+  names() {
+    for (const el of $$('[data-file-name]')) {
+      const [key, rec, att] = el.dataset.fileName.split(':');
+      const a = ((DB[key] || []).find((x) => x.id === rec)?.attachments || []).find((x) => x.id === att);
+      if (a) el.textContent = a.name;
+    }
+  },
+  // A pop-up's Files part: rows, then what adds to them.
+  block(title, rows, add = '') { return `<div class="value-history"><div class="meta">${title}</div>${rows}${add ? `<div class="row edit-only">${add}</div>` : ''}</div>`; },
+  // Before something is first saved: files picked now wait on the pop-up (state.assetForm.pending) and go with Save.
+  pending(label = 'Files', note = 'kept when you save') {
+    return `<div class="field file-pending"><span>${label} <span class="meta">(${note})</span></span><div data-pending-list>${this.pendingRows()}</div><div class="row">${this.adders('pending', { 'pending-files': '' })}</div></div>`;
+  },
+  pendingRows() { return (state.assetForm?.pending || []).map((f, i) => `<div class="vh-row file-row"><span>${fileIcon(f)} ${esc(f.name)}</span><span class="meta">${fmtSize(f.size)}</span><button type="button" class="icon-btn" data-action="pending-off" data-i="${i}" title="Remove" aria-label="Remove ${esc(f.name)}">${ic('x', 'sm')}</button></div>`).join(''); },
+  addPending(files) {
+    if (!state.assetForm) return;
+    state.assetForm.pending = [...(state.assetForm.pending || []), ...files];
+    this.drawPending();
+  },
+  drawPending() { const el = $('#modal [data-pending-list]'); if (el) el.innerHTML = this.pendingRows(); },
+  waiting() { return [...(state.assetForm?.pending || []), ...($('#modal [data-pending-files]')?.files || [])]; },
+  // Put the waiting files on what was just saved; says so if any couldn't be kept.
+  async keep(rec, key, files) {
+    if (!files.length) return;
+    const had = (AT.current(rec, key).attachments || []).length;
+    await AT.add(rec, files, key, true);
+    const n = AT.current(rec, key).attachments.length - had;
+    if (n) toast(`Added ${plural(n, 'file')} to "${rec.title || rec.name || rec.item || 'it'}"`);
+    if (n < files.length) toast(`${plural(files.length - n, 'file')} couldn't be kept: ${state.phone ? 'sign in to OneDrive (and be online)' : AT.status === 'ok' ? 'try again' : 'reconnect the attachments folder'}, then add ${files.length - n === 1 ? 'it' : 'them'} again`);
+    render();
+  },
+};
+// (24 Dec) The laptop's camera, in a window of Butler's own over whatever is open: live view, Take, Retake, Use. The
+// photo then goes in as if it had been picked with the Add file beside the button. The camera is off once it closes.
+const Camera = {
+  add: null, // which Add file it was opened beside (its data-file-add), found again when the photo's used
+  stream: null,
+  shot: null,
+  turn: 0, // a slow answer from the browser after closing or changing camera is dropped
+  can() { return !state.phone && !!navigator.mediaDevices?.getUserMedia; },
+  on() { return !!$('#camera'); },
+  open(add) {
+    if (!add || !this.can()) return;
+    this.close();
+    this.add = add;
+    const el = document.createElement('div');
+    el.id = 'camera';
+    el.className = 'viewer camera';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', 'Take a photo');
+    el.innerHTML = `<div class="viewer-back" data-action="camera-close"></div>
+      <figure class="viewer-fig">
+        <video class="viewer-img" autoplay playsinline muted hidden></video>
+        <img class="viewer-img" alt="The photo you took" hidden>
+        <p class="viewer-wait" role="status">Starting the camera… Allow it if the browser asks.</p>
+        <figcaption class="viewer-bar">
+          <select class="input" data-camera-pick aria-label="Which camera" hidden></select>
+          <span class="row camera-btns"></span>
+        </figcaption>
+      </figure>`;
+    document.body.append(el);
+    this.buttons();
+    return this.start();
+  },
+  buttons() {
+    const el = $('#camera .camera-btns');
+    if (!el) return;
+    const b = (action, text, main = '') => `<button type="button" class="btn small ${main}" data-action="camera-${action}">${text}</button>`;
+    el.innerHTML = this.shot ? b('retake', 'Retake') + b('use', 'Use', 'primary') + b('close', 'Cancel') : (this.stream ? b('take', 'Take', 'primary') : '') + b('close', 'Cancel');
+    el.querySelector('.primary')?.focus();
+  },
+  say(text) { const el = $('#camera .viewer-wait'); if (el) { el.textContent = text; el.hidden = !text; } },
+  async start(id = '') {
+    this.stop();
+    const turn = ++this.turn;
+    try {
+      const size = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: id ? { ...size, deviceId: { exact: id } } : size });
+      if (turn !== this.turn || !this.on()) { stream.getTracks().forEach((t) => t.stop()); return; }
+      this.stream = stream;
+      const v = $('#camera video');
+      v.srcObject = stream;
+      v.hidden = false;
+      this.say('');
+      this.buttons();
+      const cams = (await navigator.mediaDevices.enumerateDevices?.() || []).filter((d) => d.kind === 'videoinput');
+      const pick = $('#camera [data-camera-pick]');
+      if (turn !== this.turn || !pick) return;
+      const now = stream.getVideoTracks?.()[0]?.getSettings?.().deviceId;
+      pick.hidden = cams.length < 2;
+      pick.innerHTML = cams.map((d, i) => `<option value="${esc(d.deviceId)}" ${d.deviceId === now ? 'selected' : ''}>${esc(d.label || `Camera ${i + 1}`)}</option>`).join('');
+    } catch (e) {
+      if (turn !== this.turn || !this.on()) return;
+      this.say(e.name === 'NotAllowedError' ? 'The browser isn\'t allowed to use the camera. Allow it with the camera sign in the address bar, then try again.'
+        : e.name === 'NotFoundError' || e.name === 'OverconstrainedError' ? 'No camera found on this computer.'
+          : e.name === 'NotReadableError' ? 'Another app is using the camera. Close it there, then try again.' : `The camera didn't start: ${e.message}`);
+      this.buttons();
+    }
+  },
+  async take() {
+    const v = $('#camera video');
+    if (!this.stream || !v || !v.videoWidth) return;
+    const c = document.createElement('canvas');
+    c.width = v.videoWidth;
+    c.height = v.videoHeight;
+    c.getContext('2d').drawImage(v, 0, 0);
+    const blob = await new Promise((done) => c.toBlob(done, 'image/jpeg', 0.92));
+    if (!blob || !this.on()) return;
+    this.shot = new File([blob], `Photo ${todayISO()} ${fmtClock(Date.now()).replace(':', '.')}.jpg`, { type: 'image/jpeg' });
+    const img = $('#camera img');
+    img.src = URL.createObjectURL(blob);
+    img.hidden = false;
+    v.hidden = true;
+    this.buttons();
+  },
+  retake() {
+    this.shot = null;
+    const img = $('#camera img');
+    URL.revokeObjectURL(img.src);
+    img.removeAttribute('src');
+    img.hidden = true;
+    $('#camera video').hidden = false;
+    this.buttons();
+  },
+  use() {
+    const { shot, add } = this;
+    this.close();
+    const input = shot && $$('[data-file-add]').find((el) => el.dataset.fileAdd === add)?.querySelector('input[type="file"]');
+    if (!shot) return;
+    if (!input) return toast('The photo wasn\'t kept: what it was for has closed');
+    Object.defineProperty(input, 'files', { value: [shot], configurable: true }); // as if picked there
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    delete input.files;
+  },
+  stop() { this.stream?.getTracks().forEach((t) => t.stop()); this.stream = null; },
+  close() {
+    this.turn++;
+    this.stop();
+    const img = $('#camera img');
+    if (img?.src) URL.revokeObjectURL(img.src);
+    this.shot = null;
+    this.add = null;
+    $('#camera')?.remove();
+  },
+};
 function attachBlock(t) {
   const repeating = !!(t.repeat || t.seriesId);
-  const list = t.attachments.map((a) => `
-    <div class="p-row">
-      <span class="p-ico">${fileMark(a, 'tasks', t)}</span>
-      <a href="#" role="button" class="link-btn" data-action="open-attach" data-att="${esc(a.id)}" title="Open ${esc(a.name)}">${esc(a.name)}</a><!-- a link still works when read-only disables the panel -->
-      ${fromVaultMark(a)}<span class="meta">${fmtSize(a.size)}</span>
-      ${repeating ? `<button class="icon-btn keep-btn ${a.keep ? 'on' : ''}" data-action="toggle-keep" data-att="${esc(a.id)}"
-        title="${a.keep ? 'Kept on every repeat: click to keep it with this one only' : 'This one only: click to keep it on every repeat'}" aria-pressed="${!!a.keep}" aria-label="Keep on every repeat">${ic('pin')}</button>` : ''}
-      <button class="icon-btn edit-only" data-action="rename-attach" data-att="${esc(a.id)}" title="Rename" aria-label="Rename"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg></button>
-      <button class="icon-btn edit-only" data-action="remove-attach" data-att="${esc(a.id)}" title="Remove" aria-label="Remove"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
-    </div>`).join('');
-  let action = '';
-  if (!state.readOnly && state.phone) { // straight into OneDrive › Apps › PA App › Attachments
-    action = `<label class="p-row p-click"><span class="p-ico"><svg class="i" aria-hidden="true"><use href="#i-paperclip"/></svg></span><span class="p-text">Add file</span><input type="file" multiple data-input="attach" hidden></label>
-      <label class="p-row p-click"><span class="p-ico"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg></span><span class="p-text">Take photo</span><input type="file" accept="image/*" capture="environment" data-input="attach" hidden></label>`;
-  } else if (!state.readOnly) {
-    if (AT.status === 'ok') action = '<label class="p-row p-click"><span class="p-ico"><svg class="i" aria-hidden="true"><use href="#i-paperclip"/></svg></span><span class="p-text">Add file</span><input type="file" multiple data-input="attach" hidden></label>';
-    else if (AT.status === 'reconnect') action = '<button class="p-row p-click" data-action="at-reconnect"><span class="p-ico"><svg class="i" aria-hidden="true"><use href="#i-paperclip"/></svg></span><span class="p-text">Reconnect attachments folder</span></button><p class="p-sub meta">Browsers ask again for folder access after a restart.</p>';
-    else action = '<button class="p-row p-click" data-action="at-folder"><span class="p-ico"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg></span><span class="p-text">Choose attachments folder</span></button><p class="p-sub meta">Pick a folder once, for example next to your data file. Files you attach are copied there; the data file only remembers which file belongs to which task.</p>';
-  }
+  const n = t.attachments.length;
+  const pick = vaultPick(t, 'tasks');
   return `
-    ${list}
-    ${repeating && t.attachments.length ? '<p class="p-sub meta"><svg class="i sm" aria-hidden="true"><use href="#i-pin"/></svg> = kept on every repeat (e.g. account details). Others stay with this one only (e.g. this month\'s bill).</p>' : ''}
-    ${state.phone && t.attachments.length && !OD.canRead() ? '<p class="p-sub meta">Sign in to OneDrive to open these.</p>' : ''}
-    ${state.phone && !t.attachments.length ? '<div class="p-row"><span class="p-ico"><svg class="i" aria-hidden="true"><use href="#i-paperclip"/></svg></span><span class="p-text muted">No files</span></div>' : ''}
-    ${action}
-    ${vaultPick(t, 'tasks') ? `<div class="p-row"><span class="p-ico">${ic('id')}</span>${vaultPick(t, 'tasks')}</div>` : ''}
+    ${t.attachments.map((a) => FilesUI.row(a, 'tasks', t, { panel: true, pin: repeating })).join('')}
+    ${repeating && n ? '<p class="p-sub meta"><svg class="i sm" aria-hidden="true"><use href="#i-pin"/></svg> = kept on every repeat (e.g. account details). Others stay with this one only (e.g. this month\'s bill).</p>' : ''}
+    ${state.phone && n && !OD.canRead() ? '<p class="p-sub meta">Sign in to OneDrive to open these.</p>' : ''}
+    ${state.phone && !n ? `<div class="p-row"><span class="p-ico">${ic('paperclip')}</span><span class="p-text muted">No files</span></div>` : ''}
+    ${FilesUI.adders('rec-attach', { key: 'tasks', rec: t.id }, { panel: true })}
+    ${pick ? `<div class="p-row"><span class="p-ico">${ic('id')}</span>${pick}</div>` : ''}
     ${fileToRow(t)}`;
 }
 // Where this task's files go: its Tasks folder, or a Vault folder (they then show in the Vault too).
@@ -6281,7 +6524,7 @@ function historyBlock(t) {
       <div class="meta">${x.due ? `Due ${esc(fmtDay(taskDate(x)))}` : 'No due date'}${x.done && x.completedAt ? `, done ${esc(x.completedAllDay ? fmtDay(toISO(new Date(x.completedAt))) : fmtStamp(x.completedAt))}` : x.done ? '' : ', not done yet'}${lateText(x) ? `, <span class="late">${lateText(x)}</span>` : ''}</div>
       ${x.notes.trim() ? `<div class="meta history-note">${esc(x.notes.trim().split('\n')[0].slice(0, 120))}</div>` : ''}
       ${x.attachments.length ? `<div class="label-row">${x.attachments.map((a) => `
-        <button class="btn small" data-action="open-attach" data-task="${esc(x.id)}" data-att="${esc(a.id)}" title="Open ${esc(a.name)}">${fileIcon(a)} ${esc(a.name)}</button>`).join('')}</div>` : ''}
+        <button class="btn small" data-action="rec-file-open" data-key="tasks" data-rec="${esc(x.id)}" data-att="${esc(a.id)}" title="Open ${esc(a.name)}">${fileIcon(a)} ${esc(a.name)}</button>`).join('')}</div>` : ''}
     </li>`;
   return `
     <h3>History <span>${others.length}</span></h3>
@@ -7734,13 +7977,19 @@ const Musings = {
   collections() { return [...new Set(DB.musings.flatMap((m) => m.collections || []))].sort((x, y) => x.localeCompare(y)); },
   // A piece's pictures named after its title ("Rain on the roof 2026.jpg"), the real files renamed too (in the
   // attachments folder, or OneDrive on the phone). Pictures already named so are left alone. Returns how many.
+  // Only names Butler gave: pictures added in this edit, or named after the title it had before (was) or none. One you
+  // renamed yourself, or that's from the Vault, keeps its name.
+  auto: new Set(),
+  was: '',
   async renamePictures(m) {
     if (state.readOnly || !m.title.trim()) return 0;
-    const want = safeFileName(AT.suggestName(m, 'x.jpg')).replace(/\.jpg$/, '');
+    const named = (title) => safeFileName(AT.suggestName({ ...m, title }, 'x.jpg')).replace(/\.jpg$/, '');
+    const want = named(m.title);
+    const old = [named(this.was), named('').replace(/ \d{4}$/, '')];
     let n = 0;
     for (const a of m.attachments || []) {
       const name = Files.base(a.file);
-      if (name.startsWith(want)) continue;
+      if (name.startsWith(want) || a.vault || !(this.auto.has(a.id) || old.some((x) => name.startsWith(x)))) continue;
       const dot = name.lastIndexOf('.');
       const ext = dot > 0 ? name.slice(dot) : '';
       let target = null;
@@ -7825,7 +8074,7 @@ function musingRead(m) {
 function musingEditor(m) {
   const cover = Musings.cover(m);
   const gallery = Musings.gallery(m);
-  const fileIn = (kind, label, multiple) => `<label class="btn small">${ic('photo', 'sm')}${label}<input type="file" accept="image/*" ${multiple ? 'multiple' : ''} data-input="${kind}" hidden></label>`;
+  const cover1 = (label) => FilesUI.adders('musing-cover', {}, { label, icon: 'photo', accept: 'image/*', multiple: false });
   return `
     <div class="page-head">
       <div><button class="link-btn back-link" data-action="musing-close">${ic('chevron-left', 'sm')}Musings</button></div>
@@ -7839,10 +8088,10 @@ function musingEditor(m) {
       <div class="row">
         <label class="field">Written<input class="input" type="date" data-musing-field="written" value="${esc(m.written || '')}"></label>
         <label class="field">Status<select class="input" data-musing-field="status"><option value="draft" ${m.status !== 'finished' ? 'selected' : ''}>Draft</option><option value="finished" ${m.status === 'finished' ? 'selected' : ''}>Finished</option></select></label>
-        <label class="field grow">Collections <span class="meta">(commas between)</span><input class="input" data-musing-field="collections" list="musing-cols" value="${esc((m.collections || []).join(', '))}" placeholder="Poems, Travel"><datalist id="musing-cols">${Musings.collections().map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
+        <label class="field grow type-pick">Collections <span class="meta">(commas between)</span><input class="input" data-musing-field="collections" value="${esc((m.collections || []).join(', '))}" placeholder="Poems, Travel" ${PICK} data-type-multi>${pickMenu(Musings.collections())}</label>
       </div>
       <div class="musing-cover-edit">
-        ${cover ? `<img class="musing-cover small" data-thumb="musings:${esc(m.id)}:${esc(cover.id)}" alt="Cover"><div class="row">${fileIn('musing-cover', 'Change cover')}<button type="button" class="btn small" data-action="musing-cover-off">Remove cover</button></div>` : `<div class="row">${fileIn('musing-cover', 'Add a cover picture')}</div>`}
+        ${cover ? `<img class="musing-cover small" data-thumb="musings:${esc(m.id)}:${esc(cover.id)}" alt="Cover"><div class="row">${cover1('Change cover')}<button type="button" class="btn small" data-action="musing-cover-off">Remove cover</button></div>` : `<div class="row">${cover1('Add a cover picture')}</div>`}
       </div>
       <div class="musing-tools" role="toolbar" aria-label="Formatting">
         <button type="button" class="btn small" data-md="h" title="Heading"><b>H</b></button>
@@ -7855,8 +8104,8 @@ function musingEditor(m) {
       <textarea class="input musing-text" data-musing-field="body" placeholder="Write here. A blank line starts a new paragraph." aria-label="The text">${esc(m.body)}</textarea>
       <div class="musing-gallery-edit">
         <div class="meta">Gallery <span class="meta">(at the end of the piece)</span></div>
-        ${gallery.map((a) => `<div class="mg-row"><img class="asset-thumb" data-thumb="musings:${esc(m.id)}:${esc(a.id)}" alt=""><input class="input" data-caption="${esc(a.id)}" value="${esc(a.caption || '')}" placeholder="Caption" aria-label="Caption for ${esc(a.name)}"><button type="button" class="icon-btn" data-action="rec-file-remove" data-key="musings" data-att="${esc(a.id)}" data-rec="${esc(m.id)}" aria-label="Remove ${esc(a.name)}">${ic('x', 'sm')}</button></div>`).join('')}
-        <div class="row">${fileIn('musing-pics', 'Add pictures', true)}${state.phone ? `<label class="btn small">${ic('camera', 'sm')}Take photo<input type="file" accept="image/*" capture="environment" data-input="musing-pics" hidden></label>` : ''}</div>
+        ${gallery.map((a) => `<div class="mg-row"><img class="asset-thumb" data-thumb="musings:${esc(m.id)}:${esc(a.id)}" alt=""><input class="input" data-caption="${esc(a.id)}" value="${esc(a.caption || '')}" placeholder="Caption" aria-label="Caption for ${esc(a.name)}"><span class="file-tools">${FilesUI.tools(a, 'musings', m)}</span></div>`).join('')}
+        <div class="row">${FilesUI.adders('musing-pics', {}, { label: 'Add pictures', icon: 'photo', accept: 'image/*' })}${vaultPick(m, 'musings')}</div>
       </div>
     </div>`;
 }
@@ -8051,6 +8300,14 @@ const Rentals = {
       } else if (!t.done && t.title !== title) { t.title = title; any = true; }
     }
     return any;
+  },
+  // Files for an agreement (a term's own, named after it), in its folder in the Vault.
+  async addFiles(r, files, term = null) {
+    Vault.keepFolder(Vault.topOf(r), this.folder(r));
+    const made = await Vault.addFiles(Vault.topOf(r), this.folder(r), files, '', term ? this.termLabel(r, term) : '');
+    made.forEach((d) => { d.rental = r.id; if (term) d.term = term.id; });
+    if (made.length) { changed('docs'); toast(`Added ${plural(made.length, 'file')} to ${r.name}`); }
+    return made;
   },
   // Its tasks' files and the plain files they put in the Vault stay in its folder (after a rename).
   sync() {
@@ -8450,7 +8707,7 @@ function rentalTop(r) {
       <button type="button" class="btn small primary" data-action="asset-form" data-form-type="rent-pay" data-id="${esc(r.id)}">${ic('coins', 'sm')}Record rent</button>
       <button type="button" class="btn small" data-action="asset-form" data-form-type="rent-renew" data-id="${esc(r.id)}">${ic('repeat', 'sm')}Renew</button>
       <button type="button" class="btn small act" data-action="asset-form" data-form-type="rent-paste" data-id="${esc(r.id)}">${ic('copy', 'sm')}Paste history</button>
-      <label class="btn small">${ic('paperclip', 'sm')}Add files<input type="file" multiple data-input="rental-files" data-id="${esc(r.id)}" hidden></label>
+      ${FilesUI.adders('rental-files', { id: r.id }, { label: 'Add files' })}
     </div></div>
 `;
 }
@@ -8463,7 +8720,7 @@ function rentalAfter(r) {
   const others = docs.filter((d) => !terms.some((t) => t.id === d.term));
   const collect = Rentals.openCollect(r);
   const renew = Rentals.openRenew(r);
-  const fileRow = (d) => { const a = d.attachments[0]; return a ? `<div class="vh-row"><button type="button" class="link-btn" data-action="rec-file-open" data-key="docs" data-rec="${esc(d.id)}" data-att="${esc(a.id)}">${fileMark(a, 'docs', d)} ${esc(a.name)}</button><span class="meta">${fmtSize(a.size)}</span><button type="button" class="icon-btn edit-only" data-action="plain-remove" data-id="${esc(d.id)}" aria-label="Delete" title="Delete">${ic('x', 'sm')}</button></div>` : ''; };
+  const fileRow = (d) => (d.attachments[0] ? FilesUI.row(d.attachments[0], 'docs', d, { plain: true }) : '');
   return `
     <div class="value-history rental-terms"><div class="meta">Terms (tap one to change it or add its agreement)</div>
       ${terms.slice().reverse().map((t, i, all) => { const prev = all[i + 1]; const n = termFiles(t).length; return `<button type="button" class="upkeep-row" data-action="asset-form" data-form-type="rent-term" data-id="${esc(r.id)}" data-term="${esc(t.id)}"><span class="ur-ico">${ic('file-text', 'sm')}</span><span class="ur-main"><span>${esc(shortDate(t.start))} – ${esc(shortDate(Rentals.lastDay(t)))}</span><span class="meta">${t.months} months${prev && prev.rent ? `, ${Math.round(((t.rent - prev.rent) / prev.rent) * 1000) / 10}% more` : ''}${t.note ? `, ${esc(t.note)}` : ''}${n ? `, ${plural(n, 'file')}` : ''}</span></span><span class="ur-cost">${rupees(t.rent)}</span></button>`; }).join('')}
@@ -8508,19 +8765,18 @@ function billUpkeepBox(c, b, month, service = false) {
   const cars = (c.cars || []).map((id) => DB.assets.find((a) => a.id === id)).filter((a) => a && (!a.closed || a.closed >= `${month}-01`));
   if (!cars.length) return '';
   const list = Utilities.billUpkeep(c, b, month);
-  const items = [...new Set(cars.flatMap((a) => [...(a.plan || []).map((p) => p.item), ...Upkeep.used('item', a.id)]))];
   return `<fieldset class="owner-box" data-bill-upkeep><legend>${service ? 'What the bill covers' : 'Upkeep on this bill'} <span class="meta">(${service ? 'each with what it cost' : 'optional: what each cost'})</span></legend>
     ${list.map((x) => `<div class="bu-row"><span class="bu-what">${ic('tool', 'sm')}<span>${esc(x.item)}<span class="meta">${esc(x.a.name)}, ${esc(shortDate(x.date))}${x.job ? ', ticked, not logged' : ''}</span></span></span><label class="field">Cost<input class="input" ${amountAttrs(x.cost || '')} name="bu-${esc(x.key)}-cost"></label></div>`).join('')}
     ${list.length ? `<p class="meta" style="margin:4px 0 0">${service ? 'Not logged yet' : 'Something else on the bill'} (a wash, say):</p>` : ''}
     ${billNewRow(cars, '')}
-    <datalist id="bu-items">${items.slice(0, 60).map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
     <button type="button" class="link-btn edit-only" data-action="bu-add-row">${ic('plus', 'sm')}Another</button>
     <p class="meta" style="margin:0">${list.length ? 'Listed: upkeep from this month and the one before with no cost yet. ' : ''}A cost puts it on this bill and in the car's upkeep log; jobs ticked but not logged are logged. Left empty above, the bill adds these in.</p></fieldset>`;
 }
 // One "something else" row: n '' for the first (bu-new-car / -item / -cost), then 1, 2… (bu-new-1-car…).
 function billNewRow(cars, n) {
   const k = n === '' ? 'bu-new' : `bu-new-${n}`;
-  return `<div class="bu-row bu-new" data-bu-new="${n}"><label class="field">Car<select class="input" name="${k}-car">${cars.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</select></label><label class="field bu-item">Item<input class="input" name="${k}-item" list="bu-items" maxlength="80" placeholder="e.g. Car wash"></label><label class="field">Cost<input class="input" ${amountAttrs('')} name="${k}-cost"></label></div>`;
+  const items = cars.flatMap((a) => [...(a.plan || []).map((p) => p.item), ...Upkeep.used('item', a.id)]);
+  return `<div class="bu-row bu-new" data-bu-new="${n}"><label class="field">Car<select class="input" name="${k}-car">${cars.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</select></label><label class="field bu-item type-pick">Item<input class="input" name="${k}-item" maxlength="80" placeholder="e.g. Car wash" ${PICK}>${pickMenu(items.slice(0, 60))}</label><label class="field">Cost<input class="input" ${amountAttrs('')} name="${k}-cost"></label></div>`;
 }
 // A fuel bill's parts against the bill, as you type (cars, what else it fuels, upkeep): what they come to, and in
 // amber what isn't split or is more than the bill; litres the same. get(name) reads a box of the pop-up.
@@ -8940,7 +9196,7 @@ function vaultFileRow(d) {
     <li class="item">
       <span class="tl-mark">${att ? fileMark(att, 'docs', d) : ic('file-text')}</span>
       <div class="body clickable" ${open}><div class="title">${esc(d.name)} ${whoBadges(d)}</div><div class="meta">${att ? `<span>${esc(att.name)}</span><span>${fmtSize(att.size)}</span>` : '<span>No file</span>'}${d.attachments.length > 1 ? `<span>${ic('paperclip', 'sm')}${d.attachments.length}</span>` : ''}</div></div>
-      <button type="button" class="icon-btn edit-only" data-action="plain-remove" data-id="${esc(d.id)}" aria-label="Delete" title="Delete">${ic('x', 'sm')}</button><button type="button" class="icon-btn" data-action="open-doc" data-id="${esc(d.id)}" aria-label="Details of ${esc(d.name)}" title="Details">${ic('pencil', 'sm')}</button>
+      <span class="file-tools">${att ? FilesUI.tools(att, 'docs', d, { plain: true }) : ''}<button type="button" class="icon-btn" data-action="open-doc" data-id="${esc(d.id)}" aria-label="Details of ${esc(d.name)}" title="Details">${ic('arrow-up-right', 'sm')}</button></span>
     </li>`;
 }
 // A file on a task, asset, upkeep entry or piece: opens with a tap; the arrow goes to what it's on.
@@ -8950,7 +9206,7 @@ function areaFileRow({ att, rec, key }) {
     <li class="item">
       <span class="tl-mark">${fileMark(att, key, rec)}</span>
       <div class="body clickable" data-action="rec-file-open" data-key="${key}" data-rec="${esc(rec.id)}" data-att="${esc(att.id)}"><div class="title">${esc(att.name)}</div><div class="meta"><span>On ${esc(title)}</span><span>${fmtSize(att.size)}</span></div></div>
-      <button type="button" class="icon-btn edit-only" data-action="rec-file-remove" data-key="${key}" data-rec="${esc(rec.id)}" data-att="${esc(att.id)}" aria-label="Remove" title="Remove">${ic('x', 'sm')}</button><button type="button" class="icon-btn" data-action="files-go" data-key="${key}" data-id="${esc(rec.id)}" aria-label="Open ${esc(title)}" title="Open what it's on">${ic('arrow-up-right', 'sm')}</button>
+      <span class="file-tools">${FilesUI.tools(att, key, rec)}<button type="button" class="icon-btn" data-action="files-go" data-key="${key}" data-id="${esc(rec.id)}" aria-label="Open ${esc(title)}" title="Open what it's on">${ic('arrow-up-right', 'sm')}</button></span>
     </li>`;
 }
 function vaultAt() {
@@ -8984,18 +9240,15 @@ function vaultFoldersView() {
     const here = `data-top="${esc(top)}" data-path="${esc(sub)}"`;
     actions = `
       <button type="button" class="btn small" data-action="vault-folder-new" ${here}>${ic('folder', 'sm')}New folder</button>
-      <label class="btn small">${ic('upload', 'sm')}Add files<input type="file" multiple data-input="vault-files" ${here} hidden></label>
-      ${state.phone ? `<label class="btn small">${ic('camera', 'sm')}Take photo<input type="file" accept="image/*" capture="environment" data-input="vault-files" ${here} hidden></label>` : ''}
+      ${FilesUI.adders('vault-files', { top, path: sub }, { label: 'Add files', icon: 'upload' })}
       <button type="button" class="btn small" data-action="asset-form" data-form-type="doc" data-kind="other" data-folder="${esc(sub)}" data-top="${esc(top)}">${ic('plus', 'sm')}Add document</button>`;
   } else { // Tasks, Assets, Upkeep, Musings: folders follow the things in them
-    const here = `data-top="${esc(top)}" data-path="${esc(path)}"`;
     rows = [
       ...Files.areaFolders(top, path).map((f) => vaultFolderRow({ top, path: f.path, name: f.name, count: f.count, unit: 'file' })),
       ...Files.filesIn(top, path).map((x) => (x.key === 'docs' ? vaultFileRow(x.rec) : areaFileRow(x))),
     ];
     actions = `
-      <label class="btn small">${ic('upload', 'sm')}Add files<input type="file" multiple data-input="area-files" ${here} hidden></label>
-      ${state.phone ? `<label class="btn small">${ic('camera', 'sm')}Take photo<input type="file" accept="image/*" capture="environment" data-input="area-files" ${here} hidden></label>` : ''}`;
+      ${FilesUI.adders('area-files', { top, path }, { label: 'Add files', icon: 'upload' })}`;
   }
   return `
     <nav class="vault-crumbs meta" aria-label="Where you are">${crumbs.join('<span aria-hidden="true">›</span>')}</nav>
@@ -9128,7 +9381,7 @@ function docLinks(v) {
 function docLinksSync(form) {
   const box = form && form.querySelector('[data-doc-links]');
   if (!box) return;
-  const who = People.several() ? People.list().filter((p) => form.elements[`doc-p-${p.id}`]?.checked).map((p) => p.id) : null;
+  const who = People.several() ? Whose.now('doc', form) : null;
   box.querySelectorAll('label[data-dl-owners]').forEach((l) => {
     const theirs = !who || l.dataset.dlOwners.split(' ').some((id) => who.includes(id));
     const on = l.querySelector('input').checked;
@@ -9162,7 +9415,7 @@ function idSync(form) {
 function idName(form) {
   const boxes = form ? [...form.querySelectorAll('[data-id-name]')] : [];
   if (!boxes.length) return;
-  const who = People.several() ? People.list().filter((p) => form.elements[`doc-p-${p.id}`]?.checked).map((p) => p.id) : [ME];
+  const who = Whose.now('doc', form);
   const full = who.length === 1 ? People.get(who[0])?.name || '' : '';
   for (const b of boxes) {
     if (b.value && b.value !== b.dataset.auto) continue;
@@ -9171,11 +9424,19 @@ function idName(form) {
   }
 }
 // Butler's own list of types (Chrome's showed only the one already typed): every type on a tap, fewer as you type.
+// (24 Dec) The one suggestion list for every box that offers words (a document's type, a utility's, an upkeep item, a
+// vendor, a plan's job, collections). pickMenu: its choices; PICK: what the box itself carries. data-type-multi: several,
+// with commas between, each picked in turn.
+const PICK = 'autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" data-type-pick';
+const pickMenu = (choices) => `<div class="type-menu" role="listbox" data-choices="${esc(JSON.stringify([...new Set(choices)]))}" hidden></div>`;
 const TypePick = {
+  last: 0, // when one was picked: the tap that picked it doesn't open the list again
   show(input, all) {
     const menu = input.parentElement.querySelector('.type-menu');
-    const q = input.value.trim().toLowerCase();
-    const list = all || !q ? DOC_TYPES : DOC_TYPES.filter((x) => x.toLowerCase().includes(q));
+    const parts = 'typeMulti' in input.dataset ? input.value.split(',').map((x) => x.trim().toLowerCase()) : [input.value.trim().toLowerCase()];
+    const q = parts[parts.length - 1];
+    const choices = JSON.parse(menu.dataset.choices).filter((x) => !parts.slice(0, -1).includes(x.toLowerCase()));
+    const list = all || !q ? choices : choices.filter((x) => x.toLowerCase().includes(q));
     menu.innerHTML = list.map((x) => `<div class="type-opt${x.toLowerCase() === q ? ' on' : ''}" role="option" data-type-opt="${esc(x)}">${esc(x)}</div>`).join('');
     menu.hidden = !list.length;
     input.setAttribute('aria-expanded', String(!menu.hidden));
@@ -9186,7 +9447,8 @@ const TypePick = {
     input?.setAttribute('aria-expanded', 'false');
   },
   choose(input, v) {
-    input.value = v;
+    this.last = Date.now();
+    input.value = 'typeMulti' in input.dataset ? [...input.value.split(',').slice(0, -1).map((x) => x.trim()).filter(Boolean), v].join(', ') : v;
     this.picking = true; // the list stays shut as the form hears it
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -9203,10 +9465,14 @@ const TypePick = {
     opts[j].scrollIntoView?.({ block: 'nearest' });
   },
 };
-document.addEventListener('focusin', (e) => { if (e.target.matches?.('[data-type-pick]')) TypePick.show(e.target, true); });
+document.addEventListener('focusin', (e) => { if (e.target.matches?.('[data-type-pick]') && !TypePick.picking) TypePick.show(e.target, true); });
+// A tap on a box that already has the cursor (a pop-up puts it there without opening the list).
+document.addEventListener('click', (e) => { if (e.target.matches?.('[data-type-pick]') && Date.now() - TypePick.last > 500 && e.target.parentElement.querySelector('.type-menu').hidden) TypePick.show(e.target, true); });
+document.addEventListener('input', (e) => { if (e.target.matches?.('[data-type-pick]') && !TypePick.picking) TypePick.show(e.target, false); });
+function focusBox(el) { TypePick.picking = true; el?.focus(); TypePick.picking = false; }
 document.addEventListener('focusout', (e) => { if (e.target.matches?.('[data-type-pick]')) setTimeout(() => TypePick.hide(e.target), 150); });
 document.addEventListener('mousedown', (e) => { const o = e.target.closest?.('[data-type-opt]'); if (o) { e.preventDefault(); TypePick.choose(o.closest('.type-pick').querySelector('input'), o.dataset.typeOpt); } });
-document.addEventListener('click', (e) => { const o = e.target.closest?.('[data-type-opt]'); if (o) { e.stopPropagation(); TypePick.choose(o.closest('.type-pick').querySelector('input'), o.dataset.typeOpt); } }, true);
+document.addEventListener('click', (e) => { const o = e.target.closest?.('[data-type-opt]'); if (o) { e.stopPropagation(); e.preventDefault(); if (Date.now() - TypePick.last > 500) TypePick.choose(o.closest('.type-pick').querySelector('input'), o.dataset.typeOpt); } }, true);
 document.addEventListener('keydown', (e) => {
   if (!e.target.matches?.('[data-type-pick]')) return;
   const menu = e.target.parentElement.querySelector('.type-menu');
@@ -9217,7 +9483,6 @@ document.addEventListener('keydown', (e) => {
 ['input', 'change'].forEach((t) => document.addEventListener(t, (e) => {
   const form = e.target.form;
   if (!form || !form.querySelector('[data-id-extra]')) return;
-  if (t === 'input' && e.target.matches('[data-type-pick]') && !TypePick.picking) TypePick.show(e.target, false);
   if (e.target.name === 'type' || e.target.name === 'id-other' || e.target.name === 'id-lifetime') idSync(form);
   if (t === 'change' && /^doc-p-/.test(e.target.name || '')) idName(form);
   if (t === 'input' && (e.target.name === 'number' || e.target.name === 'id-cnic')) {
@@ -9262,17 +9527,11 @@ function assetDocsBlock(a) {
     </div>`;
 }
 
-// Files on a document or asset: open, remove, and (once it's saved) add.
+// Files on a document, asset, entry or event; before its first save they wait on the pop-up (FilesUI.pending).
 function filesBlock(r, key) {
-  const files = r ? r.attachments || [] : [];
-  const where = state.phone ? 'OneDrive' : AT.status === 'ok' ? 'the attachments folder' : '';
-  return `
-    <div class="value-history"><div class="meta">${key === 'docs' ? 'Scans and files' : 'Photos and files'}</div>
-      ${files.map((a) => `<div class="vh-row"><button type="button" class="link-btn" data-action="rec-file-open" data-key="${key}" data-att="${esc(a.id)}">${fileMark(a, key, r)} ${esc(a.name)}</button><span class="meta">${fromVaultMark(a)}${fmtSize(a.size)}</span><button type="button" class="icon-btn edit-only" data-action="rec-file-remove" data-key="${key}" data-att="${esc(a.id)}" aria-label="Remove ${esc(a.name)}">${ic('x', 'sm')}</button></div>`).join('')}
-      ${!r ? '<p class="meta" style="margin:0">Save it first, then add files.</p>'
-        : !where && !state.phone ? '<p class="meta" style="margin:0">Choose the attachments folder in Settings to add files.</p>'
-          : `<div class="row edit-only"><label class="btn small">${ic('paperclip', 'sm')}Add file<input type="file" multiple data-input="rec-attach" data-key="${key}" hidden></label>${state.phone ? `<label class="btn small">${ic('camera', 'sm')}Take photo<input type="file" accept="image/*" capture="environment" data-input="rec-attach" data-key="${key}" hidden></label>` : ''}${vaultPick(r, key)}</div>`}
-    </div>`;
+  const title = key === 'docs' ? 'Scans and files' : 'Photos and files';
+  if (!r) return state.readOnly ? '' : `<div class="value-history">${FilesUI.pending(title)}</div>`;
+  return FilesUI.block(title, (r.attachments || []).map((a) => FilesUI.row(a, key, r)).join(''), state.readOnly ? '' : `${FilesUI.adders('rec-attach', { key, rec: r.id })}${vaultPick(r, key)}`);
 }
 
 // ----- Assets pop-ups: add or change an asset, transfer, update balances, rates -----
@@ -9475,8 +9734,8 @@ function drawAssetForm() {
         ${row('bell', `<span data-ev-alerts-text>${esc(Events.alertsSummary(mins, allDay))}</span>`, 'alerts')}
         ${row('repeat', `<span data-ev-repeat-text>${esc(rp.freq ? `Every ${rp.interval > 1 ? `${rp.interval} ` : ''}${EVENT_REPEATS.find(([k]) => k === rp.freq)[1]}${rp.interval > 1 ? 's' : ''}${rp.until ? `, until ${fmtDay(rp.until)}` : ''}` : "Doesn't repeat")}</span>`, 'repeat')}
         ${row('notes', `<textarea class="input ev-plain" name="notes" rows="1" placeholder="Notes" aria-label="Notes">${esc(v.notes || '')}</textarea>`)}
-        ${e ? '' : row('paperclip', `<label class="ev-file">Files <span class="meta">(kept when you save)</span><input type="file" multiple data-pending-files></label>`)}
-        ${People.several() ? `<div class="ev-row">${ic('users', 'sm')}<div class="ev-row-body check-row">${People.list().map((p) => `<label><input type="checkbox" name="ev-p-${esc(p.id)}" ${on.includes(p.id) ? 'checked' : ''}> ${avatar(p.id)}${esc(p.name)}</label>`).join('')}</div></div>` : ''}
+        ${e ? '' : row('paperclip', FilesUI.pending())}
+        ${People.several() ? `<div class="ev-row">${ic('users', 'sm')}<div class="ev-row-body">${Whose.checks('ev', on)}</div></div>` : ''}
       </div>
       <div class="ev-panel" data-ev-panel="alerts" hidden>
         <button type="button" class="link-btn" data-action="ev-panel" data-panel="main">${ic('chevron-left', 'sm')}Alerts</button>
@@ -9521,7 +9780,7 @@ function drawAssetForm() {
       <div class="row">
         <label class="field">Rent due on day<input class="input" type="number" name="dueDay" min="1" max="31" value="${esc(v.dueDay)}"></label>
         <label class="field">Deposit<input class="input" ${amountAttrs(v.deposit)} name="deposit"></label>
-        <label class="field">Remind to renew<select class="input" name="renewMonths">${[[0, 'No reminder'], [1, '1 month before'], [2, '2 months before'], [3, '3 months before']].map(([m, l]) => `<option value="${m}" ${Number(v.renewMonths) === m ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="field">Remind to renew${renewSelect(v.renewMonths)}</label>
       </div>
       ${r ? `<label class="field">Ended on (when the tenant leaves)<input class="input" type="date" name="ended" value="${esc(v.ended)}"></label>` : `
       <div class="row">
@@ -9529,9 +9788,9 @@ function drawAssetForm() {
         <label class="field">For (months)<input class="input" type="number" name="months" min="1" max="120" value="11"></label>
         <label class="field grow">Rent a month<input class="input" ${amountAttrs('')} name="rent" required></label>
       </div>`}
-      ${People.several() ? `<fieldset class="owner-box"><legend>Whose</legend><div class="check-row">${People.list().map((p) => `<label><input type="checkbox" name="r-p-${esc(p.id)}" ${on.includes(p.id) ? 'checked' : ''}> ${avatar(p.id)}${esc(p.name)}</label>`).join('')}</div></fieldset>` : ''}
+      ${Whose.box('r', on)}
       <label class="field">Notes<textarea class="input" name="notes" rows="2">${esc(v.notes)}</textarea></label>`,
-    r ? '<button type="button" class="btn danger edit-only" data-action="rental-delete" style="margin-right:auto">Delete</button>' : '', 'Save', ro, r ? rentalAfter(r) : '', r ? { sheet: true, fold: true, top: rentalTop(r), side: rentLedger(r) } : {});
+    r ? '<button type="button" class="btn danger edit-only" data-action="rental-delete" style="margin-right:auto">Delete</button>' : '', 'Save', ro, r ? rentalAfter(r) : ro ? '' : `<div class="value-history">${FilesUI.pending('The agreement', 'optional: a scan or photo, kept when you save')}</div>`, r ? { sheet: true, fold: true, top: rentalTop(r), side: rentLedger(r) } : {});
     if (!r) $('#modal input[name="name"]')?.focus();
     return;
   }
@@ -9580,10 +9839,7 @@ function drawAssetForm() {
       </div>
       <label class="field">Note<input class="input" name="note" value="${esc(t.note || '')}" maxlength="120"></label>`,
     r.terms.length > 1 ? '<button type="button" class="btn danger edit-only" data-action="rent-term-delete" style="margin-right:auto">Delete this term</button>' : '', 'Save', ro,
-    `<div class="value-history"><div class="meta">Its agreement (named "${esc(Rentals.termLabel(r, t))}", in Vault › ${esc(Rentals.folder(r).split('/').join(' › '))})</div>
-      ${files.map((d) => { const a = d.attachments[0]; return a ? `<div class="vh-row"><button type="button" class="link-btn" data-action="rec-file-open" data-key="docs" data-rec="${esc(d.id)}" data-att="${esc(a.id)}">${fileMark(a, 'docs', d)} ${esc(a.name)}</button><span class="meta">${fmtSize(a.size)}</span><button type="button" class="icon-btn edit-only" data-action="plain-remove" data-id="${esc(d.id)}" aria-label="Delete" title="Delete">${ic('x', 'sm')}</button></div>` : ''; }).join('')}
-      <div class="row edit-only"><label class="btn small">${ic('paperclip', 'sm')}Add its agreement<input type="file" multiple data-input="rental-files" data-id="${esc(r.id)}" data-term="${esc(t.id)}" hidden></label>${state.phone ? `<label class="btn small">${ic('camera', 'sm')}Take photo<input type="file" accept="image/*" capture="environment" data-input="rental-files" data-id="${esc(r.id)}" data-term="${esc(t.id)}" hidden></label>` : ''}</div>
-    </div>`);
+    FilesUI.block(`Its agreement (named "${esc(Rentals.termLabel(r, t))}", in Vault › ${esc(Rentals.folder(r).split('/').join(' › '))})`, files.map((d) => (d.attachments[0] ? FilesUI.row(d.attachments[0], 'docs', d, { plain: true }) : '')).join(''), FilesUI.adders('rental-files', { id: r.id, term: t.id }, { label: 'Add its agreement' })));
     return;
   }
   if (f.type === 'rent-renew') {
@@ -9608,7 +9864,7 @@ function drawAssetForm() {
     const props = DB.assets.filter((a) => a.kind === 'property' && !a.closed).sort((a, b) => a.name.localeCompare(b.name));
     $('#modal').innerHTML = box(c ? c.name : `Add ${v.type.toLowerCase()}`, `
       <div class="row">
-        <label class="field">Type<input class="input" name="type" list="util-types" value="${esc(v.type)}" maxlength="30" required><datalist id="util-types">${Utilities.types().map((x) => `<option value="${esc(x)}">`).join('')}</datalist></label>
+        <label class="field type-pick">Type<input class="input" name="type" value="${esc(v.type)}" maxlength="30" required ${PICK}>${pickMenu(Utilities.types())}</label>
         <label class="field grow">Name<input class="input" name="name" value="${esc(v.name)}" placeholder="e.g. House, Shop" maxlength="60"></label>
       </div>
       <div class="row">
@@ -9616,7 +9872,7 @@ function drawAssetForm() {
         <label class="field grow">Account or consumer number<input class="input" name="account" value="${esc(v.account)}" maxlength="60" autocomplete="off"></label>
       </div>
       ${props.length ? `<label class="field">For property (optional)<select class="input" name="property"><option value="">None</option>${props.map((a) => `<option value="${esc(a.id)}" ${a.id === v.property ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>` : ''}
-      ${People.several() ? `<fieldset class="owner-box"><legend>Whose</legend><div class="check-row">${People.list().map((p) => `<label><input type="checkbox" name="u-p-${esc(p.id)}" ${on.includes(p.id) ? 'checked' : ''}> ${avatar(p.id)}${esc(p.name)}</label>`).join('')}</div></fieldset>` : ''}
+      ${Whose.box('u', on)}
       ${sameName(v.type, 'Fuel') && vehicles().length ? `<fieldset class="owner-box"><legend>Cars it fuels</legend><div class="check-row">${vehicles().filter((a) => !a.closed || (v.cars || []).includes(a.id)).map((a) => `<label><input type="checkbox" name="u-car-${esc(a.id)}" ${(v.cars || []).includes(a.id) ? 'checked' : ''}> ${ic('car', 'sm')}${esc(a.name)}</label>`).join('')}</div></fieldset>` : ''}
       ${sameName(v.type, 'Fuel') ? `<label class="field">Also fuels <span class="meta">(optional, e.g. Generator; more than one: separate with commas)</span><input class="input" name="fuels" value="${esc((v.fuels || []).join(', '))}" maxlength="120" autocomplete="off"></label>` : ''}
       <div class="row">
@@ -9659,9 +9915,9 @@ function drawAssetForm() {
         <div class="meta bill-parts" data-bill-parts aria-live="polite"></div>
         <label class="field">Paid on <span class="meta">(leave empty if it isn't paid yet)</span><input class="input" type="date" name="date" value="${esc(v.date)}"></label>
         <label class="field">Note<input class="input" name="note" value="${esc(v.note || '')}" maxlength="120"></label>
-        ${b ? '' : `<label class="field">The bill itself <span class="meta">(optional: a scan or photo, kept in Vault › ${esc(Utilities.folder(c).split('/').join(' › '))})</span><input class="input" type="file" multiple accept="image/*,application/pdf" data-pending-files></label>`}`,
+        ${b ? '' : FilesUI.pending('The bill itself', `optional: a scan or photo, kept in Vault › ${esc(Utilities.folder(c).split('/').join(' › '))}`)}`,
       b ? '<button type="button" class="btn danger edit-only" data-action="bill-delete" style="margin-right:auto">Delete</button>' : '', 'Save', ro,
-      b ? `<div class="value-history"><div class="meta">The bill itself</div>${Utilities.billFiles(b).map((d) => { const a = d.attachments[0]; return a ? `<div class="vh-row"><button type="button" class="link-btn" data-action="rec-file-open" data-key="docs" data-rec="${esc(d.id)}" data-att="${esc(a.id)}">${fileMark(a, 'docs', d)} ${esc(a.name)}</button><span class="meta">${fmtSize(a.size)}</span><button type="button" class="icon-btn edit-only" data-action="plain-remove" data-id="${esc(d.id)}" aria-label="Delete" title="Delete">${ic('x', 'sm')}</button></div>` : ''; }).join('')}<div class="row edit-only"><label class="btn small">${ic('paperclip', 'sm')}Add file<input type="file" multiple data-input="bill-files" data-id="${esc(b.id)}" hidden></label>${state.phone ? `<label class="btn small">${ic('camera', 'sm')}Take photo<input type="file" accept="image/*" capture="environment" data-input="bill-files" data-id="${esc(b.id)}" hidden></label>` : ''}</div></div>` : '');
+      b ? FilesUI.block('The bill itself', Utilities.billFiles(b).map((d) => (d.attachments[0] ? FilesUI.row(d.attachments[0], 'docs', d, { plain: true }) : '')).join(''), FilesUI.adders('bill-files', { id: b.id })) : '');
       showBillParts($('#modal form[data-form="asset-bill"]'), c);
       $('#modal input[name="amount"]')?.focus();
       return;
@@ -9683,9 +9939,9 @@ function drawAssetForm() {
       <label class="field">The bill for<input class="input" type="month" name="month" value="${esc(v.month)}" required></label>
       <label class="field">Note<input class="input" name="note" value="${esc(v.note)}" maxlength="120"></label>
       ${!b && Utilities.taskFiles(t).length ? `<fieldset class="owner-box" data-task-files><legend>Files from the task <span class="meta">(ticked: they go on this bill)</span></legend><div class="check-row">${Utilities.taskFiles(t).map((d) => { const a = d.attachments.find((x) => t.attachments.some((y) => y.file === x.file)) || d.attachments[0]; return `<label><input type="checkbox" name="tf-${esc(d.id)}" checked> ${fileMark(a, 'docs', d)} ${esc(a.name)}</label>`; }).join('')}</div></fieldset>` : ''}
-      ${b ? '' : `<label class="field">The bill itself <span class="meta">(optional: a scan or photo, kept in Vault › ${esc(Utilities.folder(c).split('/').join(' › '))})</span><input class="input" type="file" multiple accept="image/*,application/pdf" data-pending-files></label>`}`,
+      ${b ? '' : FilesUI.pending('The bill itself', `optional: a scan or photo, kept in Vault › ${esc(Utilities.folder(c).split('/').join(' › '))}`)}`,
     b ? '<button type="button" class="btn danger edit-only" data-action="bill-delete" style="margin-right:auto">Delete</button>' : '', 'Save', ro,
-    b ? `<div class="value-history"><div class="meta">The bill itself</div>${Utilities.billFiles(b).map((d) => { const a = d.attachments[0]; return a ? `<div class="vh-row"><button type="button" class="link-btn" data-action="rec-file-open" data-key="docs" data-rec="${esc(d.id)}" data-att="${esc(a.id)}">${fileMark(a, 'docs', d)} ${esc(a.name)}</button><span class="meta">${fmtSize(a.size)}</span><button type="button" class="icon-btn edit-only" data-action="plain-remove" data-id="${esc(d.id)}" aria-label="Delete" title="Delete">${ic('x', 'sm')}</button></div>` : ''; }).join('')}<div class="row edit-only"><label class="btn small">${ic('paperclip', 'sm')}Add file<input type="file" multiple data-input="bill-files" data-id="${esc(b.id)}" hidden></label>${state.phone ? `<label class="btn small">${ic('camera', 'sm')}Take photo<input type="file" accept="image/*" capture="environment" data-input="bill-files" data-id="${esc(b.id)}" hidden></label>` : ''}</div></div>` : '');
+    b ? FilesUI.block('The bill itself', Utilities.billFiles(b).map((d) => (d.attachments[0] ? FilesUI.row(d.attachments[0], 'docs', d, { plain: true }) : '')).join(''), FilesUI.adders('bill-files', { id: b.id })) : '');
     showBillParts($('#modal form[data-form="asset-bill"]'), c);
     $('#modal input[name="amount"]')?.focus();
     return;
@@ -9704,7 +9960,7 @@ function drawAssetForm() {
       <div class="doc-full" ${plain ? 'style="display:none"' : ''}>
       <div class="row">
         <label class="field">Kind<select class="input" name="cat">${DOC_CATS.map((c) => `<option value="${c.id}" ${c.id === v.cat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
-        <label class="field grow type-pick">Type<input class="input" name="type" value="${esc(v.type)}" placeholder="e.g. Passport" maxlength="60" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" data-type-pick><div class="type-menu" role="listbox" hidden></div></label>
+        <label class="field grow type-pick">Type<input class="input" name="type" value="${esc(v.type)}" placeholder="e.g. Passport" maxlength="60" ${PICK}>${pickMenu(DOC_TYPES)}</label>
       </div>
       </div>
       <label class="field">Name<input class="input" name="name" value="${esc(v.name)}" placeholder="${plain ? '' : 'e.g. My passport'}" maxlength="80"></label>
@@ -9715,10 +9971,10 @@ function drawAssetForm() {
       <div class="row">
         <label class="field">Issued<input class="input" type="date" name="issued" value="${esc(v.issued)}"></label>
         <label class="field" data-id-expiry>Expires<input class="input" type="date" name="expires" value="${esc(v.expires)}"></label>
-        <label class="field" data-id-expiry>Remind to renew<select class="input" name="renewMonths">${[[0, 'No reminder'], [1, '1 month before'], [2, '2 months before'], [3, '3 months before'], [6, '6 months before'], [12, 'A year before']].map(([m, l]) => `<option value="${m}" ${Number(v.renewMonths) === m ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="field" data-id-expiry>Remind to renew${renewSelect(v.renewMonths)}</label>
       </div>
       </div>
-      ${People.several() ? `<fieldset class="owner-box"><legend>Whose</legend><div class="check-row">${People.list().map((p) => `<label><input type="checkbox" name="doc-p-${esc(p.id)}" ${on.includes(p.id) ? 'checked' : ''}> ${avatar(p.id)}${esc(p.name)}</label>`).join('')}</div></fieldset>` : ''}
+      ${Whose.box('doc', on)}
       ${docLinks(v)}
       <label class="field">Notes<textarea class="input" name="notes" rows="2">${esc(v.notes)}</textarea></label>`,
     d ? '<button type="button" class="btn danger edit-only" data-action="delete-doc" style="margin-right:auto">Delete</button>' : '', 'Save', ro,
@@ -9736,7 +9992,6 @@ function drawAssetForm() {
     const inStore = a === STORE;
     const homes = [STORE, ...DB.assets.filter((x) => !x.closed || x.id === a.id).sort((x, y) => (x.kind === 'vehicle' ? 0 : 1) - (y.kind === 'vehicle' ? 0 : 1) || x.name.localeCompare(y.name))];
     const v = e || { date: f.date || todayISO(), type: f.typeId || 'service', item: f.item || '', cost: '', vendor: f.vendor || '', km: '', notes: '' };
-    const list = (id, vals) => `<datalist id="${id}">${vals.slice(0, 60).map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`;
     const items = [...new Set([...(a.plan || []).map((p) => p.item), ...Upkeep.used('item', a.id), ...(Upkeep.vehicle(a) ? CAR_PLAN.map((p) => p.item) : [])])];
     $('#modal').innerHTML = box(e ? `${a.name}: ${e.item}` : inStore ? 'Add to store' : `${a.name}: add to upkeep`, `
       ${inStore && !e ? '<p class="meta" style="margin:0">Supplies bought for the cars and kept until used (oil, filters, wipers). Use on a car moves them into its log at what they cost.</p>' : ''}
@@ -9748,18 +10003,18 @@ function drawAssetForm() {
         ${inStore ? `<label class="field">How many<input class="input" type="number" min="1" step="any" name="qty" value="${esc(v.qty || 1)}"></label>` : ''}
         <label class="field" ${inStore ? 'hidden' : ''}>Type<select class="input" name="type">${UPKEEP_TYPES.map((t) => `<option value="${t.id}" ${t.id === v.type ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>
       </div>
-      <label class="field">Item<input class="input" name="what" list="up-items" value="${esc(v.item)}" placeholder="e.g. Engine oil and oil filter" maxlength="80" required>${list('up-items', items)}</label>
+      <label class="field type-pick">Item<input class="input" name="what" value="${esc(v.item)}" placeholder="e.g. Engine oil and oil filter" maxlength="80" required ${PICK}>${pickMenu(items.slice(0, 60))}</label>
       <div class="row">
         <label class="field">Cost<input class="input" ${amountAttrs(v.cost)} name="cost"></label>
         ${Upkeep.vehicle(a) ? `<label class="field">Reading (km)<input class="input" ${amountAttrs(v.km || '')} name="km" placeholder="${Upkeep.latestKm(a) ? `last ${groupAmount(Upkeep.latestKm(a))}` : ''}"></label>` : ''}
       </div>
-      <label class="field">Vendor<input class="input" name="vendor" list="up-vendors" value="${esc(v.vendor)}" maxlength="60">${list('up-vendors', Upkeep.used('vendor'))}</label>
+      <label class="field type-pick">Vendor<input class="input" name="vendor" value="${esc(v.vendor)}" maxlength="60" ${PICK}>${pickMenu(Upkeep.used('vendor').slice(0, 60))}</label>
       <label class="field">Notes<textarea class="input" name="notes" rows="2">${esc(v.notes)}</textarea></label>
       ${e ? `<label class="field">Belongs to <span class="meta">(move it to another car, or to the store)</span><select class="input" name="asset">${homes.map((x) => `<option value="${esc(x.id)}" ${x.id === a.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : ''}
-      ${e ? '' : `<label class="field">Photos and bill <span class="meta">(optional; saved with it)</span><input class="input" type="file" multiple accept="image/*,application/pdf" data-pending-files></label>`}`,
+      ${e ? '' : FilesUI.pending('Photos and bill', 'optional; saved with it')}`,
     `${inStore ? (e && Number(e.qty) > 0 ? `<button type="button" class="btn edit-only" data-action="asset-form" data-form-type="store-use" data-id="${esc(e.id)}" style="margin-right:auto">Use on a car</button>` : '<span style="margin-right:auto"></span>') : '<span style="margin-right:auto"></span>'}${e ? '<button type="button" class="btn danger edit-only" data-action="upkeep-delete">Delete</button>' : ''}`, 'Save', ro,
     e ? filesBlock(e, 'upkeep') : '');
-    $('#modal [name="what"]')?.focus();
+    focusBox($('#modal [name="what"]'));
     return;
   }
   if (f.type === 'store-use') { // some of a store item, used on a car
@@ -9784,7 +10039,7 @@ function drawAssetForm() {
     const car = Upkeep.vehicle(a);
     const items = [...new Set([...Upkeep.used('item', a.id), ...(car ? CAR_PLAN.map((x) => x.item) : [])])];
     $('#modal').innerHTML = box(p ? `${a.name}: ${p.item}` : `${a.name}: add a job`, `
-      <label class="field">Job<input class="input" name="what" list="plan-items" value="${esc(p ? p.item : '')}" placeholder="${car ? 'e.g. Engine oil and oil filter' : 'e.g. AC service'}" maxlength="80" required><datalist id="plan-items">${items.map((x) => `<option value="${esc(x)}">`).join('')}</datalist></label>
+      <label class="field type-pick">Job<input class="input" name="what" value="${esc(p ? p.item : '')}" placeholder="${car ? 'e.g. Engine oil and oil filter' : 'e.g. AC service'}" maxlength="80" required ${PICK}>${pickMenu(items)}</label>
       <div class="row">
         ${car ? `<label class="field">Every (km)<input class="input" ${amountAttrs(p ? p.km || '' : '')} name="km"></label>` : ''}
         <label class="field">Every (months)<input class="input" type="number" min="0" max="120" name="months" value="${esc(p ? p.months || '' : '')}"></label>
@@ -9792,7 +10047,7 @@ function drawAssetForm() {
       <p class="meta" style="margin:0">${car ? 'Whichever comes first. ' : ''}Its task is due when the time${car ? ' or the distance' : ''} runs out; logging "${esc(p ? p.item : 'the job')}" in the upkeep (or ticking the task) starts the next round. A log entry counts when its item has the same name.</p>
       ${p ? '' : `<label class="field">Last done (optional)<input class="input" type="date" name="since" value=""></label>`}`,
     `<span style="margin-right:auto"></span>${p ? '<button type="button" class="btn danger edit-only" data-action="plan-delete">Take off the plan</button>' : ''}`);
-    $('#modal [name="what"]')?.focus();
+    focusBox($('#modal [name="what"]'));
     return;
   }
   if (f.type === 'reading') { // a vehicle's odometer reading on a day
@@ -9888,7 +10143,7 @@ function drawAssetForm() {
       ${ownerInputs(owners, a && (a.owners || []).length > 1 ?'Who owns it now. To change owners from a date on (keeping who had it before), use Transfer.' : '')}
       <label class="field">Notes<textarea class="input" name="notes" rows="2">${esc(a ? a.notes : '')}</textarea></label>`,
       a ? `<button type="button" class="btn danger edit-only" data-action="delete-asset" style="margin-right:auto">Delete</button>` : '', a && a.kind === 'vehicle' ? 'Save car details' : 'Save', ro,
-      a ? (a.kind === 'vehicle' ? fuelBlock(a) : '') + (a.kind === 'property' ? propertyRentalsBlock(a) + propertyUtilitiesBlock(a) : '') + assetDocsBlock(a) + filesBlock(a, 'assets') : '',
+      a ? (a.kind === 'vehicle' ? fuelBlock(a) : '') + (a.kind === 'property' ? propertyRentalsBlock(a) + propertyUtilitiesBlock(a) : '') + assetDocsBlock(a) + filesBlock(a, 'assets') : filesBlock(null, 'assets'),
       a ? { sheet: true, fold: f.zakatFill || Assets.needsDetails(a) ? 'open' : true, side: upkeepBlock(a) } : {}); // details to fill in: opened
   } else if (f.type === 'transfer') {
     const list = Assets.list().filter((a) => !a.closed);
@@ -10761,7 +11016,7 @@ function eventSave(f, data) {
   const endTime = allDay ? '' : data.endTime || '';
   if (data.end && data.end < data.date) return formError('It can\'t end before it starts.');
   if (!allDay && endTime && `${endDay}T${endTime}` < `${data.date}T${time}`) return formError('It can\'t end before it starts.');
-  const people = People.several() ? People.list().filter((p) => data[`ev-p-${p.id}`] === 'on').map((p) => p.id) : null;
+  const people = People.several() ? Whose.read('ev', data) : null;
   if (people && !people.length) return formError('Pick whose it is.');
   const mins = eventAlertMins(data, allDay);
   const freq = data.freq || '';
@@ -10774,7 +11029,7 @@ function eventSave(f, data) {
     repeat: freq ? { freq, interval: Math.max(1, Math.min(99, Number(data[`interval-${freq}`] || data.interval) || 1)), until: data.until && data.until >= data.date ? data.until : '' } : null,
     alerts: eventAlertList(data, allDay),
   };
-  const pending = [...($('#modal [data-pending-files]')?.files || [])];
+  const pending = f.id ? [] : FilesUI.waiting();
   let e = f.id ? DB.events.find((x) => x.id === f.id) : null;
   if (!e) e = Events.add({});
   Object.assign(e, fields);
@@ -10789,7 +11044,7 @@ function eventSave(f, data) {
   if (state.calMonth && (d.getMonth() !== state.calMonth.getMonth() || d.getFullYear() !== state.calMonth.getFullYear())) state.calMonth = monthStart(d);
   toast(`${f.id ? 'Saved' : 'Added'} "${title}" on ${fmtDay(e.date)}${e.repeat ? `, every ${e.repeat.interval > 1 ? `${e.repeat.interval} ` : ''}${EVENT_REPEATS.find(([k]) => k === e.repeat.freq)[1]}${e.repeat.interval > 1 ? 's' : ''}` : ''}`);
   closeAssetForm();
-  if (pending.length) AT.add(e, pending, 'events').then(() => render());
+  FilesUI.keep(e, 'events', pending);
   render();
 }
 
@@ -10877,6 +11132,7 @@ function submitAssetForm(type, data) {
       toast(`Added "${n.name}"`);
     }
     const it = a || DB.assets[DB.assets.length - 1];
+    if (!a) FilesUI.keep(it, 'assets', FilesUI.waiting());
     const hadTask = !!it.incomplete?.task;
     const made = Assets.setIncomplete(it, data.incomplete === 'on', data.incompleteNote, data.incompleteTask === 'on');
     changed('assets');
@@ -10909,7 +11165,7 @@ function submitAssetForm(type, data) {
     if (n) { changed('assets'); toast(`${plural(n, 'balance')} saved for ${fmtDate(data.date)}`); }
     zakatStepDone(f);
   } else if (type === 'rental') {
-    const people = People.several() ? People.list().filter((p) => data[`r-p-${p.id}`] === 'on').map((p) => p.id) : [ME];
+    const people = Whose.read('r', data);
     if (!people.length) return formError('Pick whose it is.');
     const properties = DB.assets.filter((a) => data[`rp-${a.id}`] === 'on').map((a) => a.id);
     const shares = Object.fromEntries(properties.filter((id) => data[`rs-${id}`] !== '' && data[`rs-${id}`] != null).map((id) => [id, Number(data[`rs-${id}`]) || 0]));
@@ -10924,10 +11180,11 @@ function submitAssetForm(type, data) {
       r = Rentals.add({ ...fields, start: data.start, months: data.months, rent: data.rent });
     }
     changed('rentals');
+    const pending = f.id ? [] : FilesUI.waiting();
     if (!f.id) Rentals.makeCollect(r);
     rentalTasks();
     toast(`Saved ${r.name}`);
-    if (!f.id) { state.assetForm = { type: 'rental', id: r.id }; renderAssetForm(); render(); return; } // stays open: its ledger, payments, files
+    if (!f.id) { state.assetForm = { type: 'rental', id: r.id }; renderAssetForm(); render(); if (pending.length) Rentals.addFiles(r, pending, r.terms[0]).then(() => { if (state.assetForm?.id === r.id) renderAssetForm(); render(); }); return; } // stays open: its ledger, payments, files
   } else if (type === 'rent-pay') {
     const r = DB.rentals.find((x) => x.id === f.id);
     if (!r || !data.month) return closeAssetForm();
@@ -10976,7 +11233,7 @@ function submitAssetForm(type, data) {
     render();
     return;
   } else if (type === 'utility') {
-    const people = People.several() ? People.list().filter((p) => data[`u-p-${p.id}`] === 'on').map((p) => p.id) : [ME];
+    const people = Whose.read('u', data);
     if (!people.length) return formError('Pick whose it is.');
     if (!(data.type || '').trim()) return formError('Say what it is (electricity, gas…).');
     const billDay = data.day === 'last' ? 'last' : Number(data.day) || '';
@@ -11045,7 +11302,7 @@ function submitAssetForm(type, data) {
     if (!data.amount && (split.length || upSum)) { data.amount = split.reduce((t, x) => t + x.amount, 0) + upSum; if (!data.units) data.units = split.reduce((t, x) => t + x.litres, 0); }
     if (!b && (data.amount === '' || data.amount == null || data.amount === 0)) { closeAssetForm(); return; } // skipped
     const fields = { split, amount: Number(data.amount) || 0, units: Number(data.units) || 0, credit: Number(data.credit) || 0, date: data.date || '', month, period: service ? `Servicing ${shortDate(data.date || todayISO())}` : ymLabel(month), note: (data.note || '').trim(), ...(service ? { kind: 'service' } : {}) };
-    const pending = [...($('#modal [data-pending-files]')?.files || [])];
+    const pending = b ? [] : FilesUI.waiting();
     let saved = b;
     if (b) Object.assign(b, fields); else saved = Utilities.addBill({ ...fields, utility: f.utility, task: f.task || '' });
     changed('bills');
@@ -11074,7 +11331,7 @@ function submitAssetForm(type, data) {
     render();
     return;
   } else if (type === 'doc') {
-    const people = People.several() ? People.list().filter((p) => data[`doc-p-${p.id}`] === 'on').map((p) => p.id) : [ME];
+    const people = Whose.read('doc', data);
     if (!people.length) return formError('Pick whose it is.');
     const assets = DB.assets.filter((a) => data[`doc-a-${a.id}`] === 'on').map((a) => a.id);
     if (data.issued && data.expires && data.expires < data.issued) return formError('It can\'t expire before it was issued.');
@@ -11086,6 +11343,7 @@ function submitAssetForm(type, data) {
     const fields = { cat: data.cat, type: (data.type || '').trim(), name: (data.name || data.type || '').trim() || 'Document', number: (data.number || '').trim(), issued: data.issued || '', expires: data.expires || '', renewMonths: Number(data.renewMonths) || 0, people, assets, notes: data.notes || '' };
     let d = f.id ? DB.docs.find((x) => x.id === f.id) : null;
     if (d && d.plain && data.track !== 'on') Object.assign(fields, { cat: 'file', type: '', number: '', issued: '', expires: '', renewMonths: 0 }); // still a plain file
+    const pending = d ? [] : FilesUI.waiting();
     if (d) Object.assign(d, fields); else d = Vault.add(fields);
     if (d.plain && data.track === 'on') { delete d.plain; if (d.cat === 'file') d.cat = 'other'; }
     if (details && !d.plain) d.details = details; else delete d.details;
@@ -11095,7 +11353,7 @@ function submitAssetForm(type, data) {
     vaultTasks();
     if (device.get('vaultTab', 'overview') !== 'folders' && !d.plain) device.set('vaultTab', 'docs');
     toast(`Saved "${d.name}"${d.expires && d.renewMonths ? `. A reminder to renew it comes on ${fmtDate(Vault.renewOn(d))}` : ''}`);
-    if (!f.id) { state.assetForm = { type: 'doc', id: d.id }; renderAssetForm(); render(); return; } // stays open, to add scans
+    if (!f.id) { state.assetForm = { type: 'doc', id: d.id }; renderAssetForm(); render(); FilesUI.keep(d, 'docs', pending); return; } // stays open, to add scans
   } else if (type === 'upkeep') {
     let e = f.id ? DB.upkeep.find((x) => x.id === f.id) : null;
     const to = data.asset || (e ? e.asset : f.asset);
@@ -11109,8 +11367,7 @@ function submitAssetForm(type, data) {
     changed('upkeep');
     upkeepTasks();
     if (moved) toast(`Moved "${e.item}" to ${a.name}`); else if (a === STORE) toast(`Saved "${e.item}" in the store`);
-    const pics = [...($('#modal [data-pending-files]')?.files || [])]; // photos or the bill, picked with the rest
-    if (pics.length) AT.add(e, pics, 'upkeep', true).then(() => { toast(`Added ${plural(pics.length, 'file')} to "${e.item}"`); render(); });
+    FilesUI.keep(e, 'upkeep', f.id ? [] : FilesUI.waiting()); // photos or the bill, picked with the rest
     if (e.asset !== STORE.id && !moved) toast(`Saved ${e.item}${e.cost ? `, ${rupees(e.cost)}` : ''}, on ${a.name}`);
     upkeepReturn();
     return;
@@ -13130,10 +13387,10 @@ const EDIT_ACTIONS = new Set([
   'qa-mic', 'bill-kind', 'bu-add-row', 'ring-pick', 'toggle-task', 'delete-task', 'undo-delete', 'select-mode', 'select-cancel', 'select-task', 'select-all', 'bulk-done', 'bulk-delete', 'trash-restore', 'trash-forget', 'trash-empty', 'clear-done', 'delete-event', 'new-note', 'delete-note',
   'toggle-myday', 'task-add-bill', 'rem-alarm', 'ev-delete-picked', 'toggle-step', 'delete-step', 'promote-step',
   'toggle-label', 'rename-bucket', 'delete-bucket', 'bucket-left', 'bucket-right', 'rename-label', 'delete-label',
-  'repeat-day', 'at-folder', 'at-reconnect', 'at-tidy', 'remove-attach', 'board-add', 'clear-time',
-  'rename-attach', 'toggle-keep', 'new-task', 'duplicate-task', 'clear-due', 'clear-repeat', 'clear-done-time',
+  'repeat-day', 'at-folder', 'at-reconnect', 'at-tidy', 'board-add', 'clear-time',
+  'rec-file-rename', 'camera', 'camera-take', 'camera-use', 'pending-off', 'toggle-keep', 'new-task', 'duplicate-task', 'clear-due', 'clear-repeat', 'clear-done-time',
   'clear-notices', 'person-off', 'rename-person', 'remove-person',
-  'asset-form', 'delete-asset', 'asset-value-off', 'delete-rates', 'zakat-delete', 'zakat-reopen', 'zpay-delete', 'zakat-adopt', 'zakat-skip', 'zakat-unskip', 'trash-undo', 'upkeep-delete', 'plan-delete', 'not-a-car', 'upkeep-log-ticked', 'upkeep-skip', 'musing-new', 'musing-edit', 'musing-delete', 'musing-cover-off',
+  'asset-form', 'delete-asset', 'asset-value-off', 'delete-rates', 'zakat-delete', 'zakat-reopen', 'zpay-delete', 'zakat-adopt', 'zakat-skip', 'zakat-unskip', 'trash-undo', 'undo-offer', 'upkeep-delete', 'plan-delete', 'not-a-car', 'upkeep-log-ticked', 'upkeep-skip', 'musing-new', 'musing-edit', 'musing-delete', 'musing-cover-off',
   'delete-doc', 'unlink-doc', 'rec-file-remove', 'utility-task', 'utility-delete', 'bill-delete', 'plain-remove', 'rental-delete', 'rent-pay-remove', 'rental-collect', 'rent-term-delete', 'rental-renew-task', 'vault-folder-new', 'vault-folder-rename', 'vault-folder-delete',
 ]);
 
@@ -13403,14 +13660,6 @@ document.addEventListener('click', (e) => {
     case 'at-folder': AT.pickFolder(); break;
     case 'at-tidy': AT.putInFolders(); break;
     case 'at-reconnect': AT.reconnect(); break;
-    case 'open-attach': {
-      e.preventDefault(); // it's a link
-      const t = btn.dataset.task ? DB.tasks.find((x) => x.id === btn.dataset.task) : currentTask(); // history rows name their task
-      const a = t && t.attachments.find((x) => x.id === btn.dataset.att);
-      if (a && isImage(a)) Viewer.open(photosOf(t), photosOf(t).indexOf(a));
-      else if (a) AT.open(a);
-      break;
-    }
     case 'view-photo': { // a small photo on a row: the record's photos, large
       const r = (DB[btn.dataset.key] || []).find((x) => x.id === id);
       if (r) Viewer.open(photosOf(r));
@@ -13423,15 +13672,6 @@ document.addEventListener('click', (e) => {
     case 'viewer-next': Viewer.step(1); break;
     case 'viewer-open': AT.open(Viewer.list[Viewer.at]); break;
     case 'viewer-save': AT.save(Viewer.list[Viewer.at]); break;
-    case 'rename-attach': {
-      const t = currentTask();
-      const a = t && t.attachments.find((x) => x.id === btn.dataset.att);
-      if (!a) break;
-      const dot = a.name.lastIndexOf('.');
-      askText(`Rename attachment${a.keep ? ' (kept on every repeat: renames it for all of them)' : ''}`, dot > 0 ? a.name.slice(0, dot) : a.name, { yes: 'Rename' })
-        .then((name) => { if (name != null) AT.rename(t, a.id, name); });
-      break;
-    }
     case 'toggle-keep': {
       const t = currentTask();
       const a = t && t.attachments.find((x) => x.id === btn.dataset.att);
@@ -13442,7 +13682,6 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'open-history': openTaskDrawer(id); break;
-    case 'remove-attach': AT.remove(currentTask(), btn.dataset.att); break;
     case 'repeat-day': {
       const t = currentTask();
       const day = Number(btn.dataset.weekday);
@@ -13514,10 +13753,13 @@ document.addEventListener('click', (e) => {
       const f = state.assetForm;
       const r = f && DB.rentals.find((x) => x.id === f.id);
       if (!r || r.terms.length < 2) break;
-      r.terms = r.terms.filter((x) => x.id !== f.term);
-      changed('rentals');
-      rentalTasks();
-      toast('Deleted that term; its files stay in the agreement\'s folder');
+      const term = r.terms.find((x) => x.id === f.term);
+      if (!term) break;
+      Undo.offer(`the term from ${fmtDate(term.start)} (its files stay in the agreement's folder)`, () => {
+        r.terms = r.terms.filter((x) => x !== term);
+        changed('rentals');
+        rentalTasks();
+      });
       closeAssetForm();
       render();
       break;
@@ -13525,8 +13767,12 @@ document.addEventListener('click', (e) => {
     case 'rent-pay-remove': {
       const r = DB.rentals.find((x) => x.id === id);
       if (!r) break;
-      r.payments = r.payments.filter((p) => p.id !== btn.dataset.pay);
-      changed('rentals');
+      const pay = r.payments.find((p) => p.id === btn.dataset.pay);
+      if (!pay) break;
+      Undo.offer(`the ${pay.writeOff ? 'write-off' : 'payment'} of ${rupees(pay.amount)} for ${ymLabel(pay.month)}`, () => {
+        r.payments = r.payments.filter((p) => p !== pay);
+        changed('rentals');
+      });
       renderAssetForm();
       render();
       break;
@@ -13576,21 +13822,36 @@ document.addEventListener('click', (e) => {
       if (a && d) { d.assets = (d.assets || []).filter((x) => x !== a.id); changed('docs'); vaultTasks(); renderAssetForm(); render(); }
       break;
     }
-    case 'rec-file-open': case 'rec-file-remove': {
+    case 'app-refresh': location.reload(); break;
+    case 'app-later': $('#new-version')?.remove(); break;
+    case 'camera': Camera.open(btn.closest('[data-file-add]')?.dataset.fileAdd); break;
+    case 'camera-take': Camera.take(); break;
+    case 'camera-retake': Camera.retake(); break;
+    case 'camera-use': Camera.use(); break;
+    case 'camera-close': Camera.close(); break;
+    case 'pending-off': if (state.assetForm?.pending) { state.assetForm.pending.splice(Number(btn.dataset.i), 1); FilesUI.drawPending(); } break;
+    case 'rec-file-open': case 'rec-file-rename': case 'rec-file-remove': {
+      if (btn.tagName === 'A') e.preventDefault();
       const key = btn.dataset.key;
       const r = btn.dataset.rec ? DB[key].find((x) => x.id === btn.dataset.rec) : state.assetForm && DB[key].find((x) => x.id === state.assetForm.id);
       const att = r && (r.attachments || []).find((x) => x.id === btn.dataset.att);
       if (!att) break;
+      if (action === 'rec-file-rename') {
+        const dot = att.name.lastIndexOf('.');
+        askText(`Rename file${att.keep ? ' (kept on every repeat: renames it for all of them)' : ''}`, dot > 0 ? att.name.slice(0, dot) : att.name, { yes: 'Rename', keep: true })
+          .then((name) => { if (name != null) AT.rename(AT.current(r, key), att.id, name, key); });
+        break;
+      }
       if (action === 'rec-file-open') { if (isImage(att)) Viewer.open(photosOf(r), photosOf(r).indexOf(att)); else AT.open(att); } else AT.remove(r, att.id, key).then(() => renderAssetForm());
       break;
     }
     case 'more': state.moreOpen = !state.moreOpen; renderMore(); break;
     case 'open-zakat': openAssetForm('zakat-record', { id }); break;
     case 'hijri-today': openAssetForm('hijri'); break;
-    case 'musing-new': { const m = Musings.add(); changed('musings'); state.musing = m.id; state.musingEdit = true; setView('musings'); $('#main [data-musing-field="title"]')?.focus(); break; }
+    case 'musing-new': { const m = Musings.add(); Musings.was = ''; Musings.auto.clear(); changed('musings'); state.musing = m.id; state.musingEdit = true; setView('musings'); $('#main [data-musing-field="title"]')?.focus(); break; }
     case 'musing-open': state.musing = id; state.musingEdit = false; setView('musings'); break;
     case 'musing-close': state.musing = null; state.musingEdit = false; render(); break;
-    case 'musing-edit': state.musingEdit = true; render(); break;
+    case 'musing-edit': state.musingEdit = true; Musings.was = Musings.get(state.musing)?.title || ''; Musings.auto.clear(); render(); break;
     case 'musing-done': {
       musingSave();
       state.musingEdit = false;
@@ -13634,11 +13895,12 @@ document.addEventListener('click', (e) => {
       const a = f && DB.assets.find((x) => x.id === f.asset);
       const p = a && (a.plan || []).find((x) => x.id === f.id);
       if (!p) break;
-      a.plan = a.plan.filter((x) => x !== p);
-      changed('assets');
-      const orphans = Upkeep.orphanTasks(a);
-      if (orphans.length) PendingDelete.start(orphans); // its open task goes too (with Undo)
-      toast(`${p.item} is off the plan`);
+      Undo.offer(`${p.item} from ${a.name}'s plan`, () => { // its open task goes too, and comes back with it
+        a.plan = a.plan.filter((x) => x !== p);
+        const orphans = Upkeep.orphanTasks(a);
+        if (orphans.length) { DB.tasks = DB.tasks.filter((t) => !orphans.includes(t)); Trash.add('tasks', orphans); }
+        changed('assets', ...(orphans.length ? ['tasks', 'trash'] : []));
+      });
       upkeepReturn();
       break;
     }
@@ -13771,6 +14033,7 @@ document.addEventListener('click', (e) => {
       render();
       break;
     }
+    case 'undo-offer': if (Undo.takeBack(id)) { btn.closest('.toast')?.remove(); if (state.assetForm) renderAssetForm(); } break;
     case 'trash-undo': { // the Undo on a delete that went straight to the Bin
       const back = id.split(',').map((x) => Trash.restore(x)).filter(Boolean);
       btn.closest('.toast')?.remove();
@@ -13941,6 +14204,7 @@ document.addEventListener('keydown', (e) => {
 function stepBack(from = null) {
   if (TimeWheel.isOpen()) { TimeWheel.close(); return true; } // the time wheel is on top of everything
   if (RingMenu.isOpen()) { RingMenu.close(); return true; }
+  if (Camera.on()) { Camera.close(); return true; }
   if (Viewer.on()) { Viewer.close(); return true; } // the photo first, then the pop-up under it
   if (ActMenu.isOpen()) { ActMenu.close(); $('.act-toggle')?.focus(); return true; }
   if (state.bellOpen) { Bell.close(); $('.bell-btn')?.focus(); return true; }
@@ -14052,6 +14316,7 @@ document.addEventListener('change', (e) => {
   const before = new Set((m.attachments || []).map((a) => a.id));
   AT.add(m, files, 'musings').then(() => {
     const fresh = (m.attachments || []).filter((a) => !before.has(a.id));
+    fresh.forEach((a) => Musings.auto.add(a.id)); // named by Butler: follows the title on Done
     if (kind === 'musing-cover' && fresh[0]) { m.cover = fresh[0].id; changed('musings'); }
     render();
   });
@@ -14309,7 +14574,7 @@ document.addEventListener('change', (e) => {
   // Assets pop-ups: a different kind (while adding) or asset (transfer) redraws the form for it.
   if (e.target.matches?.('[data-asset-kind]') && state.assetForm) {
     const name = $('#modal [name="name"]')?.value || '';
-    openAssetForm('asset', { kind: e.target.value });
+    openAssetForm('asset', { kind: e.target.value, pending: state.assetForm.pending });
     const box = $('#modal [name="name"]');
     if (box) box.value = name;
     return;
@@ -14410,6 +14675,7 @@ document.addEventListener('change', (e) => {
     const [docId, attId] = e.target.value.split(':');
     const key = e.target.dataset.key;
     const r = DB[key] && DB[key].find((x) => x.id === e.target.dataset.rec);
+    if (key === 'musings') musingSave(); // the page is drawn again
     const d = DB.docs.find((x) => x.id === docId);
     if (r && d && AT.link(r, key, (d.attachments || []).find((a) => a.id === attId))) { render(); renderDrawer(); if (state.assetForm) renderAssetForm(); }
     else e.target.value = '';
@@ -14427,9 +14693,8 @@ document.addEventListener('change', (e) => {
     const r = DB.rentals.find((x) => x.id === e.target.dataset.id);
     e.target.value = '';
     if (r && files.length) {
-      Vault.keepFolder(Vault.topOf(r), Rentals.folder(r));
       const term = r.terms.find((t) => t.id === e.target.dataset.term);
-      Vault.addFiles(Vault.topOf(r), Rentals.folder(r), files, '', term ? Rentals.termLabel(r, term) : '').then((made) => { made.forEach((d) => { d.rental = r.id; if (term) d.term = term.id; }); if (made.length) { changed('docs'); toast(`Added ${plural(made.length, 'file')} to ${r.name}`); } renderAssetForm(); render(); });
+      Rentals.addFiles(r, files, term).then(() => { renderAssetForm(); render(); });
     }
     return;
   }
@@ -14447,9 +14712,11 @@ document.addEventListener('change', (e) => {
     if (files.length) Vault.addFiles(top, path, files).then((made) => { if (made.length) toast(`Added ${plural(made.length, 'file')} to ${path ? Files.base(path) : Vault.topName(top)}`); render(); });
     return;
   }
-  if (e.target.dataset?.input === 'rec-attach' && state.assetForm && !state.readOnly) {
+  if (e.target.matches?.('[data-camera-pick]')) { Camera.start(e.target.value); return; }
+  if (e.target.dataset?.input === 'pending') { const files = [...(e.target.files || [])]; e.target.value = ''; FilesUI.addPending(files); return; }
+  if (e.target.dataset?.input === 'rec-attach' && !state.readOnly) {
     const key = e.target.dataset.key;
-    const r = DB[key].find((x) => x.id === state.assetForm.id);
+    const r = DB[key].find((x) => x.id === e.target.dataset.rec);
     if (r && e.target.files?.length) AT.add(r, [...e.target.files], key);
     e.target.value = '';
     return;
@@ -14505,7 +14772,6 @@ document.addEventListener('change', (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
   if (kind === 'import' && !state.readOnly) importData(file);
-  if (kind === 'attach') AT.add(currentTask(), [...e.target.files]);
   if (kind === 'ro-open') RO.open(file);
   e.target.value = '';
 });
@@ -14539,6 +14805,17 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && DF
 document.addEventListener('visibilitychange', () => { if (document.hidden) { PendingDelete.flush(); Native.flush(); } });
 window.addEventListener('pagehide', () => PendingDelete.flush());
 
+// (24 Dec) Butler opened from the copy on this device and a newer one has arrived since (sw.js): a line that stays until
+// it's answered. Refresh opens the new one now; otherwise it's the one that opens next time.
+function newVersion() {
+  if ($('#new-version')) return;
+  const el = document.createElement('div');
+  el.id = 'new-version';
+  el.className = 'toast toast-undo';
+  el.innerHTML = `<span>New version ready</span><button type="button" class="toast-btn" data-action="app-refresh">Refresh</button><button type="button" class="icon-btn" data-action="app-later" aria-label="Later" title="Later">${ic('x', 'sm')}</button>`;
+  $('#toasts').append(el);
+}
+
 // ===================== Start =====================
 // On localhost Microsoft's sign-in pop-up comes back to this page; there it only hands the answer to the main
 // window (which reads it from the pop-up's address), so the app itself doesn't start.
@@ -14558,7 +14835,10 @@ else {
   autoRates(); // today's world prices, if no rate is typed yet
   ButlerTasks.placeOld(); // tasks made before they had a bucket go in it
   // The offline copy (sw.js), where the browser allows one: the live site, or this computer's test server.
-  if (!HIDDEN && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => { /* opens online only */ });
+  if (!HIDDEN && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.butler === 'new-version') newVersion(); });
+    navigator.serviceWorker.register('sw.js').catch(() => { /* opens online only */ });
+  }
   render();
   if (HIDDEN) Hidden.run(); // the widgets' hidden refresh: read, hand over the rows, done
   else if (state.phone) {

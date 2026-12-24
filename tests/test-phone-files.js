@@ -75,8 +75,8 @@ const signedIn = { dev_odAuth: JSON.stringify({ access: 'od', exp: Date.now() + 
   // --- The task panel on the phone: files can be added, a photo taken ---
   PA.state.openTask = 'a';
   PA.renderDrawer();
-  const pick = doc.querySelector('#drawer input[type="file"][data-input="attach"]:not([capture])');
-  const photo = doc.querySelector('#drawer input[type="file"][data-input="attach"][capture]');
+  const pick = doc.querySelector('#drawer input[type="file"][data-input="rec-attach"]:not([capture])');
+  const photo = doc.querySelector('#drawer input[type="file"][data-input="rec-attach"][capture]');
   check(pick && pick.multiple, 'Add file: pick one or more files');
   check(photo && /image/.test(photo.accept), 'Take photo: opens the camera');
   check(!/open on your computer only/.test(doc.querySelector('#drawer').textContent), 'no "open on your computer only" note any more');
@@ -85,10 +85,10 @@ const signedIn = { dev_odAuth: JSON.stringify({ access: 'od', exp: Date.now() + 
   // --- Opening a file: from OneDrive, in a tab opened at the tap (phones block one opened later) ---
   const opened = [];
   win.open = () => { const w = { location: { href: '' }, closed: false, close() { w.closed = true; }, document: { title: '', body: { textContent: '' } } }; opened.push(w); return w; };
-  doc.querySelector('#drawer [data-action="open-attach"][data-att="x1"]').click();
+  doc.querySelector('#drawer [data-action="rec-file-open"][data-att="x1"]').click();
   await tick(50);
   check(opened.length === 1 && opened[0].location.href === 'https://download.example/Phone%20bill%20Oct%2026.pdf', 'tapping a file opens it from OneDrive');
-  doc.querySelector('#drawer [data-action="open-attach"][data-att="x2"]').click();
+  doc.querySelector('#drawer [data-action="rec-file-open"][data-att="x2"]').click();
   await tick(50);
   check(opened[1].closed && /not in .*Attachments/.test([...doc.querySelectorAll('.toast')].map((x) => x.textContent).join(' ')), 'a file that is not there: says where it looked, and the empty tab closes');
 
@@ -111,7 +111,7 @@ const signedIn = { dev_odAuth: JSON.stringify({ access: 'od', exp: Date.now() + 
   // --- Renaming and removing on the phone, like on the laptop ---
   PA.renderDrawer();
   const att = (name) => PA.DB.tasks[0].attachments.find((a) => a.name === name);
-  check(doc.querySelector(`#drawer [data-action="rename-attach"][data-att="${att('Phone bill Nov 26.pdf').id}"]`) && doc.querySelector('#drawer [data-action="remove-attach"]'), 'the phone shows ✎ rename and ✕ remove');
+  check(doc.querySelector(`#drawer [data-action="rec-file-rename"][data-att="${att('Phone bill Nov 26.pdf').id}"]`) && doc.querySelector('#drawer [data-action="rec-file-remove"]'), 'the phone shows ✎ rename and ✕ remove');
   check(!/on the laptop/.test(doc.querySelector('#drawer').textContent), 'no "on the laptop" note');
   await PA.AT.rename(PA.DB.tasks[0], att('Phone bill Nov 26.pdf').id, 'November bill');
   check(g.files['Me/Tasks/November bill.pdf'] && !g.files['Me/Tasks/Phone bill Nov 26.pdf'] && att('November bill.pdf')?.file === 'Me/Tasks/November bill.pdf', 'rename: the file in OneDrive and the task both change');
@@ -153,12 +153,12 @@ const signedIn = { dev_odAuth: JSON.stringify({ access: 'od', exp: Date.now() + 
   await tick(100);
   ro.PA.state.openTask = 'a';
   ro.PA.renderDrawer();
-  check(ro.PA.state.readOnly && !ro.doc.querySelector('#drawer [data-input="attach"]'), 'read-only: no adding files');
+  check(ro.PA.state.readOnly && !ro.doc.querySelector('#drawer [data-input="rec-attach"]'), 'read-only: no adding files');
   const roOpened = [];
   ro.win.open = () => { const w = { location: { href: '' }, close() {}, document: { title: '', body: { textContent: '' } } }; roOpened.push(w); return w; };
   // Read-only disables the panel (a <fieldset>). A browser still lets a link inside it be tapped; jsdom's click()
   // doesn't, so send the tap as an event. The file name must be a link, not a button, for this to work.
-  const link = ro.doc.querySelector('#drawer [data-action="open-attach"][data-att="x1"]');
+  const link = ro.doc.querySelector('#drawer [data-action="rec-file-open"][data-att="x1"]');
   check(link.tagName === 'A', 'the file name is a link (a button in a read-only panel can\'t be tapped)');
   link.dispatchEvent(new ro.win.MouseEvent('click', { bubbles: true, cancelable: true }));
   await tick(50);

@@ -97,6 +97,7 @@ const at = (y, m, d, h = 0, min = 0) => new Date(y, m - 1, d, h, min).getTime();
   form.querySelector('input[name="freq"][value="monthly"]').dispatchEvent(new win.Event('change', { bubbles: true }));
   check(!form.querySelector('[data-ev-until]').hidden && form.querySelector('[data-ev-repeat-text]').textContent === 'Every 6 months', 'Repeat: every 6 months, and Until appears');
   form.querySelector('[data-ev-panel="repeat"] [data-action="ev-panel"]').click();
+  PA.AT.status = 'ok'; win.eval('FilesUI').refresh(); // a folder chosen: the adding buttons come back in place
   const pick = form.querySelector('[data-pending-files]');
   check(!!pick, 'files can be picked before the first save');
   submitForm(win, 'asset-event', { title: 'Dentist', endTime: '17:15', place: 'Clinic', notes: 'Bring the card' });

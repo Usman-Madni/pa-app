@@ -28,6 +28,8 @@ Personal working rules live in `CLAUDE.local.md`, which is git-ignored. **This r
 - **Utility rules live in `Utilities`** (connections, their folder in the Vault, bill tasks made by `makeTask`, `sync` keeping their Files go to in step, bills and their sums).
 - **Rental rules live in `Rentals`** (terms, the ledger month by month, what's owed, payments and write-offs, renewing, the Collect rent task made by `makeCollect` and the Renew tasks made only by `Rentals.ensureTasks`).
 - **Upkeep rules live in `Upkeep`** (the log, readings, costs, the plan and its tasks, made only by `Upkeep.ensureTasks`). A job's log entries are matched by item name, any case.
+- **Shared pieces, never a page's own copy** (24 Dec; `test-shared-pieces` checks): files go through `FilesUI` (rows, Rename, Add file, Take photo, files picked before saving), suggestion lists through `TypePick` (`pickMenu`, `PICK`; no `<datalist>`), whose it is on a pop-up through `Whose`, renew reminders through `renewSelect`, and deleting part of a record through `Undo.offer`. If one lacks something a page needs, add it there, so every page gets it.
+- **Butler opens from the copy on the device** (`sw.js`), so for one opening it can be older than the data it reads: it must never drop what it doesn't know.
 - **Ctrl+Z is `Undo`**: every `changed()` is a step it can take back, so an edit that skips `changed()` can't be undone either.
 - **Reminder rules live in `Reminders`** (when, wording, adding, re-arming, copying, which are due, the ones the Android app rings). Ask it rather than reading or changing `t.reminders` directly.
 

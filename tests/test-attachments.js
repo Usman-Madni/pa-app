@@ -22,7 +22,7 @@ const { loadApp, fakeFile, fakeFolder, answer, tick, check, done } = require('./
   check(drawer().textContent.includes('Choose attachments folder'), 'before a folder is chosen, the drawer asks for one');
   click('#drawer [data-action="at-folder"]');
   await tick(10);
-  check(PA.AT.status === 'ok' && drawer().querySelector('[data-input="attach"]'), 'after choosing a folder, "Attach files" appears');
+  check(PA.AT.status === 'ok' && drawer().querySelector('[data-input="rec-attach"]'), 'after choosing a folder, "Attach files" appears');
 
   // Smart names, never overwriting; in your Tasks folder (test-file-folders has the rest)
   const T = () => folder.dirs.Me.dirs.Tasks;
@@ -43,7 +43,7 @@ const { loadApp, fakeFile, fakeFolder, answer, tick, check, done } = require('./
   check(saved.length === 2 && saved[0].file === a1.file && saved[0].size > 0 && !JSON.stringify(saved).includes('PDF-1.4'), 'data file stores names and sizes only');
 
   // Open / missing file
-  click(`#drawer [data-action="open-attach"][data-att="${a2.id}"]`);
+  click(`#drawer [data-action="rec-file-open"][data-att="${a2.id}"]`);
   await tick(10);
   check(doc.querySelector('#viewer .viewer-img')?.getAttribute('src') === 'blob:fake' && !opened.includes('blob:fake'), 'a photo opens large in Butler\'s viewer');
   click('#viewer [data-action="viewer-open"]');
@@ -51,7 +51,7 @@ const { loadApp, fakeFile, fakeFolder, answer, tick, check, done } = require('./
   check(opened.includes('blob:fake'), 'its Open shows the file itself');
   click('#viewer [data-action="viewer-close"]');
   check(!doc.querySelector('#viewer'), 'and it closes');
-  click(`#drawer [data-action="open-attach"][data-att="${a1.id}"]`);
+  click(`#drawer [data-action="rec-file-open"][data-att="${a1.id}"]`);
   await tick(10);
   check(!doc.querySelector('#viewer') && opened.filter((x) => x === 'blob:fake').length === 2, 'other files open as before');
   const keepCopy = T().files[a2.name];
@@ -79,7 +79,7 @@ const { loadApp, fakeFile, fakeFolder, answer, tick, check, done } = require('./
   // Rename a 📌 kept file → every copy and the real file
   PA.state.openTask = next.id;
   PA.renderDrawer();
-  click(`#drawer [data-action="rename-attach"][data-att="${next.attachments[0].id}"]`);
+  click(`#drawer [data-action="rec-file-rename"][data-att="${next.attachments[0].id}"]`);
   await answer(win, true, 'Meter photo');
   await tick(20);
   check(next.attachments[0].name === 'Meter photo.jpg' && t.attachments[1].name === 'Meter photo.jpg', 'renaming a 📌 file renames it in every copy');
@@ -88,7 +88,7 @@ const { loadApp, fakeFile, fakeFolder, answer, tick, check, done } = require('./
   // Rename a this-one-only file → just this task, and the real file
   PA.state.openTask = t.id;
   PA.renderDrawer();
-  click(`#drawer [data-action="rename-attach"][data-att="${a1.id}"]`);
+  click(`#drawer [data-action="rec-file-rename"][data-att="${a1.id}"]`);
   await answer(win, true, 'August electricity bill');
   await tick(20);
   check(a1.name === 'August electricity bill.pdf' && T().files['August electricity bill.pdf'] && !T().files['Aug elec bill 2026 (2).pdf'], 'renaming a this-one-only file renames it and its real file');
@@ -123,7 +123,7 @@ const { loadApp, fakeFile, fakeFolder, answer, tick, check, done } = require('./
   const hist = drawer().querySelector('.history');
   check(hist && hist.textContent.includes('Elec bill (Aug)') && hist.textContent.includes('August electricity bill.pdf') && hist.textContent.includes('done'), "history shows August's copy, done, with its bill");
   opened.length = 0;
-  drawer().querySelector(`.history [data-action="open-attach"][data-task="${t.id}"]`).click();
+  drawer().querySelector(`.history [data-action="rec-file-open"][data-rec="${t.id}"]`).click();
   await tick(10);
   check(opened.includes('blob:fake'), "August's bill opens from the history");
   drawer().querySelector(`.history [data-action="open-history"][data-id="${t.id}"]`).click();
@@ -169,7 +169,7 @@ const { loadApp, fakeFile, fakeFolder, answer, tick, check, done } = require('./
   ro.PA.renderDrawer();
   const rd = ro.doc.querySelector('#drawer');
   check(rd.textContent.includes('passport.jpg') && rd.textContent.includes('Sign in to OneDrive to open these'), 'signed-out phone shows attachment names and says to sign in to open them');
-  check(!rd.querySelector('[data-input="attach"]') && rd.querySelector('fieldset').disabled, 'phone cannot attach, rename or remove files');
+  check(!rd.querySelector('[data-input="rec-attach"]') && rd.querySelector('fieldset').disabled, 'phone cannot attach, rename or remove files');
   await ro.PA.AT.add(ro.PA.DB.tasks[0], [new ro.win.File(['x'], 'x.txt')]);
   check(ro.PA.DB.tasks[0].attachments.length === 1, 'phone cannot add attachments even if asked');
   ro.close();

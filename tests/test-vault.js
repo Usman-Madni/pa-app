@@ -48,7 +48,7 @@ const { loadApp, fakeFolder, check, done, answer, submitForm, confirmDone, tick 
   check(/can't expire before it was issued/.test(modal().textContent) && PA.DB.docs.length === 1, 'an expiry before the issue date is refused');
   submitForm(win, 'asset-doc', { expires: inYear(3, 1, 10) });
   const idc = PA.DB.docs.find((d) => d.name === 'ID card');
-  check(idc && idc.number === '12345-6789012-3' && modal() && modal().dataset.form === 'asset-doc' && /Add file|Choose the attachments folder/.test(doc.querySelector('#modal').textContent), 'saved, and it stays open to add scans');
+  check(idc && idc.number === '12345-6789012-3' && modal() && modal().dataset.form === 'asset-doc' && /Add file|Choose attachments folder/.test(doc.querySelector('#modal').textContent), 'saved, and it stays open to add scans');
   check(PA.DB.tasks.some((x) => x.id === `doc-renew-${idc.id}-${idc.expires}`), 'with its own renew task');
   doc.querySelector('#modal [data-action="asset-cancel"]').click();
 

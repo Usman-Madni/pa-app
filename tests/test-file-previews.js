@@ -28,7 +28,7 @@ const { loadApp, fakeFile, fakeFolder, tick, check, done } = require('./helpers'
   PA.state.openTask = t.id;
   PA.renderDrawer();
   await tick(20);
-  const marks = [...doc.querySelectorAll('#drawer .p-row')].filter((r) => r.querySelector('[data-action="open-attach"]')).map((r) => r.querySelector('.p-ico'));
+  const marks = [...doc.querySelectorAll('#drawer .p-row')].filter((r) => r.querySelector('[data-action="rec-file-open"]')).map((r) => r.querySelector('.p-ico'));
   check(marks[0].querySelector('img.file-thumb')?.getAttribute('src') === 'blob:pic' && marks[0].querySelector('svg'), 'a task\'s picture shows its preview (over its icon)');
   check(!marks[1].querySelector('img') && marks[1].querySelector('use[href="#i-file-type-pdf"]'), 'a PDF keeps its icon');
 
@@ -57,7 +57,7 @@ const { loadApp, fakeFile, fakeFolder, tick, check, done } = require('./helpers'
   check(goBtn && /Open the task/.test(goBtn.textContent), 'a picture opened from the Folders tab offers "Open the task"');
   goBtn.click();
   check(!doc.querySelector('#viewer') && PA.state.openTask === t.id, 'it closes the picture and opens the task');
-  doc.querySelector('#drawer [data-action="open-attach"]').click();
+  doc.querySelector('#drawer [data-action="rec-file-open"]').click();
   await tick(10);
   check(doc.querySelector('#viewer') && !doc.querySelector('#viewer [data-action="viewer-go"]'), 'opened from the task itself: no "Open the task"');
   win.eval('Viewer').close();
