@@ -3,8 +3,10 @@
 // minutes; the notification stays, and tapping it opens the task.
 // Round 12 (12 Dec): a "short" one plays its sound once (the screen stays until answered), a long one on a loop; the
 // sound is this phone's choice (one of its alarm sounds, or Butler's chime) and vibration can be off (Widgets' data
-// "alarm", sent by Butler's page). Snooze goes when this phone's snoozes are used up. Complete ticks the task the way a
-// widget's tick does (TickActivity: Butler's own page ticks it, or Butler opens for one that asks something).
+// "alarm", sent by Butler's page). Snooze goes when this phone's snoozes are used up.
+// (24 Dec, version 15) Complete writes the tick down here and now (TickActivity.note), with no screen in between:
+// Android 12 and later block one opened from a notification's button this way, and the tick was lost. Butler's own page
+// then ticks it. One that asks something opens Butler straight from the button (completeButton).
 package app.butler.home;
 
 import android.app.Notification;
@@ -71,7 +73,7 @@ public class AlarmService extends Service {
             return START_NOT_STICKY;
         }
         if (COMPLETE.equals(a) && ringing != null) {
-            complete(this, ringing);
+            TickActivity.note(this, ringing.optString("task", ""), ringing.optString("title", ""));
             finishUp(null);
             return START_NOT_STICKY;
         }
@@ -79,15 +81,21 @@ public class AlarmService extends Service {
         return START_NOT_STICKY;
     }
 
-    // Ticked from its full screen: handed to TickActivity, as a widget's tick circle is (it never decides anything here).
-    static void complete(Context c, JSONObject x) {
-        String id = x.optString("task", "");
-        if (id.isEmpty()) return;
-        Intent t = new Intent(Intent.ACTION_VIEW, Uri.parse("app.butler.home://tick?id=" + Uri.encode(id) + (x.optBoolean("ask") ? "&ask=1" : "")))
+    // What Complete does: a tick to write down (this service), or, for a task that asks something when ticked, the screen
+    // itself, opened by the button (allowed, unlike one opened from here), which stops the alarm and opens Butler.
+    static PendingIntent completeButton(Context c, int code) {
+        Intent t = askScreen(c);
+        return t == null ? action(c, COMPLETE, code) : PendingIntent.getActivity(c, code, t, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+    // The screen for a task that asks something, or null for one that doesn't.
+    static Intent askScreen(Context c) {
+        JSONObject x = ringing;
+        if (x == null || !x.optBoolean("ask")) return null;
+        return new Intent(Intent.ACTION_VIEW, Uri.parse("app.butler.home://tick?id=" + Uri.encode(x.optString("task", "")) + "&ask=1"))
             .setClass(c, TickActivity.class)
             .putExtra("title", x.optString("title", ""))
+            .putExtra(TickActivity.ALARM, true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try { c.startActivity(t); } catch (Exception e) { /* Butler ticks it when opened */ }
     }
 
     // (21 Dec, version 14) Whether to open the full screen now. Locked or dark: always (Android's full-screen
@@ -125,7 +133,7 @@ public class AlarmService extends Service {
             .setFullScreenIntent(fullP, true)
             .setContentIntent(fullP);
         if (canSnooze(this)) b.addAction(new Notification.Action.Builder(null, snoozeLabel(this), action(this, SNOOZE, 7302)).build());
-        if (canComplete()) b.addAction(new Notification.Action.Builder(null, "Complete", action(this, COMPLETE, 7304)).build());
+        if (canComplete()) b.addAction(new Notification.Action.Builder(null, "Complete", completeButton(this, 7304)).build());
         b.addAction(new Notification.Action.Builder(null, "Dismiss", action(this, STOP, 7303)).build());
         Notification n = b.build();
         try {

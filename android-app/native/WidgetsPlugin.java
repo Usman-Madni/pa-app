@@ -15,15 +15,52 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 import androidx.activity.result.ActivityResult;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.lang.ref.WeakReference;
+import java.util.Iterator;
 
 @CapacitorPlugin(name = "ButlerWidgets")
 public class WidgetsPlugin extends Plugin {
+    private static WeakReference<WidgetsPlugin> open = new WeakReference<>(null);
+
+    @Override
+    public void load() { open = new WeakReference<>(this); }
+
+    // (24 Dec, version 15) Ticks pressed outside Butler (an alarm's Complete, a widget): Butler's page is told there's
+    // news and asks. ticks: {ids: waiting, running: the hidden page is at them, done: the last ones it ticked, doneAt}.
+    // takeTicks: the page does the waiting ones itself (HiddenTick.take).
+    static void tell() {
+        WidgetsPlugin p = open.get();
+        if (p != null) p.notifyListeners("ticks", new JSObject());
+    }
+
+    @PluginMethod
+    public void ticks(PluginCall call) {
+        JSObject o = new JSObject();
+        JSArray ids = new JSArray();
+        for (Iterator<String> k = Widgets.ticking(getContext()).keys(); k.hasNext(); ) ids.put(k.next());
+        o.put("ids", ids);
+        o.put("running", HiddenTick.running);
+        try { o.put("done", new JSArray(Widgets.prefs(getContext()).getString("tickedIds", "[]"))); } catch (Exception e) { o.put("done", new JSArray()); }
+        o.put("doneAt", Widgets.prefs(getContext()).getLong("tickedAt", 0));
+        call.resolve(o);
+    }
+
+    @PluginMethod
+    public void takeTicks(PluginCall call) {
+        JSObject o = new JSObject();
+        JSArray ids = new JSArray();
+        for (String id : HiddenTick.take(getContext())) ids.put(id);
+        o.put("ids", ids);
+        call.resolve(o);
+    }
+
     @PluginMethod
     public void update(PluginCall call) {
         String data = call.getString("data", "");

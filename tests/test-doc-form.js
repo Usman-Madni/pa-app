@@ -175,7 +175,7 @@ const { loadApp, check, done, submitForm, tick } = require('./helpers');
   win.eval('setView')('vault');
   const main = doc.querySelector('#main');
   check(main.querySelector(`img[data-thumb="docs:${pass.id}"]`) && main.querySelector(`[data-action="view-photo"][data-key="docs"][data-id="${pass.id}"]`), 'a document with a picture shows it at the start of its row, opening large');
-  check(!main.querySelector(`img[data-thumb="docs:${will.id}"]`), 'one with only a PDF keeps its icon');
+  check(main.querySelector(`.pdf-first[data-action="rec-file-open"][data-rec="${will.id}"] .pdf-under svg`), 'one with only a PDF: its first page (over its icon), opening the PDF');
   check([...main.querySelectorAll('[data-vault-tab]')].map((b) => b.dataset.vaultTab).join() === 'overview,folders,docs', 'Vault tabs: Overview, Folders, Documents');
   check(/Kind/.test(main.innerHTML) && /Renewal/.test(main.innerHTML), 'Documents can be grouped by kind (and whose, type, renewal)');
   check(app.errors.length === 0, 'no script errors' + (app.errors[0] ? ': ' + app.errors[0] : ''));

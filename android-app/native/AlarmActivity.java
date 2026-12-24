@@ -91,7 +91,11 @@ public class AlarmActivity extends Activity {
     }
 
     private void send(String action) {
-        try { AlarmService.action(this, action, action.equals(AlarmService.SNOOZE) ? 7312 : action.equals(AlarmService.COMPLETE) ? 7314 : 7313).send(); } catch (Exception e) { /* gone */ }
+        try {
+            Intent ask = action.equals(AlarmService.COMPLETE) ? AlarmService.askScreen(this) : null; // on screen already, so it may open one
+            if (ask != null) startActivity(ask);
+            else AlarmService.action(this, action, action.equals(AlarmService.SNOOZE) ? 7312 : action.equals(AlarmService.COMPLETE) ? 7314 : 7313).send();
+        } catch (Exception e) { /* gone */ }
         finish();
     }
 

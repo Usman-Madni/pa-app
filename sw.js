@@ -34,7 +34,8 @@ self.addEventListener('fetch', (e) => {
   const own = url.origin === self.location.origin;
   const font = /^(fonts\.googleapis\.com|fonts\.gstatic\.com)$/.test(url.hostname);
   if (!own && !font) return; // OneDrive, Microsoft, price services: straight to the network
-  if (own && url.search) return; // sign-in answers and the like: never from the copy
+  const hidden = /[?&]widgets\b/.test(url.search); // Butler's page with no screen (ticks, widgets): from the copy, like Butler
+  if (own && url.search && !hidden) return; // sign-in answers and the like: never from the copy
   if (font) { // fonts: the copy first, refreshed in the background
     e.respondWith(caches.open(CACHE).then(async (c) => {
       const hit = await c.match(req);

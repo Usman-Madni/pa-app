@@ -449,6 +449,12 @@ button:disabled { cursor: not-allowed; }
 .tl-mark:has(.file-mark) { width: 36px; }
 .tl-mark .file-mark { width: 36px; height: 36px; }
 .file-thumb:not([src]) { display: none; }
+.pdf-thumb { object-position: top; background: #fff; }
+.thumb-btn.pdf-first { position: relative; }
+.pdf-under { display: grid; place-items: center; min-width: 36px; min-height: 36px; color: var(--muted); }
+.pdf-under:has(+ .asset-thumb[src]) { display: none; }
+.pdf-first .asset-thumb:not([src]) { display: none; }
+.modal:focus { outline: none; } /* focused only so a screen reader starts there (putCursor) */
 .asset-thumb { width: 40px; height: 40px; flex: none; border-radius: var(--r-md); object-fit: cover; background: var(--panel-2); }
 .thumb-btn { flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: var(--r-md); background: var(--panel-2); cursor: zoom-in; }
 .thumb-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -1445,7 +1451,24 @@ const PendingDelete = {
   flush() { for (const gid of [...this.groups.keys()]) this.commit(gid); },
 };
 // Not on the screens: waiting for its Undo to run out, or someone else's while this device shows one person.
-const hiddenTask = (t) => PendingDelete.has(t.id) || !People.shows(t);
+const hiddenTask = (t) => PendingDelete.has(t.id) || !People.shows(t) || (!t.done && Native.waiting.has(t.id)); // (or being ticked outside Butler: Native.ticks)
+// (24 Dec) The one way Butler puts the cursor somewhere by itself. On a phone a box is left alone, so a form opens whole
+// instead of under the keyboard (the pop-up itself gets the focus, for screen readers); typing: true is for the few
+// places where typing is the whole point (quick add, a new task, note or piece, search, a question that asks for words).
+// Buttons get the focus everywhere. On a laptop the cursor goes in the box, and a suggestion list stays shut until asked for.
+function putCursor(el, { typing = false } = {}) {
+  if (!el) return;
+  const box = el.matches('textarea, select, input:not([type="checkbox"]):not([type="radio"]):not([type="button"])');
+  if (box && state.phone && !typing) {
+    const pop = el.closest('.modal');
+    if (pop) { pop.tabIndex = -1; CURSOR.call(pop, { preventScroll: true }); }
+    return;
+  }
+  TypePick.picking = true;
+  CURSOR.call(el);
+  TypePick.picking = false;
+}
+const CURSOR = HTMLElement.prototype.focus;
 
 // ===================== People =====================
 // Whose a task, note or event is: `people`, a list of person ids. You are always 'me' (a fixed id, so the laptop and
@@ -3165,7 +3188,7 @@ function openAsk(question, { yes = 'OK', no = 'Cancel', danger = false, choices 
         </div>
       </form>`;
     const first = $(withText ? '#modal [name="answer"]' : '#modal [data-ask-yes]');
-    first.focus();
+    putCursor(first, { typing: withText });
     if (withText && !choices) first.select();
   });
 }
@@ -4307,6 +4330,7 @@ const AT = {
       const bare = (p) => Files.base(p).replace(/\.[^.]+$/, '');
       for (const d of DB.docs) if (d.plain && (d.attachments || []).length === 1 && d.attachments[0].file === to && (d.named || bare(from).startsWith(d.name))) { d.name = shortName(bare(to), 80); keys = [...new Set([...keys, 'docs'])]; }
       this.thumbs.delete(from);
+      PdfThumb.urls.delete(from);
       changed(...keys);
       toast(`Renamed to "${Files.base(to)}"`);
       render();
@@ -4463,6 +4487,70 @@ const AT = {
   },
 };
 
+// (24 Dec) A PDF's first page as a small picture, kept while Butler is open. On the phone OneDrive's own preview of the
+// file (it's already there), else drawn here. Drawn with pdf.js (lib/pdfjs, Mozilla's, version 4.10.38), loaded only when
+// a PDF first needs it; one at a time, so a long list doesn't hold Butler up. A PDF that can't be drawn (locked, broken,
+// very big, no connection, Butler opened from a file) keeps its icon.
+const PdfThumb = {
+  WIDTH: 240,
+  LIMIT_MS: 15000,
+  MOST: 25 * 1048576,
+  MOST_PHONE: 5 * 1048576, // it has to be fetched first there
+  urls: new Map(), // file → address, or a promise of one
+  line: Promise.resolve(),
+  lib: null,
+  worker: null,
+  url(att) {
+    if (!this.urls.has(att.file)) {
+      const p = this.make(att).catch(() => null).then((u) => { if (u) this.urls.set(att.file, u); else this.urls.delete(att.file); return u; });
+      this.urls.set(att.file, p);
+    }
+    return Promise.resolve(this.urls.get(att.file));
+  },
+  async make(att) {
+    if (state.phone) {
+      if (!OD.canRead()) return null;
+      const got = await OD.thumb(att.file);
+      if (got) return got;
+      if ((att.size || 0) > this.MOST_PHONE) return null;
+    } else if (AT.status !== 'ok') return null;
+    const next = this.line.then(() => Promise.race([this.draw(att), new Promise((ok) => setTimeout(() => ok(null), this.LIMIT_MS))])); // one that never ends doesn't stop the rest
+    this.line = next.catch(() => { /* the next one still goes */ });
+    return next;
+  },
+  async bytes(att) {
+    if (!state.phone) { const f = await (await AT.handle(att.file)).getFile(); return f.size > this.MOST ? null : f.arrayBuffer(); }
+    const url = (await OD.graph('GET', OD.filePath(att.file)))?.['@microsoft.graph.downloadUrl'];
+    const r = url && await fetch(url);
+    return r && r.ok ? r.arrayBuffer() : null;
+  },
+  async load() {
+    if (!this.lib) {
+      this.lib = import(new URL('lib/pdfjs/pdf.min.mjs', location.href).href).then((m) => { m.GlobalWorkerOptions.workerSrc = new URL('lib/pdfjs/pdf.worker.min.mjs', location.href).href; return m; });
+      this.lib.catch(() => { this.lib = null; }); // no connection: tried again next time
+    }
+    return this.lib;
+  },
+  async draw(att) {
+    if (location.protocol === 'file:') return null; // a browser doesn't load parts for a page opened from disk
+    const data = await this.bytes(att);
+    if (!data) return null;
+    const lib = await this.load();
+    if (!this.worker || this.worker.destroyed) this.worker = new lib.PDFWorker(); // one for all of them
+    const task = lib.getDocument({ data, worker: this.worker, isEvalSupported: false, enableXfa: false, verbosity: 0 });
+    try {
+      const page = await (await task.promise).getPage(1);
+      const full = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: this.WIDTH / full.width });
+      const c = document.createElement('canvas');
+      c.width = Math.ceil(viewport.width);
+      c.height = Math.min(Math.ceil(viewport.height), this.WIDTH * 2);
+      await page.render({ canvasContext: c.getContext('2d'), viewport, background: '#ffffff', intent: 'print' }).promise; // print: drawn without waiting for the screen, so a hidden tab doesn't hold it up
+      const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
+      return blob && URL.createObjectURL(blob);
+    } finally { task.destroy(); }
+  },
+};
 function attachCard() {
   return `
     <div class="card edit-only">
@@ -4643,7 +4731,7 @@ const ActMenu = {
     p.hidden = false;
     document.body.classList.add('act-open');
     $$('[data-action="act-toggle"]').forEach((b) => b.setAttribute('aria-expanded', 'true'));
-    p.querySelector('.act-item')?.focus();
+    putCursor(p.querySelector('.act-item'));
   },
   close() {
     if (!this.isOpen()) return;
@@ -4755,7 +4843,7 @@ function render() {
   const strip = $('#main [role="tablist"]'); // a row of tabs that scrolls sideways stays where it was (after the tabs row is made, which moves it)
   if (strip && keep) strip.scrollLeft = keep.tabs;
   showActiveTab();
-  if (state.view === 'search' && document.activeElement?.id !== 'side-search') $('#main [data-input="global-search"]')?.focus();
+  if (state.view === 'search' && document.activeElement?.id !== 'side-search') putCursor($('#main [data-input="global-search"]'), { typing: true });
   renderStatus();
   Native.later(); // the Android app: Android rings the coming reminders (when the phone rings them itself)
 }
@@ -4776,6 +4864,18 @@ const mimeOf = (att) => { const byName = MIME_BY_EXT[String(att.file || att.name
 const isImage = (att) => /^image\//.test(mimeOf(att)) && !/heic/.test(mimeOf(att)); // the browser can't show HEIC
 const photosOf = (r) => (r?.attachments || []).filter(isImage);
 const firstPhoto = (r) => photosOf(r)[0];
+const isPdf = (att) => mimeOf(att) === 'application/pdf';
+const canPreview = (att) => isImage(att) || isPdf(att);
+const firstPreview = (r) => firstPhoto(r) || (r?.attachments || []).find(isPdf); // a photo if there is one, else a PDF's first page
+// (24 Dec) The small picture at the start of a row (documents, assets): a photo opens large, a PDF opens. '' with neither.
+function previewButton(r, key) {
+  const a = firstPreview(r);
+  if (!a) return '';
+  const name = esc(r.name);
+  return isPdf(a)
+    ? `<button type="button" class="thumb-btn pdf-first" data-action="rec-file-open" data-key="${key}" data-rec="${esc(r.id)}" data-att="${esc(a.id)}" title="Open its PDF" aria-label="Open the PDF of ${name}"><span class="pdf-under">${ic('file-type-pdf')}</span><img class="asset-thumb" data-thumb="${key}:${esc(r.id)}" alt=""></button>`
+    : `<button type="button" class="thumb-btn" data-action="view-photo" data-key="${key}" data-id="${esc(r.id)}" title="See its photos" aria-label="See the photos of ${name}"><img class="asset-thumb" data-thumb="${key}:${esc(r.id)}" alt=""></button>`;
+}
 
 // The picture viewer: a record's photos large, over the page. Arrows (or a swipe on the phone) go through them, Esc,
 // × or a click outside closes it, and Open / Save take the file out of Butler. Nothing is stored.
@@ -4968,9 +5068,10 @@ function loadThumbs() {
   for (const img of $$('img[data-thumb]:not([src])')) {
     const [key, id, attId] = img.dataset.thumb.split(':');
     const r = (DB[key] || []).find((x) => x.id === id);
-    const att = r && (attId ? (r.attachments || []).find((a) => a.id === attId) : firstPhoto(r));
+    const att = r && (attId ? (r.attachments || []).find((a) => a.id === attId) : firstPreview(r));
     if (!att) continue;
-    AT.thumbUrl(att).then((url) => { if (url) img.src = url; else img.remove(); });
+    if (isPdf(att)) img.classList.add('pdf-thumb');
+    (isPdf(att) ? PdfThumb.url(att) : AT.thumbUrl(att)).then((url) => { if (url) img.src = url; else img.remove(); });
   }
 }
 
@@ -5217,7 +5318,7 @@ function taskItem(t) {
   if (Selection.on()) return selectRow(t, taskSummary(t));
   return `
     <li class="item ${t.done ? 'done' : ''}">
-      <input type="checkbox" class="check" data-action="toggle-task" data-id="${esc(t.id)}" ${t.done ? 'checked' : ''} ${state.readOnly ? 'disabled' : ''} aria-label="Mark done">
+      <input type="checkbox" class="check" data-action="toggle-task" data-id="${esc(t.id)}" ${t.done ? 'checked' : ''} ${state.readOnly && !startingUp() ? 'disabled' : ''} aria-label="Mark done">
       <div class="body clickable" data-action="open-task" data-id="${esc(t.id)}">${taskSummary(t)}</div>
       <button class="icon-btn edit-only" data-action="delete-task" data-id="${esc(t.id)}" title="Delete" aria-label="Delete task">${ic('x')}</button>
     </li>`;
@@ -5240,7 +5341,7 @@ function dayItem(i) {
     : i.kind === 'event' ? ` clickable" data-action="open-event" data-id="${esc(i.id)}` : '';
   // Tasks get a tick box right here (it opens the usual "Done on…" pop-up); events and previews don't.
   const tick = i.kind === 'task' || i.kind === 'doneon'
-    ? `<input type="checkbox" class="check" data-action="toggle-task" data-id="${esc(i.id)}" ${i.done ? 'checked' : ''} ${state.readOnly ? 'disabled' : ''} aria-label="${i.done ? 'Mark not done' : 'Mark done'}">`
+    ? `<input type="checkbox" class="check" data-action="toggle-task" data-id="${esc(i.id)}" ${i.done ? 'checked' : ''} ${state.readOnly && !startingUp() ? 'disabled' : ''} aria-label="${i.done ? 'Mark not done' : 'Mark done'}">`
     : i.kind === 'event' ? `<span class="day-kind" title="${esc(EVENT_KINDS[i.ekind]?.name || 'Event')}">${ic(EVENT_KINDS[i.ekind]?.icon || 'calendar-event', 'sm')}</span>` // (8 Dec) its kind, as in the list
     : '<span class="check-space"></span>';
   return `
@@ -5602,7 +5703,7 @@ const Voice = {
       const input = form.elements.title;
       input.value = input.value.trim() ? `${input.value.trim()} ${said}` : said;
       updateQuickPreview(form);
-      input.focus();
+      putCursor(input);
     } catch (e) { toast((e && e.message) || 'Couldn\'t listen'); } finally { btn?.classList.remove('listening'); }
   },
 };
@@ -5718,7 +5819,7 @@ function timelineRow(x, { time = true, date = false, noDue = time || date } = {}
   const t = x.t;
   return `
     <li class="item tl-row ${t.done ? 'done' : ''} ${x.time && isOverdue(t) ? 'tl-past' : ''}">
-      <input type="checkbox" class="check" data-action="toggle-task" data-id="${esc(t.id)}" ${t.done ? 'checked' : ''} ${state.readOnly ? 'disabled' : ''} aria-label="${t.done ? 'Mark not done' : 'Mark done'}">
+      <input type="checkbox" class="check" data-action="toggle-task" data-id="${esc(t.id)}" ${t.done ? 'checked' : ''} ${state.readOnly && !startingUp() ? 'disabled' : ''} aria-label="${t.done ? 'Mark not done' : 'Mark done'}">
       ${when}
       <div class="body clickable" data-action="open-task" data-id="${esc(t.id)}">${taskSummary(t, { noDue })}</div>
       <button class="icon-btn edit-only" data-action="delete-task" data-id="${esc(t.id)}" title="Delete" aria-label="Delete task">${ic('x')}</button>
@@ -5886,7 +5987,7 @@ function taskCard(t) {
   }
   return `
     <div class="task-card ${t.done ? 'done' : ''}" draggable="${state.readOnly ? 'false' : 'true'}" data-card="${esc(t.id)}">
-      <input type="checkbox" class="check" data-action="toggle-task" data-id="${esc(t.id)}" ${t.done ? 'checked' : ''} ${state.readOnly ? 'disabled' : ''} aria-label="Mark done">
+      <input type="checkbox" class="check" data-action="toggle-task" data-id="${esc(t.id)}" ${t.done ? 'checked' : ''} ${state.readOnly && !startingUp() ? 'disabled' : ''} aria-label="Mark done">
       <div class="body clickable" data-action="open-task" data-id="${esc(t.id)}">${taskSummary(t)}</div>
     </div>`;
 }
@@ -6204,7 +6305,7 @@ function sortedBuckets() { return [...DB.buckets].sort((a, b) => a.order - b.ord
 const fmtSize = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : b >= 1024 ? `${Math.round(b / 1024)} KB` : `${b || 0} B`);
 // The standard mark for a file in any list: a picture shows a small preview over its icon (the icon stays if the picture
 // can't be shown); other files their icon. key/rec: the record it's on, to find it.
-const fileMark = (a, key, rec) => (isImage(a) && rec ? `<span class="file-mark">${fileIcon(a)}<img class="file-thumb" data-thumb="${key}:${esc(rec.id)}:${esc(a.id)}" alt=""></span>` : fileIcon(a));
+const fileMark = (a, key, rec) => (canPreview(a) && rec ? `<span class="file-mark">${fileIcon(a)}<img class="file-thumb" data-thumb="${key}:${esc(rec.id)}:${esc(a.id)}" alt=""></span>` : fileIcon(a));
 const fileIcon = (a) => ic(/^image\//.test(a.type) ? 'photo' : /pdf/.test(a.type) || /\.pdf$/i.test(a.name) ? 'file-type-pdf' : 'file-text');
 
 // The task panel's Islamic date (5 Dec): a switch under Due. On, the due date is set by its Islamic date (picked
@@ -6394,7 +6495,7 @@ const Camera = {
     if (!el) return;
     const b = (action, text, main = '') => `<button type="button" class="btn small ${main}" data-action="camera-${action}">${text}</button>`;
     el.innerHTML = this.shot ? b('retake', 'Retake') + b('use', 'Use', 'primary') + b('close', 'Cancel') : (this.stream ? b('take', 'Take', 'primary') : '') + b('close', 'Cancel');
-    el.querySelector('.primary')?.focus();
+    putCursor(el.querySelector('.primary'));
   },
   say(text) { const el = $('#camera .viewer-wait'); if (el) { el.textContent = text; el.hidden = !text; } },
   async start(id = '') {
@@ -6537,7 +6638,7 @@ function openTaskDrawer(id) {
   state.openTask = id;
   state.remPanel = false;
   renderDrawer();
-  if (!state.readOnly && !currentTask()?.title) $('#drawer .drawer-title')?.focus();
+  if (!state.readOnly && !currentTask()?.title) putCursor($('#drawer .drawer-title'), { typing: true });
 }
 // Back from the Reminders panel to the task, where it was scrolled to.
 function closeRemPanel() {
@@ -6581,7 +6682,15 @@ function openDonePrompt(t) {
         <button class="btn" data-done-ok>Done</button>
       </div>
     </form>`;
-  $('#modal [data-when="today"]').focus(); // Enter = done today
+  putCursor($('#modal [data-when="today"]')); // Enter = done today
+}
+// A phone that can edit as soon as it has read the latest: its first seconds.
+function startingUp() { return state.phone && !params.has('readonly') && OD.connected() && !OD.needsSignIn() && !OD.offline && !OD.error && (OD.reading || !OD.lastRead); }
+// Do this once Butler can change things: just opened on a phone, it's still reading the latest (up to 20 seconds).
+function whenEditable(go, n = 0) {
+  if (!state.readOnly) { go(); return; }
+  if (n < 40 && state.phone && (OD.reading || !OD.lastRead)) { setTimeout(() => whenEditable(go, n + 1), 500); return; }
+  toast('Butler can\'t change anything yet: sign in to OneDrive (and be online), then tick it');
 }
 function closeDonePrompt() { state.donePrompt = null; $('#modal').innerHTML = ''; }
 function finishDonePrompt(data) {
@@ -7512,11 +7621,10 @@ function assetKindTab(kind, who, list) {
     const detail = Assets.metal(a)
       ? `${a.kind === 'gold' ? `${esc(a.karat)}K, ` : ''}${Assets.noWeight(a) ? 'No weight yet' : esc(fmtWeight(a))}`
       : `${latest ? `${esc(a.currency || 'PKR')} ${esc(groupAmount(Math.round(latest.amount)))} on ${esc(fmtDate(latest.date))}` : 'No amount yet'}`;
-    const photo = firstPhoto(a);
     const note = String(a.notes || '').trim();
     return `
       <li class="item asset-row ${a.closed ? 'done' : ''}">
-        ${photo ? `<button type="button" class="thumb-btn" data-action="view-photo" data-key="assets" data-id="${esc(a.id)}" title="See its photos" aria-label="See the photos of ${esc(a.name)}"><img class="asset-thumb" data-thumb="assets:${esc(a.id)}" alt=""></button>` : `<span class="tl-mark">${ic(Assets.kind(a.kind).icon)}</span>`}
+        ${previewButton(a, 'assets') || `<span class="tl-mark">${ic(Assets.kind(a.kind).icon)}</span>`}
         <div class="body clickable" ${a.kind === 'vehicle' ? `data-vehicle-open="${esc(a.id)}"` : `data-action="open-asset" data-id="${esc(a.id)}"`}>
           <div class="title">${esc(a.name)}${Assets.zakatable(a) === !ZAKAT_SKIP.includes(a.kind) ? '' : ` <span class="pill">${Assets.zakatable(a) ? 'Zakatable' : 'Not zakatable'}</span>`}${a.kind === 'property' && Rentals.forProperty(a.id).length ? ' <span class="pill">Rented out</span>' : ''}${Assets.needsDetails(a) ? ` <span class="pill zk-left" data-needs-details title="${esc(Assets.detailsNote(a))}">${ic('pencil', 'sm')} Details to fill in</span>` : ''}</div>
           <div class="meta"><span>${detail}</span>${a.acquired ? `<span>Since ${esc(fmtDate(a.acquired))}</span>` : ''}${a.closed ? `<span>Closed ${esc(fmtDate(a.closed))}</span>` : ''}${(a.attachments || []).length ? `<span>${ic('paperclip', 'sm')}${a.attachments.length}</span>` : ''}</div>
@@ -9168,7 +9276,7 @@ function docRow(d) {
   const num = String(d.number || '').replace(/\s/g, '');
   return `
     <li class="item">
-      ${firstPhoto(d) ? `<button type="button" class="thumb-btn" data-action="view-photo" data-key="docs" data-id="${esc(d.id)}" title="See its pictures" aria-label="See the pictures of ${esc(d.name)}"><img class="asset-thumb" data-thumb="docs:${esc(d.id)}" alt=""></button>` : `<span class="tl-mark">${ic(Vault.cat(d.cat).icon)}</span>`}
+      ${previewButton(d, 'docs') || `<span class="tl-mark">${ic(Vault.cat(d.cat).icon)}</span>`}
       <div class="body clickable" data-action="open-doc" data-id="${esc(d.id)}">
         <div class="title">${esc(d.name)} ${whoBadges(d)}</div>
         <div class="meta">${d.type && d.type !== d.name ? `<span>${esc(d.type)}</span>` : ''}${num ? `<span>Ending ${esc(num.slice(-4))}</span>` : ''}${d.expires ? `<span>Expires ${esc(fmtDate(d.expires))}</span>` : ''}${linked.length ? `<span>${ic('link', 'sm')}${esc(linked.join(', '))}</span>` : ''}${(d.attachments || []).length ? `<span>${ic('paperclip', 'sm')}${d.attachments.length}</span>` : ''}</div>
@@ -9469,7 +9577,6 @@ document.addEventListener('focusin', (e) => { if (e.target.matches?.('[data-type
 // A tap on a box that already has the cursor (a pop-up puts it there without opening the list).
 document.addEventListener('click', (e) => { if (e.target.matches?.('[data-type-pick]') && Date.now() - TypePick.last > 500 && e.target.parentElement.querySelector('.type-menu').hidden) TypePick.show(e.target, true); });
 document.addEventListener('input', (e) => { if (e.target.matches?.('[data-type-pick]') && !TypePick.picking) TypePick.show(e.target, false); });
-function focusBox(el) { TypePick.picking = true; el?.focus(); TypePick.picking = false; }
 document.addEventListener('focusout', (e) => { if (e.target.matches?.('[data-type-pick]')) setTimeout(() => TypePick.hide(e.target), 150); });
 document.addEventListener('mousedown', (e) => { const o = e.target.closest?.('[data-type-opt]'); if (o) { e.preventDefault(); TypePick.choose(o.closest('.type-pick').querySelector('input'), o.dataset.typeOpt); } });
 document.addEventListener('click', (e) => { const o = e.target.closest?.('[data-type-opt]'); if (o) { e.stopPropagation(); e.preventDefault(); if (Date.now() - TypePick.last > 500) TypePick.choose(o.closest('.type-pick').querySelector('input'), o.dataset.typeOpt); } }, true);
@@ -9761,7 +9868,7 @@ function drawAssetForm() {
     e ? filesBlock(e, 'events') : '');
     const evForm = $('#modal form');
     if (evForm) { evForm.classList.add('ev-form'); evForm.dataset.evStart = `${v.date}T${v.time || '09:00'}`; }
-    if (!e) $('#modal input[name="title"]')?.focus();
+    if (!e) putCursor($('#modal input[name="title"]'));
     return;
   }
   if (f.type === 'rental') {
@@ -9791,7 +9898,7 @@ function drawAssetForm() {
       ${Whose.box('r', on)}
       <label class="field">Notes<textarea class="input" name="notes" rows="2">${esc(v.notes)}</textarea></label>`,
     r ? '<button type="button" class="btn danger edit-only" data-action="rental-delete" style="margin-right:auto">Delete</button>' : '', 'Save', ro, r ? rentalAfter(r) : ro ? '' : `<div class="value-history">${FilesUI.pending('The agreement', 'optional: a scan or photo, kept when you save')}</div>`, r ? { sheet: true, fold: true, top: rentalTop(r), side: rentLedger(r) } : {});
-    if (!r) $('#modal input[name="name"]')?.focus();
+    if (!r) putCursor($('#modal input[name="name"]'));
     return;
   }
   if (f.type === 'rent-paste') {
@@ -9801,7 +9908,7 @@ function drawAssetForm() {
       <p class="meta" style="margin:0">In Excel, select the rows (Month, Due, Received, Payment date, Balance, Comments), copy, and paste them here. The months you paste replace what's here for those months.</p>
       <label class="field">Pasted rows<textarea class="input" name="sheet" rows="8" data-rent-paste placeholder="Dec-20&#9;Rs1,30,000&#9;Rs1,30,000&#9;&#9;-&#9;Start of Contract"></textarea></label>
       <div class="meta rent-paste-preview" aria-live="polite">Nothing pasted yet.</div>`, '', 'Bring in');
-    $('#modal textarea')?.focus();
+    putCursor($('#modal textarea'));
     return;
   }
   if (f.type === 'rent-pay') {
@@ -9823,7 +9930,7 @@ function drawAssetForm() {
       <label class="field">Note<input class="input" name="note" maxlength="120"></label>`,
     '', 'Save', ro,
     pays.length ? `<div class="value-history"><div class="meta">Already recorded for ${esc(ymLabel(ym))}</div>${pays.map((p) => `<div class="vh-row"><span>${p.writeOff ? 'Written off' : esc(fmtDate(p.date))}</span><span>${rupees(p.amount)}${p.note ? ` <span class="meta">${esc(p.note)}</span>` : ''}</span><button type="button" class="icon-btn edit-only" data-action="rent-pay-remove" data-id="${esc(r.id)}" data-pay="${esc(p.id)}" aria-label="Remove">${ic('x', 'sm')}</button></div>`).join('')}</div>` : '');
-    $('#modal input[name="amount"]')?.focus();
+    putCursor($('#modal input[name="amount"]'));
     return;
   }
   if (f.type === 'rent-term') {
@@ -9854,7 +9961,7 @@ function drawAssetForm() {
         <label class="field grow">New rent<input class="input" ${amountAttrs(Rentals.suggest(r))} name="rent" required></label>
       </div>
       <label class="field">Note<input class="input" name="note" maxlength="120"></label>`, '', 'Renew');
-    $('#modal input[name="rent"]')?.focus();
+    putCursor($('#modal input[name="rent"]'));
     return;
   }
   if (f.type === 'utility') {
@@ -9882,7 +9989,7 @@ function drawAssetForm() {
       <label class="field">Notes<textarea class="input" name="notes" rows="2">${esc(v.notes)}</textarea></label>`,
     c ? '<button type="button" class="btn danger edit-only" data-action="utility-delete" style="margin-right:auto">Delete</button>' : '', 'Save', ro,
     c ? utilityMain(c) : '', c ? { sheet: true, fold: true, top: utilityTop(c), side: `<div class="value-history"><div class="meta">Bills</div>${billsTable(c)}</div>` } : {});
-    if (!c) $('#modal input[name="name"]')?.focus();
+    if (!c) putCursor($('#modal input[name="name"]'));
     return;
   }
   if (f.type === 'bill-paste') {
@@ -9892,7 +9999,7 @@ function drawAssetForm() {
       <p class="meta" style="margin:0">In Excel, select the rows (Month, Units, Bill, Net Meter Benefit; the columns after them can come too, Butler works them out), copy, and paste them here. The months you paste replace the bills here for those months.</p>
       <label class="field">Pasted rows<textarea class="input" name="sheet" rows="8" data-bill-paste placeholder="Aug-26&#9;345&#9;Rs21,461&#9;Rs12,156"></textarea></label>
       <div class="meta bill-paste-preview" aria-live="polite">Nothing pasted yet.</div>`, '', 'Bring in');
-    $('#modal textarea')?.focus();
+    putCursor($('#modal textarea'));
     return;
   }
   if (f.type === 'bill') {
@@ -9919,7 +10026,7 @@ function drawAssetForm() {
       b ? '<button type="button" class="btn danger edit-only" data-action="bill-delete" style="margin-right:auto">Delete</button>' : '', 'Save', ro,
       b ? FilesUI.block('The bill itself', Utilities.billFiles(b).map((d) => (d.attachments[0] ? FilesUI.row(d.attachments[0], 'docs', d, { plain: true }) : '')).join(''), FilesUI.adders('bill-files', { id: b.id })) : '');
       showBillParts($('#modal form[data-form="asset-bill"]'), c);
-      $('#modal input[name="amount"]')?.focus();
+      putCursor($('#modal input[name="amount"]'));
       return;
     }
     $('#modal').innerHTML = box(b ? `${c.name}: ${b.period}` : `What did the ${c.type.toLowerCase()} bill come to?`, `
@@ -9943,7 +10050,7 @@ function drawAssetForm() {
     b ? '<button type="button" class="btn danger edit-only" data-action="bill-delete" style="margin-right:auto">Delete</button>' : '', 'Save', ro,
     b ? FilesUI.block('The bill itself', Utilities.billFiles(b).map((d) => (d.attachments[0] ? FilesUI.row(d.attachments[0], 'docs', d, { plain: true }) : '')).join(''), FilesUI.adders('bill-files', { id: b.id })) : '');
     showBillParts($('#modal form[data-form="asset-bill"]'), c);
-    $('#modal input[name="amount"]')?.focus();
+    putCursor($('#modal input[name="amount"]'));
     return;
   }
   if (f.type === 'doc') {
@@ -9981,7 +10088,7 @@ function drawAssetForm() {
     `${linkedNow.length ? `<div class="value-history"><div class="meta">Assets</div>${linkedNow.map((a) => `<div class="vh-row"><button type="button" class="link-btn" data-action="open-asset" data-id="${esc(a.id)}">${ic(Assets.kind(a.kind).icon, 'sm')} ${esc(a.name)}</button><span></span><span></span></div>`).join('')}</div>` : ''}${filesBlock(d, 'docs')}`);
     docLinksSync($('#modal form'));
     idSync($('#modal form'));
-    $('#modal input[name="name"]')?.focus();
+    putCursor($('#modal input[name="name"]'));
     return;
   }
   if (f.type === 'upkeep') { // one log entry: add, change, photos; Back returns to its asset
@@ -10014,7 +10121,7 @@ function drawAssetForm() {
       ${e ? '' : FilesUI.pending('Photos and bill', 'optional; saved with it')}`,
     `${inStore ? (e && Number(e.qty) > 0 ? `<button type="button" class="btn edit-only" data-action="asset-form" data-form-type="store-use" data-id="${esc(e.id)}" style="margin-right:auto">Use on a car</button>` : '<span style="margin-right:auto"></span>') : '<span style="margin-right:auto"></span>'}${e ? '<button type="button" class="btn danger edit-only" data-action="upkeep-delete">Delete</button>' : ''}`, 'Save', ro,
     e ? filesBlock(e, 'upkeep') : '');
-    focusBox($('#modal [name="what"]'));
+    putCursor($('#modal [name="what"]'));
     return;
   }
   if (f.type === 'store-use') { // some of a store item, used on a car
@@ -10047,7 +10154,7 @@ function drawAssetForm() {
       <p class="meta" style="margin:0">${car ? 'Whichever comes first. ' : ''}Its task is due when the time${car ? ' or the distance' : ''} runs out; logging "${esc(p ? p.item : 'the job')}" in the upkeep (or ticking the task) starts the next round. A log entry counts when its item has the same name.</p>
       ${p ? '' : `<label class="field">Last done (optional)<input class="input" type="date" name="since" value=""></label>`}`,
     `<span style="margin-right:auto"></span>${p ? '<button type="button" class="btn danger edit-only" data-action="plan-delete">Take off the plan</button>' : ''}`);
-    focusBox($('#modal [name="what"]'));
+    putCursor($('#modal [name="what"]'));
     return;
   }
   if (f.type === 'reading') { // a vehicle's odometer reading on a day
@@ -10059,7 +10166,7 @@ function drawAssetForm() {
         <label class="field">On<input class="input" type="date" name="date" value="${todayISO()}" required></label>
         <label class="field">Km<input class="input" ${amountAttrs('')} name="km" required></label>
       </div>`, `<span style="margin-right:auto"></span>`);
-    $('#modal [name="km"]')?.focus();
+    putCursor($('#modal [name="km"]'));
     return;
   }
   if (f.type === 'hijri') { // (11 Dec) the moon sightings, from the Islamic date at the top left (and the 29th's question)
@@ -10075,7 +10182,7 @@ function drawAssetForm() {
           ${r.options.map((o) => `<label class="check-line moon-opt"><input type="radio" name="moon-${r.year}-${r.month}" value="${esc(o.start)}" data-moon="${r.year}-${r.month}" ${r.known && o.start === r.start ? 'checked' : ''} ${ro ? 'disabled' : ''}>
             <span><b>${esc(o.label)}</b><span class="moon-when">moon on the evening of ${esc(fmtDay(o.eve))}, began ${esc(fmtDay(o.start))}${o.note ? ` (${esc(o.note)})` : ''}</span></span></label>`).join('')}
         </fieldset>`).join('')}</div>`, '', '');
-    ($('#modal .moon-row.asked input') || $('#modal input:checked') || $('#modal input[type="radio"]'))?.focus();
+    putCursor($('#modal .moon-row.asked input') || $('#modal input:checked') || $('#modal input[type="radio"]'));
     return;
   }
   if (f.type === 'share') { // the Android app: files or words shared to Butler from another app (Native.received)
@@ -10102,11 +10209,11 @@ function drawAssetForm() {
         ${texts.length ? `<p class="meta" style="margin:0">${files.length ? 'The files go there; the words go in its notes (a Vault folder keeps only the files).' : 'What was shared is added to its notes or text.'}</p>` : ''}
       </div>` : ''}`,
     '', to === 'new' ? 'Add task' : to === 'note' ? 'Add note' : 'Add', ro);
-    if (to === 'new' && !ro) $('#modal input[name="title"]')?.focus();
-    if (to === 'pick') $('#modal [data-share-q]')?.focus();
+    if (to === 'new' && !ro) putCursor($('#modal input[name="title"]'));
+    if (to === 'pick') putCursor($('#modal [data-share-q]'));
     return;
   }
-  if (f.type.startsWith('zakat-')) { $('#modal').innerHTML = zakatForm(f, box); zpayLive($('#modal form'));$('#modal input:not([type=hidden]):not([disabled]), #modal select')?.focus(); return; }
+  if (f.type.startsWith('zakat-')) { $('#modal').innerHTML = zakatForm(f, box); zpayLive($('#modal form'));putCursor($('#modal input:not([type=hidden]):not([disabled]), #modal select')); return; }
   if (f.type === 'asset') {
     const a = f.id ? DB.assets.find((x) => x.id === f.id) : null;
     const kind = a ? a.kind : f.kind || 'cash';
@@ -10177,7 +10284,7 @@ function drawAssetForm() {
       </div>`, editing ? `<button type="button" class="btn danger edit-only" data-action="delete-rates" data-id="${esc(editing.id)}" style="margin-right:auto">Delete</button>` : '');
   }
   $('#modal').innerHTML = html;
-  $('#modal input:not([type=hidden]), #modal select')?.focus();
+  putCursor($('#modal input:not([type=hidden]), #modal select'));
 }
 
 // The zakat pop-ups. zakat-make: whose and which year, then a draft. zakat-record: a draft to check (each change is
@@ -10602,7 +10709,7 @@ const TimeWheel = {
       else if (/^\d$/.test(e.key)) { e.preventDefault(); this.typed(e.key); }
       else if (/^[ap]$/i.test(e.key)) { e.preventDefault(); this.pick(this.col('ap'), e.key.toLowerCase() === 'a' ? 'am' : 'pm', true); }
     });
-    el.querySelector('.tw-col').focus();
+    putCursor(el.querySelector('.tw-col'));
   },
   col(k) { return this.el.querySelector(`[data-col="${k}"]`); },
   items(c) { return c.twItems || (c.twItems = [...c.querySelectorAll('.tw-item')]); },
@@ -10838,7 +10945,7 @@ const TimeWheel = {
     if (n !== null) this.pick(c, String(n), true, false);
     if (s.length === 2 || (n !== null && n * 10 > (c.dataset.col === 'h' ? 12 : 59))) {
       this.buf = null;
-      this.col(c.dataset.col === 'h' ? 'm' : 'ap').focus();
+      putCursor(this.col(c.dataset.col === 'h' ? 'm' : 'ap'));
     }
   },
   // The middle number tapped: a box with the number keys over it; Enter or leaving it takes the number if it fits.
@@ -10857,10 +10964,10 @@ const TimeWheel = {
     };
     box.addEventListener('keydown', (e) => {
       e.stopPropagation();
-      if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); done(e.key === 'Enter'); c.focus(); }
+      if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); done(e.key === 'Enter'); putCursor(c); }
     });
     box.addEventListener('blur', () => done(true));
-    box.focus();
+    putCursor(box, { typing: true });
   },
   // The HH:mm the wheels show (a number still being typed counts).
   value() {
@@ -10883,7 +10990,7 @@ const TimeWheel = {
     this.el = null;
     el.querySelectorAll('.tw-col').forEach((c) => clearTimeout(c.twTimer));
     el.remove();
-    this.btn?.focus();
+    putCursor(this.btn);
   },
 };
 
@@ -10977,14 +11084,14 @@ const RingMenu = {
     });
     el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.close(); } });
     setTimeout(() => { this.outside = (e) => { if (this.el && !this.el.contains(e.target)) this.close(); }; document.addEventListener('pointerdown', this.outside, true); }, 0);
-    (el.querySelector('.ring-opt.on') || el.querySelector('.ring-opt'))?.focus();
+    putCursor(el.querySelector('.ring-opt.on') || el.querySelector('.ring-opt'));
   },
   close() {
     if (!this.el) return;
     this.el.remove();
     this.el = null;
     if (this.outside) document.removeEventListener('pointerdown', this.outside, true);
-    this.btn?.focus();
+    putCursor(this.btn);
   },
 };
 window.RingMenu = RingMenu;
@@ -12038,6 +12145,49 @@ const Native = {
       buckets: [...DB.buckets].sort((a, b) => a.order - b.order).map((b) => ({ id: b.id, name: b.name })),
     });
   },
+  // (24 Dec, shell 15) Ticked outside Butler: Complete on an alarm, or a widget's circle. Android writes the tick down the
+  // moment it's pressed. While Butler is open it takes them and ticks them itself (takeTicks: Android then leaves them
+  // alone, so a repeating task never gets two next copies); while Butler's hidden page is at it, they're only shown as
+  // done (waiting: hiddenTask leaves them out), until that has saved and the latest has been read.
+  TICKS: 15,
+  waiting: new Set(),
+  ticksBusy: false,
+  async ticks() {
+    if (!this.on || this.shell < this.TICKS || HIDDEN || this.ticksBusy) return;
+    const W = this.plug('ButlerWidgets');
+    if (!W || !W.ticks) return;
+    this.ticksBusy = true;
+    let read = false;
+    try {
+      let r = await W.ticks();
+      let ids = r.ids || [];
+      if (ids.length && !r.running && OD.canEdit() && !OD.reading) {
+        const got = (await W.takeTicks()).ids || [];
+        if (got.length) this.tickHere(got);
+        r = await W.ticks();
+        ids = r.ids || [];
+      }
+      read = (r.doneAt || 0) > (OD.lastRead || 0);
+      const now = new Set([...ids, ...(read ? r.done || [] : [])]);
+      const same = now.size === this.waiting.size && [...now].every((x) => this.waiting.has(x));
+      this.waiting = now;
+      if (!same) { render(); renderDrawer(); }
+    } catch { /* asked again next time */ } finally { this.ticksBusy = false; }
+    clearTimeout(this.ticksTimer);
+    if (read && !document.hidden) OD.openWhenFree();
+    if (this.waiting.size) this.ticksTimer = setTimeout(() => this.ticks(), 3000);
+  },
+  tickHere(ids) {
+    const r = Hidden.tickAll(ids);
+    if (r.done.length) {
+      changed('tasks');
+      toast(`Ticked: ${r.done.map((id) => fullTitle(DB.tasks.find((t) => t.id === id) || { title: '' })).filter(Boolean).join(', ')}`);
+    }
+    render();
+    renderDrawer();
+    const t = r.asks.length && DB.tasks.find((x) => x.id === r.asks[0]);
+    if (t) openDonePrompt(t);
+  },
   widgetsSent: '',
   async widgets() {
     if (!this.on || this.shell < 5) return;
@@ -12058,14 +12208,7 @@ const Native = {
       setView('tasks');
       openTaskDrawer(tt.id);
       // just opened: the latest is still being read (up to 20 seconds) before anything can change
-      const go = (n = 0) => {
-        const t = DB.tasks.find((x) => x.id === tick);
-        if (!t || t.done) return;
-        if (!state.readOnly) { openDonePrompt(t); return; }
-        if (n < 40 && state.phone && (OD.reading || !OD.lastRead)) { setTimeout(() => go(n + 1), 500); return; }
-        toast('Butler can\'t change anything yet: sign in to OneDrive (and be online), then tick it');
-      };
-      go();
+      whenEditable(() => { const t = DB.tasks.find((x) => x.id === tick); if (t && !t.done) openDonePrompt(t); });
       return;
     }
     // the calendar widget: a day opens it in the Calendar; + adds an event (today)
@@ -12176,6 +12319,10 @@ const Native = {
     if (this.on && this.shell >= 4) { // Share › Butler (a share waiting from before Butler started is handed over now)
       try { this.plug('CapacitorShareTarget').addListener('shareReceived', (e) => this.received(e)); } catch { /* no share plugin */ }
     }
+    if (this.on && this.shell >= this.TICKS) { // ticks pressed on an alarm or a widget: Android says there's news
+      try { this.plug('ButlerWidgets').addListener('ticks', () => this.ticks()); } catch { /* asked on opening anyway */ }
+      this.ticks();
+    }
     const LN = this.plugin();
     if (!this.on || !LN) return;
     this.channel(LN).catch(() => {});
@@ -12219,20 +12366,31 @@ const Hidden = {
   // that asks something when ticked (tickAsks) never comes here: the widget opens Butler for it.
   ticks: (params.get('tick') || '').split(',').filter(Boolean),
   writes: false, // while ticking, the phone's save bookkeeping is kept (device.set), so a save that fails is done by the app
+  // Tick each as done today, with the app's own code. asks: ones that ask something when ticked, left as they are.
+  tickAll(ids) {
+    const done = [];
+    const asks = [];
+    const now = new Date();
+    for (const id of ids) {
+      const t = DB.tasks.find((x) => x.id === id);
+      if (!t || t.done) { done.push(id); continue; } // already done (or gone): nothing to do, the row goes
+      if (tickAsks(t)) { asks.push(id); continue; }
+      Series.tick(t, now, true);
+      if (ButlerTasks.is(t)) { zakatTasks(); vaultTasks(); upkeepTasks(); rentalTasks(); }
+      done.push(id);
+    }
+    return { done, asks };
+  },
   async tick(B) {
     const done = [];
     const failed = [];
-    if (!OD.canEdit()) failed.push(...this.ticks);
-    else {
-      const now = new Date();
-      for (const id of this.ticks) {
-        const t = DB.tasks.find((x) => x.id === id);
-        if (!t || t.done) { done.push(id); continue; } // already done (or gone): nothing to do, the row goes
-        if (tickAsks(t)) { failed.push(id); continue; }
-        Series.tick(t, now, true);
-        if (ButlerTasks.is(t)) { zakatTasks(); vaultTasks(); upkeepTasks(); rentalTasks(); }
-        done.push(id);
-      }
+    if (!OD.canEdit()) { // no connection just now, or OneDrive didn't answer: not said to have failed, so Android tries again
+      if (OD.connected() && !OD.needsSignIn() && !params.has('readonly') && (OD.offline || OD.error)) return;
+      failed.push(...this.ticks);
+    } else {
+      const r = this.tickAll(this.ticks);
+      done.push(...r.done);
+      failed.push(...r.asks);
       if (done.length) {
         changed('tasks');
         clearTimeout(OD.saveTimer);
@@ -12306,7 +12464,7 @@ const QuickPop = {
     form.addEventListener('submit', (e) => { e.preventDefault(); e.stopPropagation(); this.add(form); });
     this.ready = (async () => { try { if (OD.connected() && !OD.needsSignIn()) await OD.open(); } catch { /* said below */ } })();
     this.ready.then(() => this.status(form));
-    form.elements.title.focus();
+    putCursor(form.elements.title, { typing: true });
     if (Hidden.quick === 'voice' && Voice.can()) Voice.into(form, box.querySelector('[data-qp="mic"]'));
   },
   kind(form, k) {
@@ -12314,7 +12472,7 @@ const QuickPop = {
     form.querySelectorAll('[data-qp-kind]').forEach((b) => { b.classList.toggle('active', b.dataset.qpKind === k); b.setAttribute('aria-selected', String(b.dataset.qpKind === k)); });
     form.elements.title.placeholder = this.KINDS[k][1];
     updateQuickPreview(form);
-    form.elements.title.focus();
+    putCursor(form.elements.title, { typing: true });
   },
   // What stops it adding, in words ('' when it can).
   problem() {
@@ -12333,7 +12491,7 @@ const QuickPop = {
   async add(form) {
     if (this.busy) return;
     const pl = QuickKind.plan(form.elements.title.value, new Date(), form.dataset.kind);
-    if (!pl || !pl.p.title) { form.elements.title.focus(); return; }
+    if (!pl || !pl.p.title) { putCursor(form.elements.title, { typing: true }); return; }
     this.busy = true;
     this.status(form, 'Adding…');
     await this.ready;
@@ -12554,7 +12712,11 @@ const OD = Object.assign(Object.create(MS), {
     render();
     if (copies && copies.length && this.canEdit()) await this.tidyCopies(copies);
     else if (device.get('odUnsaved', false)) this.save();
+    Native.ticks(); // one pressed on an alarm or widget meanwhile
   },
+  // A phone's date or time picker hides the page for a moment; reading then would redraw the box being picked and
+  // lose the pick. So while a box has focus, read once none has (the pick has gone through by then).
+  openWhenFree() { clearTimeout(this.freeTimer); if (document.querySelector('input:focus, textarea:focus, select:focus')) this.freeTimer = setTimeout(() => this.openWhenFree(), 500); else this.open(); },
   // The data file lives in Apps › PA App › Data; a phone whose file is still loose in Apps › PA App (from before the
   // Data folder) finds it there. f: the data file; copies: OneDrive's conflict copies beside it
   // ("pa-app-data-LAPTOP.json", made when the laptop and phone saved within the same few seconds).
@@ -12721,6 +12883,13 @@ const OD = Object.assign(Object.create(MS), {
       } catch { return; }
     }
   },
+  // OneDrive's own small picture of a file (a PDF's first page), or null when it has none.
+  async thumb(path) {
+    try {
+      const t = (await this.graph('GET', `${this.filePath(path)}/thumbnails`))?.value?.[0];
+      return (t && (t.large || t.medium || t.small))?.url || null;
+    } catch { return null; }
+  },
   canRead() { return state.phone && this.connected() && !this.needsSignIn() && !this.offline; },
   // w: a tab opened at the tap (a phone blocks one opened after waiting for OneDrive).
   async openFile(att, w) {
@@ -12837,7 +13006,7 @@ function newNote() {
   state.noteQuery = '';
   changed('notes');
   render();
-  $('[data-input="note-title"]')?.focus();
+  putCursor($('[data-input="note-title"]'), { typing: true });
 }
 
 function exportData() {
@@ -13472,6 +13641,11 @@ document.addEventListener('click', (e) => {
   if (!btn) return;
   const action = btn.dataset.action;
   const id = btn.dataset.id;
+  if (action === 'toggle-task' && state.readOnly && startingUp()) { // still reading the latest: ticked once it has
+    e.preventDefault();
+    toast('Reading the latest first…');
+    return whenEditable(() => { const t = DB.tasks.find((x) => x.id === id); if (t && !t.done) openDonePrompt(t); });
+  }
   if (state.readOnly && EDIT_ACTIONS.has(action)) { e.preventDefault(); return toast('Read-only on this device'); }
   switch (action) {
     case 'toggle-task': {
@@ -13576,7 +13750,7 @@ document.addEventListener('click', (e) => {
     case 'board-add':
       state.boardAdd = btn.dataset.bucket;
       render();
-      $(`#main form[data-key="col-${CSS.escape(state.boardAdd)}"] [name="title"]`)?.focus();
+      putCursor($(`#main form[data-key="col-${CSS.escape(state.boardAdd)}"] [name="title"]`), { typing: true });
       break;
     case 'board-add-cancel': state.boardAdd = null; render(); break;
     case 'ics-all': case 'ics-none': $$('#modal .ics-list input[type="checkbox"]').forEach((x) => { x.checked = action === 'ics-all'; }); break;
@@ -13586,7 +13760,7 @@ document.addEventListener('click', (e) => {
       const allDay = btn.dataset.kind === 'allday';
       const raw = form.elements[allDay ? 'adN' : 'alN'].value;
       const n = Math.round(Number(raw));
-      if (String(raw).trim() === '' || !(allDay ? n >= 0 : n > 0)) { form.elements[allDay ? 'adN' : 'alN'].focus(); break; }
+      if (String(raw).trim() === '' || !(allDay ? n >= 0 : n > 0)) { putCursor(form.elements[allDay ? 'adN' : 'alN'], { typing: true }); break; }
       const m = allDay ? Events.allDayMin(n, form.elements.adT.value || '09:00') : n * (Number(form.elements.alUnit.value) || 1);
       const name = allDay ? `am-${m}` : `al-${m}`;
       if (!form.elements[name]) btn.closest('.ev-custom').insertAdjacentHTML('beforebegin', `<div class="ev-pick-row"><label class="ev-pick"><input type="checkbox" name="${name}"> ${esc(Events.alertText({ min: m }, allDay))}</label>${alarmTog(allDay ? `alam-${m}` : `alm-${m}`, false)}</div>`);
@@ -13633,7 +13807,7 @@ document.addEventListener('click', (e) => {
       const form = btn.closest('form');
       form.dataset.raw = form.dataset.raw === '1' ? '' : '1';
       updateQuickPreview(form);
-      form.elements.title.focus();
+      putCursor(form.elements.title, { typing: true });
       break;
     }
     case 'qa-mic': Voice.into(btn.closest('form'), btn); break;
@@ -13654,7 +13828,7 @@ document.addEventListener('click', (e) => {
       break;
     case 'qa-pick': {
       const input = btn.parentElement.querySelector('.qa-native');
-      try { input.showPicker(); } catch { input.focus(); input.click(); }
+      try { input.showPicker(); } catch { putCursor(input, { typing: true }); input.click(); }
       break;
     }
     case 'at-folder': AT.pickFolder(); break;
@@ -13799,7 +13973,7 @@ document.addEventListener('click', (e) => {
       const n = rows.length;
       const cars = (c.cars || []).map((id) => DB.assets.find((a) => a.id === id)).filter(Boolean);
       rows[rows.length - 1].insertAdjacentHTML('afterend', billNewRow(cars, n));
-      box.querySelector(`[name="bu-new-${n}-item"]`)?.focus();
+      putCursor(box.querySelector(`[name="bu-new-${n}-item"]`));
       break;
     }
     case 'bill-delete': {
@@ -13848,7 +14022,7 @@ document.addEventListener('click', (e) => {
     case 'more': state.moreOpen = !state.moreOpen; renderMore(); break;
     case 'open-zakat': openAssetForm('zakat-record', { id }); break;
     case 'hijri-today': openAssetForm('hijri'); break;
-    case 'musing-new': { const m = Musings.add(); Musings.was = ''; Musings.auto.clear(); changed('musings'); state.musing = m.id; state.musingEdit = true; setView('musings'); $('#main [data-musing-field="title"]')?.focus(); break; }
+    case 'musing-new': { const m = Musings.add(); Musings.was = ''; Musings.auto.clear(); changed('musings'); state.musing = m.id; state.musingEdit = true; setView('musings'); putCursor($('#main [data-musing-field="title"]'), { typing: true }); break; }
     case 'musing-open': state.musing = id; state.musingEdit = false; setView('musings'); break;
     case 'musing-close': state.musing = null; state.musingEdit = false; render(); break;
     case 'musing-edit': state.musingEdit = true; Musings.was = Musings.get(state.musing)?.title || ''; Musings.auto.clear(); render(); break;
@@ -14004,7 +14178,7 @@ document.addEventListener('click', (e) => {
       if (!form) break;
       eventSummaries(form);
       $$('[data-ev-panel]', form).forEach((p) => { p.hidden = p.dataset.evPanel !== btn.dataset.panel; });
-      form.querySelector(`[data-ev-panel="${btn.dataset.panel}"] input, [data-ev-panel="${btn.dataset.panel}"] button`)?.focus();
+      putCursor(form.querySelector(`[data-ev-panel="${btn.dataset.panel}"] input, [data-ev-panel="${btn.dataset.panel}"] button`));
       break;
     }
     case 'cal-prev': state.calMonth = new Date(state.calMonth.getFullYear(), state.calMonth.getMonth() - 1, 1); render(); break;
@@ -14118,7 +14292,7 @@ document.addEventListener('submit', (e) => {
     const key = form.dataset.key;
     render();
     const again = $(`#main form[data-key="${CSS.escape(key)}"] [name="title"]`);
-    if (again) again.focus(); // ready for the next one
+    putCursor(again, { typing: true }); // ready for the next one
     return;
   }
   if (kind === 'add-task') addTask(data);
@@ -14128,10 +14302,10 @@ document.addEventListener('submit', (e) => {
   else if (kind === 'add-person') People.add(data.title);
   else if (kind === 'add-label') addLabel(data.title, data.color, inDrawer ? currentTask() : null);
   render();
-  if (inDrawer) { renderDrawer(); $(`#drawer [data-form="${kind}"] [name="title"]`)?.focus(); }
+  if (inDrawer) { renderDrawer(); putCursor($(`#drawer [data-form="${kind}"] [name="title"]`), { typing: true }); }
   else {
     const where = form.dataset.bucket != null ? `[data-bucket="${CSS.escape(form.dataset.bucket)}"]` : '';
-    $(`#main [data-form="${kind}"]${where} [name="title"]`)?.focus();
+    putCursor($(`#main [data-form="${kind}"]${where} [name="title"]`), { typing: true });
   }
 });
 
@@ -14206,8 +14380,8 @@ function stepBack(from = null) {
   if (RingMenu.isOpen()) { RingMenu.close(); return true; }
   if (Camera.on()) { Camera.close(); return true; }
   if (Viewer.on()) { Viewer.close(); return true; } // the photo first, then the pop-up under it
-  if (ActMenu.isOpen()) { ActMenu.close(); $('.act-toggle')?.focus(); return true; }
-  if (state.bellOpen) { Bell.close(); $('.bell-btn')?.focus(); return true; }
+  if (ActMenu.isOpen()) { ActMenu.close(); putCursor($('.act-toggle')); return true; }
+  if (state.bellOpen) { Bell.close(); putCursor($('.bell-btn')); return true; }
   if (asking) { answerAsk(false); return true; }
   if (state.donePrompt) { closeDonePrompt(); render(); renderDrawer(); return true; } // the task stays not done
   if (state.openTask && state.assetForm) { closeTaskDrawer(); return true; } // the task panel over a pop-up: it first
@@ -14245,9 +14419,9 @@ function shortcut(e) {
   if (TAB_KEYS.includes(k)) { const t = pageTabs()[TAB_KEYS.indexOf(k)]; if (!t) return false; t.click(); return true; }
   if (e.key === '/') { // search: the sidebar box on the laptop, the Search page's on the phone
     const side = $('#side-search');
-    if (side && !state.phone && getComputedStyle(side.parentElement).display !== 'none') { side.focus(); side.select(); return true; }
+    if (side && !state.phone && getComputedStyle(side.parentElement).display !== 'none') { putCursor(side, { typing: true }); side.select(); return true; }
     setView('search');
-    $('#main [data-input="global-search"]')?.focus();
+    putCursor($('#main [data-input="global-search"]'), { typing: true });
     return true;
   }
   if (e.key === '?') { toast('Shortcuts: 1 My Day, 2 Tasks, 3 Calendar, 4 Notes, 5 Assets, 6 Utilities, 7 Musings, 8 Zakat, 9 Vault, 0 Data, N Notifications (the bell), M the ⋮ menu, B the Bin. Q W E R T…: this screen\'s buttons in order. A S D F G…: its tabs in order. /: search. Esc: close, or back to the screen above. Ctrl+Z: undo the last change.'); return true; }
@@ -14340,7 +14514,7 @@ function musingFormat(kind) {
     caret = b + mark.length;
   }
   ta.value = text;
-  ta.focus();
+  putCursor(ta, { typing: true });
   try { ta.setSelectionRange(caret, caret); } catch { /* not shown */ }
   ta.dispatchEvent(new Event('input', { bubbles: true }));
 }
@@ -14507,14 +14681,14 @@ document.addEventListener('input', (e) => {
     const pos = e.target.selectionStart;
     render();
     const input = $('[data-input="note-search"]');
-    input.focus();
+    putCursor(input, { typing: true });
     input.setSelectionRange(pos, pos);
     return;
   }
   if (kind === 'global-search') { // typing in either search box: the Search page, its results redrawn (the box keeps its place)
     state.search = e.target.value;
     for (const box of $$('[data-input="global-search"]')) if (box !== e.target) box.value = state.search;
-    if (state.view !== 'search') { setView('search'); if (e.target.id === 'side-search') e.target.focus(); }
+    if (state.view !== 'search') { setView('search'); if (e.target.id === 'side-search') putCursor(e.target, { typing: true }); }
     else $('#search-results').innerHTML = searchResults(state.search);
     return;
   }
@@ -14844,10 +15018,7 @@ else {
   else if (state.phone) {
     // Signed in to OneDrive: read the latest on opening, and again on coming back to it (at most once a minute).
     OD.open();
-    // A phone's date or time picker hides the page for a moment; reading then would redraw the box being picked and
-    // lose the pick. So while a box has focus, read once none has (the pick has gone through by then).
-    const readWhenFree = () => (document.querySelector('input:focus, textarea:focus, select:focus') ? setTimeout(readWhenFree, 500) : OD.open());
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - OD.lastRead > 60000) readWhenFree(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) return; Native.ticks(); if (Date.now() - OD.lastRead > 60000) OD.openWhenFree(); });
     addEventListener('offline', () => { OD.offline = true; OD.refreshMode(); });
     addEventListener('online', () => OD.open()); // back: read the latest (an unsaved change is merged in and saved)
   }

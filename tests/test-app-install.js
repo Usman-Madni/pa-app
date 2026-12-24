@@ -16,7 +16,7 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
   const sw = read('sw.js');
   const core = JSON.parse(sw.match(/const CORE = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
   check(core.every((f) => fs.existsSync(path.join(ROOT, decodeURIComponent(f)))), 'the offline copy keeps files that exist');
-  check(/if \(!own && !font\) return;/.test(sw) && /if \(own && url\.search\) return;/.test(sw) && !/graph\.microsoft|login\.microsoft|gold-api|er-api/.test(sw), 'outside services and sign-in answers always go to the network (never from the copy)');
+  check(/if \(!own && !font\) return;/.test(sw) && /if \(own && url\.search && !hidden\) return;/.test(sw) && !/graph\.microsoft|login\.microsoft|gold-api|er-api/.test(sw), 'outside services and sign-in answers always go to the network (never from the copy)');
   // --- Opening from the copy (24 Dec): sw.js run against a pretend browser ---
   const vm = require('vm');
   const start = (host, search = '') => {
@@ -57,6 +57,7 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
   site.net.down = true;
   check((await site.get('PA%20App.html')) === 'v2', 'no connection: the copy');
   check((await site.get('index.html?code=x')) === null && (await site.get('PA%20App.html?code=x')) === null, 'a sign-in answer never comes from the copy');
+  check((await site.get('PA%20App.html?widgets&tick=a')) === 'v2' && (await site.get('PA%20App.html?readonly&widgets')) === 'v2', 'Butler\'s page with no screen (a tick, the widgets) opens from the copy too');
   const here = start('localhost');
   await here.get('PA%20App.html');
   here.net.page = 'v2';

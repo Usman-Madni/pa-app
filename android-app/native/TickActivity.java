@@ -3,6 +3,9 @@
 // task while Butler is on screen, opens Butler to tick it there (open?tick=…). Any other is noted as being ticked
 // (its row shows a filled tick) and handed to Butler's hidden page (HiddenTick), which ticks it with Butler's
 // own code and saves it. Nothing here decides anything about the task itself.
+// (24 Dec, version 15) note() is the one way a tick is written down, also for Complete on an alarm: kept first, so it
+// can't be lost, then shown (the widgets), then handed over: to Butler if it's open (it takes them, WidgetsPlugin), else
+// to the hidden page.
 package app.butler.home;
 
 import android.app.Activity;
@@ -17,6 +20,7 @@ import android.os.Bundle;
 
 public class TickActivity extends Activity {
     static final String CHANNEL = "butler_widget";
+    static final String ALARM = "alarm"; // opened by an alarm's Complete: the alarm stops
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -24,15 +28,22 @@ public class TickActivity extends Activity {
         Uri u = getIntent() == null ? null : getIntent().getData();
         String id = u == null ? null : u.getQueryParameter("id");
         if (id != null && !id.isEmpty()) {
-            if ("1".equals(u.getQueryParameter("ask")) || MainActivity.onScreen) openButler(this, id);
-            else {
-                Widgets.addTick(this, id, getIntent().getStringExtra("title"));
-                Widgets.refreshAll(this);
-                HiddenTick.schedule(this);
+            if (getIntent().getBooleanExtra(ALARM, false)) {
+                try { startService(new Intent(this, AlarmService.class).setAction(AlarmService.STOP)); } catch (Exception e) { /* stopped already */ }
             }
+            if ("1".equals(u.getQueryParameter("ask")) || MainActivity.onScreen) openButler(this, id);
+            else note(this, id, getIntent().getStringExtra("title"));
         }
         finish();
         overridePendingTransition(0, 0);
+    }
+
+    static void note(Context c, String id, String title) {
+        if (id == null || id.isEmpty()) return;
+        Widgets.addTick(c, id, title);
+        Widgets.refreshAll(c);
+        if (MainActivity.onScreen) { WidgetsPlugin.tell(); HiddenTick.later(c, 20000); } // Butler takes it; if it can't, the hidden page
+        else HiddenTick.schedule(c);
     }
 
     static void openButler(Context c, String id) {

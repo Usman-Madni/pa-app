@@ -84,6 +84,15 @@ public final class Widgets {
         prefs(c).edit().putString("ticks", t.toString()).commit();
     }
 
+    // (Version 15) The last ones Butler's hidden page ticked, and when (Butler shows them done until it has read that),
+    // and how often the page has been tried without an answer.
+    static void ticked(Context c, java.util.List<String> ids) {
+        if (ids.isEmpty()) return;
+        prefs(c).edit().putString("tickedIds", new JSONArray(ids).toString()).putLong("tickedAt", System.currentTimeMillis()).commit();
+    }
+    static int tickTries(Context c) { return prefs(c).getInt("tickTries", 0); }
+    static void setTickTries(Context c, int n) { prefs(c).edit().putInt("tickTries", n).commit(); }
+
     static JSONObject data(Context c) {
         try { return new JSONObject(prefs(c).getString("data", "{}")); } catch (Exception e) { return new JSONObject(); }
     }

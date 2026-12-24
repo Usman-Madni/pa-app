@@ -279,6 +279,6 @@ const local = (ms) => { const d = new Date(ms); const p = (x) => String(x).padSt
   // (21 Dec) In use: the full screen over the app in use only with "Appear on top", and as this phone chose
   check(/static boolean opensFull/.test(svc) && /isKeyguardLocked\(\)/.test(svc) && /Settings\.canDrawOverlays\(c\)/.test(svc) && /optString\("inUse", "all"\)/.test(svc) && /"long"\.equals\(mode\) && "short"\.equals\(Ring\.kindOf\(x\)\)/.test(svc) && /if \(opensFull\(this, ringing\)\)/.test(svc), 'in use: all, long only or a pop-up, and only with Appear on top; locked or dark always full screen');
   check(/public void overlay\(/.test(plugin) && /ACTION_MANAGE_OVERLAY_PERMISSION/.test(plugin) && /SYSTEM_ALERT_WINDOW/.test(fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'android.yml'), 'utf8')), 'the plugin asks about Appear on top and opens its page; the app asks for it');
-  check(Number((rd('capacitor.config.json').match(/ButlerAndroid\/(\d+)"/) || [])[1]) === 14 && /ButlerAndroid\/14 ButlerHidden/.test(rd('native', 'HiddenRefresh.java')), 'the app says it\'s version 14');
+  check(Number((rd('capacitor.config.json').match(/ButlerAndroid\/(\d+)"/) || [])[1]) === 15 && /ButlerAndroid\/15 ButlerHidden/.test(rd('native', 'HiddenRefresh.java')), 'the app says it\'s version 15');
   done();
 })();
