@@ -569,6 +569,10 @@ button.bell-open:hover { background: var(--panel-2); }
 .ring-list li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--border); }
 .ring-list li:last-child { border-bottom: 0; }
 .ring-list .meta { white-space: nowrap; flex: none; }
+.tick-log li { flex-wrap: wrap; }
+.tick-log li > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tick-steps { flex: 0 0 100%; display: grid; gap: 2px; color: var(--muted); }
+.tick-steps .overdue { color: var(--danger); }
 .grid-2 { grid-template-columns: 1fr 1fr; }
 .grid-main { grid-template-columns: 1.4fr 1fr; }
 .stat { font-family: var(--font-display); font-size: var(--t-2xl); font-weight: 500; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -3215,11 +3219,14 @@ const device = {
   },
   set(key, value) {
     // the widgets' hidden page keeps nothing but sign-ins, and while ticking (Hidden.writes) the save bookkeeping
-    if (HIDDEN && !/Auth$/.test(key) && !(window.Hidden && window.Hidden.writes && /^(odUnsaved|roData|roInfo)$/.test(key))) return;
+    if (HIDDEN && !/Auth$/.test(key) && !(window.Hidden && window.Hidden.writes && /^(odUnsaved|roData|roInfo|tickLog)$/.test(key))) return;
     try { localStorage.setItem('dev_' + key, JSON.stringify(value)); } catch { /* private mode: settings just won't stick */ }
   },
   remove(key) { if (HIDDEN) return; try { localStorage.removeItem('dev_' + key); } catch { /* ignore */ } },
 };
+// Which Butler this is, shown in Settings: the day it was put online and which one that day. Changed with every push
+// (test-version checks).
+const VERSION = '24 Dec 2026 (2)';
 const deviceName = () => device.get('name', /Android|iPhone|iPad/i.test(navigator.userAgent) ? 'Phone' : 'Computer');
 
 // ===================== Shared data =====================
@@ -3275,7 +3282,7 @@ const SCHEMA = {
     ['title', 'Title', 'text'], ['period', 'Period', 'text'], ['due', 'Due', 'when'], ['start', 'Start', 'date'], ['done', 'Done', 'bool'], ['completedAt', 'Done on', 'ms'],
     ['priority', 'Priority', 'text'], ['progress', 'Progress', 'text'], ['bucket', 'Bucket', 'ref:buckets'], ['labels', 'Labels', 'refs:labels'], ['people', 'Whose', 'people'],
     ['repeat', 'Repeat', 'obj'], ['reminders', 'Reminders', 'list'], ['checklist', 'Checklist', 'list'], ['attachments', 'Files', 'list'], ['notes', 'Notes', 'text', false],
-    ['myDay', 'My Day', 'date', false], ['completedAllDay', 'Done on a day', 'bool', false], ['seriesId', 'Series', 'text', false], ['seriesIndex', 'Copy', 'num', false], ['spawnedNext', 'Next copy', 'text', false],
+    ['myDay', 'My Day', 'date', false], ['completedAllDay', 'Done on a day', 'bool', false], ['tickAt', 'Ticked or unticked', 'ms', false], ['seriesId', 'Series', 'text', false], ['seriesIndex', 'Copy', 'num', false], ['spawnedNext', 'Next copy', 'text', false],
     ['fileTo', 'Files go to', 'text', false], ['utility', 'Connection', 'ref:utilities', false], ['hijri', 'Islamic date', 'obj', false], ['rental', 'Agreement', 'ref:rentals', false], ['rentKind', 'Rent task', 'text', false],
     ['spawnSig', 'Next copy as made', 'obj', false], ['created', 'Added', 'ms', false]] },
   events: { label: 'Events', kind: 'entry', fields: [['title', 'Title', 'text'], ['kind', 'Kind', 'text'], ['date', 'Date', 'date'], ['time', 'Time', 'text'], ['end', 'Ends', 'date', false], ['endTime', 'End time', 'text', false],
@@ -3335,6 +3342,7 @@ const TASK_DEFAULTS = {
   done: false,
   completedAt: 0,     // ms
   completedAllDay: false, // done "on a day" without a time
+  // tickAt: ms, when it was last ticked or unticked, set by Stamps (24 Dec): a merge keeps the later tick or untick
   created: 0,         // ms
   myDay: '',          // 'YYYY-MM-DD' the task was added to My Day; only counts on that day
   bucket: '',         // bucket id or ''
@@ -3409,6 +3417,29 @@ const Stamps = {
   sig(r) { const { updated, ...rest } = r; return JSON.stringify(rest); },
   // Take the data as it is now as the starting point (after loading or merging): nothing counts as changed.
   reset() { for (const k of RECORD_KEYS) this.seen[k] = new Map(DB[k].map((r) => [r.id, this.sig(r)])); },
+  // (24 Dec) Only your changes count as newer: Butler marking a reminder as gone off isn't one, or a copy that hadn't
+  // heard about a tick yet would win the merge with nothing but that mark. True: only that mark differs.
+  onlyRang(was, r) {
+    if (!was || !Array.isArray(r.reminders)) return false;
+    const old = new Map((JSON.parse(was).reminders || []).map((x) => [x.id, x]));
+    const reminders = r.reminders.map((x) => (x.fired && old.has(x.id) ? { ...x, fired: old.get(x.id).fired } : x));
+    return this.sig({ ...r, reminders }) === was;
+  },
+  // Changes Butler works out by itself (its yearly tasks, dates that follow the Islamic calendar), which it would work
+  // out again: they don't count as newer either, and one it makes afresh loses to the same one changed, or deleted,
+  // on the other device. With an edit of yours still to be stamped, everything is stamped as usual.
+  quiet: false,
+  pending() { return RECORD_KEYS.some((k) => DB[k].some((r) => (this.seen[k] || new Map()).get(r.id) !== this.sig(r))); },
+  byButler(fn) {
+    if (this.pending()) return fn();
+    this.quiet = true;
+    try { return fn(); } finally { this.quiet = false; }
+  },
+  // When a task was last ticked or unticked (`tickAt`), whatever else changed since: mergeData keeps the later of the two.
+  tickTime(was, r, now) {
+    const old = was ? JSON.parse(was) : { done: false };
+    if (!!old.done !== !!r.done || (r.done && old.completedAt !== r.completedAt)) r.tickAt = now;
+  },
   // Stamp what changed in these keys and mark what went. Returns true if the deleted markers changed.
   touch(keys, now = Date.now()) {
     let marks = false;
@@ -3417,8 +3448,13 @@ const Stamps = {
       const before = this.seen[k] || new Map();
       const after = new Map();
       for (const r of DB[k]) {
-        const s = this.sig(r);
-        if (before.get(r.id) !== s) r.updated = now;
+        const was = before.get(r.id);
+        let s = this.sig(r);
+        if (was !== s) {
+          if (k === 'tasks') { this.tickTime(was, r, now); s = this.sig(r); }
+          if (this.quiet) { if (!was && DB.deleted.some((m) => m.key === k && m.id === r.id)) r.updated = now; } // made again after a delete here
+          else if (k !== 'tasks' || !this.onlyRang(was, r)) r.updated = now;
+        }
         after.set(r.id, s);
       }
       for (const id of before.keys()) if (!after.has(id)) { DB.deleted.push({ key: k, id, at: now }); marks = true; }
@@ -3471,9 +3507,10 @@ const Undo = {
   },
   // A record without where its files sit: moving or renaming a file (Files.repoint) is bookkeeping, not a step,
   // and a record whose files moved since still counts as unchanged. Restored records keep their files' places now.
+  // Nor are a reminder going off and the time of a tick (tickAt) steps of their own.
   bare(sig) {
     if (sig === null) return null;
-    try { const r = JSON.parse(sig); if (Array.isArray(r.attachments)) r.attachments = r.attachments.map(({ file, name, ...a }) => a); return JSON.stringify(r); } catch { return sig; }
+    try { const { tickAt, ...r } = JSON.parse(sig); if (Array.isArray(r.reminders)) r.reminders = r.reminders.map(({ fired, ...x }) => x); if (Array.isArray(r.attachments)) r.attachments = r.attachments.map(({ file, name, ...a }) => a); return JSON.stringify(r); } catch { return sig; }
   },
   name(sig) { try { const r = JSON.parse(sig); return r.title || r.name || r.text || r.item || ''; } catch { return ''; } },
   // What a step did, for the message: 'the change to "Pay the bill"', 'adding "Milk"', '3 changes'.
@@ -3543,6 +3580,7 @@ const Undo = {
           const at = new Map((cur.attachments || []).map((a) => [a.id, a]));
           r.attachments = r.attachments.map((a) => (at.has(a.id) ? { ...a, file: at.get(a.id).file, name: at.get(a.id).name } : a));
         }
+        if (r && cur && k === 'tasks') r.reminders = Reminders.keepRung(r, cur); // rung since: it doesn't ring again
         if (r && cur) { for (const f of Object.keys(cur)) delete cur[f]; Object.assign(cur, r); back.set(id, cur); } // the same object, changed back
         else back.set(id, r);
       }
@@ -3570,6 +3608,19 @@ const Undo = {
 
 // Two copies of the data (this browser's and the data file's, saved elsewhere since) as one: record by record, the
 // newer change wins the whole record; a record deleted on one side stays deleted unless it was changed after that.
+// (24 Dec) A tick is never lost to a copy that hadn't heard of it: whether a task is done comes from the side that ticked
+// or unticked it last (tickAt), whatever else was changed later on the other; and a reminder that went off on either
+// side has gone off.
+function mergeTask(r, other) {
+  const at = (t) => t.tickAt || (t.done ? t.completedAt || 0 : 0);
+  const out = { ...r };
+  if ((r.tickAt || other.tickAt) && at(other) > at(r)) {
+    for (const f of ['done', 'completedAt', 'completedAllDay', 'spawnedNext', 'tickAt']) { if (f in other) out[f] = other[f]; else delete out[f]; }
+    if (other.seriesId && !r.seriesId) out.seriesId = other.seriesId;
+  }
+  if (Array.isArray(r.reminders)) out.reminders = Reminders.keepRung(r, other);
+  return out;
+}
 function mergeData(mine, theirs, now = Date.now()) {
   const marks = new Map();
   for (const m of [...(mine.deleted || []), ...(theirs.deleted || [])]) {
@@ -3585,7 +3636,8 @@ function mergeData(mine, theirs, now = Date.now()) {
     out[key] = [];
     for (const id of ids) {
       const ra = a.get(id), rb = b.get(id);
-      const r = ra && rb ? ((rb.updated || 0) > (ra.updated || 0) ? rb : ra) : ra || rb;
+      let r = ra && rb ? ((rb.updated || 0) > (ra.updated || 0) ? rb : ra) : ra || rb;
+      if (key === 'tasks' && ra && rb) r = mergeTask(r, r === ra ? rb : ra);
       const gone = marks.get(`${key}:${id}`);
       if (gone && gone.at >= (r.updated || 0)) continue;
       out[key].push(r);
@@ -5230,6 +5282,11 @@ const Reminders = {
   },
   // The due date changed: those counting from it go off again; exact-time ones stay as they were.
   rearm(t) { t.reminders.forEach((r) => { if (r.kind !== 'at') r.fired = false; }); },
+  // t's reminders, with those that went off on the other copy of the task (for the same time) marked as gone off too.
+  keepRung(t, other) {
+    const rung = new Map((other.reminders || []).filter((r) => r.fired).map((r) => [r.id, this.time(other, r)]));
+    return t.reminders.map((r) => (!r.fired && rung.has(r.id) && rung.get(r.id) === this.time(t, r) ? { ...r, fired: true } : r));
+  },
   clear(t) { t.reminders = []; }, // no reminders at all (a task that needs none, like collecting rent)
   // For a new copy of a task: new ids, all ready again; exact-time ones move by shiftDays (a repeat's next copy), and
   // one whose time has already passed counts as gone off, so a copy never pops up a reminder the moment it's made.
@@ -6954,7 +7011,7 @@ const Series = {
   // Untouched = still as it was made (reminders going off and being saved don't count).
   untouched(x) { return !x.done && !!x.spawnSig && this.sig(x) === x.spawnSig; },
   sig(x) {
-    const { spawnSig, updated, ...rest } = x;
+    const { spawnSig, updated, tickAt, ...rest } = x;
     return JSON.stringify({ ...rest, reminders: x.reminders.map(({ fired, ...r }) => r) });
   },
   // A new task from t: not done and not started, steps unticked, reminders ready to go off again;
@@ -6962,6 +7019,7 @@ const Series = {
   fresh(t, extra) {
     const c = normalizeTask(JSON.parse(JSON.stringify(t)));
     delete c.spawnSig;
+    delete c.tickAt;
     Object.assign(c, { id: uid(), done: false, completedAt: 0, completedAllDay: false, progress: 'not', spawnedNext: '', created: Date.now() }, extra);
     c.checklist = c.checklist.map((s) => ({ ...s, id: uid(), done: false }));
     c.reminders = Reminders.copy(c.reminders);
@@ -11755,6 +11813,7 @@ function ringCard() {
     : `<p class="sub" data-ring-log>${Native.shell >= 9 ? 'No runs yet. Android runs it within about 15 minutes of installing; Run the check now to try it at once.' : 'Its log needs the latest Butler app (version 9): download Butler.apk again and install it over this one.'}</p>`}
       ${Native.runnerNote ? `<p class="sub overdue" data-ring-note>${esc(ringNoteText(Native.runnerNote))}</p>` : ''}
       ${stale ? `<p class="sub overdue" data-ring-stale>Android hasn't run it since ${esc(ringWhen(lastRun))}. The phone may be holding Butler back: Settings › Apps › Butler › Battery › Unrestricted.</p>` : ''}` : ''}
+      ${Native.shell >= Native.TICKS ? TickLog.html() : ''}
     </div>`;
 }
 // A time for the Ring card: "Today 4:15 pm", "Fri 5 Dec 9:00 am".
@@ -11819,6 +11878,7 @@ function renderSettings() {
           <div class="row"><input class="input grow" data-input="device-name" value="${esc(deviceName())}" maxlength="40" aria-label="This device's name"></div>
           <label class="check-line"><input type="checkbox" data-input="wheel-sound" ${WheelSound.on() ? 'checked' : ''}> Tick as the time wheel turns</label>
           ${WheelSound.how() ? '' : `<p class="sub" data-wheel-quiet>${Native.on ? `The tick needs the newest Butler app (version ${WheelSound.APP}).` : 'In a phone\'s browser the wheel is quiet; the Butler app ticks.'}</p>`}
+          <p class="sub" data-version>Butler version ${VERSION}${Native.on ? `, Android app version ${Native.shell}` : ''}</p>
         </div>
       </div>
     </section>
@@ -11838,6 +11898,57 @@ function renderSettings() {
 // (dev_odAuth), never in the data file. (Until 4 Dec this also kept a "PA App" list in Microsoft To Do; Butler now
 // rings reminders itself, so that's gone.)
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+// ===================== The tick record =====================
+// (24 Dec) What became of each tick pressed outside Butler (an alarm's Complete, a widget's circle), step by step, so a
+// lost one shows where it stopped. On this phone only (dev_tickLog), the last MAX; Butler's hidden page writes it too.
+// Android doesn't say when it was pressed (the app would need to), so it starts when Butler first hears of it.
+const TickLog = {
+  MAX: 20,
+  WORDS: {
+    waiting: 'Waiting on the phone', hidden: 'Butler\'s hidden page has it', taken: 'Butler has it', ticked: 'Ticked',
+    asks: 'Needs an answer, so Butler asked', saved: 'Saved to OneDrive', unsaved: 'Not saved yet, will try again', offline: 'No connection, will try again', refused: 'Butler couldn\'t edit',
+    unticked: 'Unticked later', lost: 'Not ticked in the data file any more',
+  },
+  ENDS: ['saved', 'asks', 'refused', 'unticked', 'lost'],
+  BAD: ['unsaved', 'offline', 'refused', 'lost'],
+  all() { const l = device.get('tickLog', []); return Array.isArray(l) ? l : []; },
+  add(ids, what, now = Date.now()) {
+    if (!ids.length) return;
+    const list = this.all();
+    for (const id of ids) {
+      let e = [...list].reverse().find((x) => x.id === id);
+      const last = e && e.steps[e.steps.length - 1][1];
+      if (last === what) continue;
+      if (!e || (this.ENDS.includes(last) && !['unticked', 'lost'].includes(what))) { e = { id, title: '', steps: [] }; list.push(e); }
+      const t = DB.tasks.find((x) => x.id === id);
+      if (t) e.title = fullTitle(t);
+      e.steps.push([now, what]);
+      if (e.steps.length > 12) e.steps.splice(1, 1); // one that keeps being tried
+    }
+    device.set('tickLog', list.slice(-this.MAX));
+  },
+  // The ones ticked and waiting for a save: saved now (if they're done in what was saved), or not.
+  after(what) {
+    const isDone = (id) => { const t = DB.tasks.find((x) => x.id === id); return !t || t.done; };
+    this.add(this.all().filter((e) => ['ticked', 'unsaved'].includes(e.steps[e.steps.length - 1][1]) && isDone(e.id)).map((e) => e.id), what);
+  },
+  // The latest was read: is each tick saved in the last two days still there?
+  check(now = Date.now()) {
+    for (const e of this.all()) {
+      const [at, what] = e.steps[e.steps.length - 1];
+      const t = what === 'saved' && now - at < 2 * 864e5 && DB.tasks.find((x) => x.id === e.id);
+      if (t && !t.done) this.add([e.id], (t.tickAt || 0) > at ? 'unticked' : 'lost', now);
+    }
+  },
+  html() {
+    const list = this.all().slice(-10).reverse();
+    return `<p class="sub"><b>Ticks from alarms and widgets</b> (what became of each)</p>
+      ${list.length ? `<ul class="ring-list tick-log" data-tick-log>${list.map((e) => `<li><span>${esc(e.title || 'A task')}</span><span class="meta">${esc(ringWhen(e.steps[0][0]))}</span>
+        <span class="tick-steps">${e.steps.map(([at, what]) => `<span${this.BAD.includes(what) ? ' class="overdue"' : ''}>${esc(this.WORDS[what] || what)}, ${esc(fmtTime(localStamp(at).slice(11)))}</span>`).join('')}</span></li>`).join('')}</ul>`
+    : '<p class="sub" data-tick-log>None yet.</p>'}`;
+  },
+};
 
 // ===================== The Android app =====================
 // The Android app (a Capacitor shell, in android-app/) is this same page, loaded from the live site inside the app's
@@ -12161,8 +12272,10 @@ const Native = {
     try {
       let r = await W.ticks();
       let ids = r.ids || [];
+      if (!r.running) TickLog.add(ids, 'waiting'); // (the hidden page writes its own)
       if (ids.length && !r.running && OD.canEdit() && !OD.reading) {
         const got = (await W.takeTicks()).ids || [];
+        TickLog.add(got, 'taken');
         if (got.length) this.tickHere(got);
         r = await W.ticks();
         ids = r.ids || [];
@@ -12179,6 +12292,8 @@ const Native = {
   },
   tickHere(ids) {
     const r = Hidden.tickAll(ids);
+    TickLog.add(r.done, 'ticked');
+    TickLog.add(r.asks, 'asks');
     if (r.done.length) {
       changed('tasks');
       toast(`Ticked: ${r.done.map((id) => fullTitle(DB.tasks.find((t) => t.id === id) || { title: '' })).filter(Boolean).join(', ')}`);
@@ -12384,19 +12499,26 @@ const Hidden = {
   async tick(B) {
     const done = [];
     const failed = [];
+    TickLog.add(this.ticks, 'hidden');
     if (!OD.canEdit()) { // no connection just now, or OneDrive didn't answer: not said to have failed, so Android tries again
-      if (OD.connected() && !OD.needsSignIn() && !params.has('readonly') && (OD.offline || OD.error)) return;
+      if (OD.connected() && !OD.needsSignIn() && !params.has('readonly') && (OD.offline || OD.error)) return TickLog.add(this.ticks, 'offline');
+      TickLog.add(this.ticks, 'refused');
       failed.push(...this.ticks);
     } else {
       const r = this.tickAll(this.ticks);
       done.push(...r.done);
       failed.push(...r.asks);
+      TickLog.add(r.done, 'ticked');
+      TickLog.add(r.asks, 'asks');
       if (done.length) {
         changed('tasks');
         clearTimeout(OD.saveTimer);
+        const mine = OD.edits;
         await OD.save();
         for (let i = 0; i < 150 && OD.saving; i++) await new Promise((r) => setTimeout(r, 200)); // one already saving goes again with this
-        // not saved (the connection dropped): kept on the phone, and saved by the next refresh or when Butler opens
+        // Not saved (the connection dropped): kept on the phone, but the open Butler's next change could still write over
+        // that copy, so (24 Dec) Android isn't told it's ticked: it stays written down there and is tried again.
+        if (OD.savedTo < mine) { TickLog.after('unsaved'); done.length = 0; }
       }
     }
     if (done.length && B.ticked) B.ticked(done.join(','));
@@ -12661,6 +12783,7 @@ const OD = Object.assign(Object.create(MS), {
   saveAgain: false,
   saveTimer: null,
   edits: 0,         // counts changes, so one made during a save isn't marked as saved
+  savedTo: 0,       // the count the last save had in it
   item: null,       // the data file on OneDrive: {id, name, eTag} — eTag = the version last read or saved
   error: '',
   folder: device.get('odFolder', ''), // the app folder's name, e.g. "PA App" (Apps › PA App)
@@ -12701,6 +12824,7 @@ const OD = Object.assign(Object.create(MS), {
         if (mine) this.edits++;
       }
       this.lastRead = Date.now();
+      TickLog.check();
     } catch (e) {
       if (e && e.name === 'TypeError') this.offline = true; // fetch failed (no connection): keep showing the last copy
       else this.error = e.signin ? '' : e.message;
@@ -12780,10 +12904,12 @@ const OD = Object.assign(Object.create(MS), {
         try {
           const saved = await this.graph('PUT', `/me/drive/items/${this.item.id}/content`, payload, { 'If-Match': this.item.eTag });
           this.item = { ...this.item, eTag: saved.eTag };
+          this.savedTo = edits;
           device.set('roData', DB.exportAll());
           if (this.edits === edits) device.set('odUnsaved', false); // else a newer change saves next
           RO.info = { fileName: this.item.name, from: 'OneDrive', savedAt: payload.savedAt, savedFrom: payload.savedFrom, openedAt: new Date().toISOString() };
           device.set('roInfo', RO.info);
+          TickLog.after('saved');
           await this.dailyBackup(payload);
           break;
         } catch (e) {
@@ -13528,11 +13654,40 @@ function checkEventAlerts() {
   Events.alerted(due.map((d) => d.key), now);
 }
 
+// (24 Dec) On the phone, back after a while: the latest is read, and ticks pressed on an alarm or widget taken, before
+// reminders are looked at, so one for a task already ticked isn't shown. Given up after HOLD_MS (a slow connection).
+const RemindHold = {
+  HOLD_MS: 20000,
+  STALE_MS: 60000,
+  since: 0, // when this wait began (0: none)
+  last: 0,
+  timer: null,
+  wait(now = Date.now()) {
+    if (now - this.last > 2 * 60000) this.since = 0; // an old wait, cut short by leaving Butler: a new one
+    this.last = now;
+    const behind = state.phone && (OD.reading || Native.ticksBusy || (OD.canEdit() && now - OD.lastRead > this.STALE_MS));
+    if (!behind || (this.since && now - this.since > this.HOLD_MS)) { this.since = 0; return false; }
+    if (!this.since) { this.since = now; if (!OD.reading && !Native.ticksBusy) OD.openWhenFree(); }
+    clearTimeout(this.timer);
+    this.timer = setTimeout(checkReminders, 1000);
+    return true;
+  },
+};
+// The tasks Butler makes by itself, kept in step (on opening and every 15 minutes).
+function ownTasks() {
+  zakatTasks(); // this year's zakat tasks, for each person with a zakat day
+  vaultTasks(); // a renew task for each document that expires
+  upkeepTasks(); // a task for each repeating upkeep job
+  rentalTasks(); // a renew task for each rental agreement's term
+  holidayTasks(); // (6 Dec) Import holidays from Google, a month before the moving ones run out
+}
 function checkReminders() {
   checkEventAlerts();
   const now = Date.now();
   let changedAny = false;
-  const due = Reminders.due(DB.tasks.filter((t) => People.mine(t)), now, state.remindedHere); // only tasks you're on
+  const due = Reminders.due(DB.tasks.filter((t) => People.mine(t) && !Native.waiting.has(t.id)), now, state.remindedHere); // only tasks you're on, not one being ticked
+  if (!due.length) { RemindHold.since = 0; return; }
+  if (RemindHold.wait(now)) return;
   const missed = due.filter((d) => d.at < now - MISSED_MS).sort((a, b) => a.at - b.at);
   for (const { t, r, at } of due) {
     if (at >= now - MISSED_MS) {
@@ -14999,12 +15154,7 @@ if (signInPopup) document.body.textContent = 'Signing in…';
 else {
   if (state.phone) RO.boot(); else DB.load();
   Trash.prune(); // anything in the Bin over 30 days goes
-  zakatTasks(); // this year's zakat tasks, for each person with a zakat day
-  vaultTasks(); // a renew task for each document that expires
-  upkeepTasks(); // a task for each repeating upkeep job
-  utilityTasks(); // bill tasks and bills kept in their Vault folder
-  rentalTasks(); // a renew task for each rental agreement's term
-  holidayTasks(); // (6 Dec) Import holidays from Google, a month before the moving ones run out
+  Stamps.byButler(() => { ownTasks(); utilityTasks(); }); // Butler's own tasks; bill tasks and bills kept in their Vault folder
   IslamicDays.ensure(); // (6 Dec) the Islamic days as real holiday events, once
   autoRates(); // today's world prices, if no rate is typed yet
   ButlerTasks.placeOld(); // tasks made before they had a bucket go in it
@@ -15025,8 +15175,8 @@ else {
   DF.init();
   for (const k of ['msAuth', 'todoList', 'todoLast']) device.remove(k); // To Do's sign-in and list, gone since 4 Dec
   AT.init();
-  if (!HIDDEN) { checkReminders(); setInterval(checkReminders, 20000); setTimeout(() => { Digest.check(); Moon.check(); if (HijriDates.follow()) render(); }, 3000); setInterval(() => { Digest.check(); Moon.check(); }, 60000); } // (no screen: nothing to remind on)
-  setInterval(() => { zakatTasks(); vaultTasks(); upkeepTasks(); rentalTasks(); holidayTasks(); IslamicDays.ensure(); autoRates(); if (HijriDates.follow()) render(); }, 15 * 60000); // a zakat day coming into range, or a phone that could only look at first
+  if (!HIDDEN) { checkReminders(); setInterval(checkReminders, 20000); setTimeout(() => { Digest.check(); Moon.check(); if (Stamps.byButler(() => HijriDates.follow())) render(); }, 3000); setInterval(() => { Digest.check(); Moon.check(); }, 60000); } // (no screen: nothing to remind on)
+  setInterval(() => { Stamps.byButler(ownTasks); IslamicDays.ensure(); autoRates(); if (Stamps.byButler(() => HijriDates.follow())) render(); }, 15 * 60000); // a zakat day coming into range, or a phone that could only look at first
   setInterval(() => { if (DF.status === 'ok' && !document.hidden && !DF.saving) DF.check(); }, DF.POLL_MS);
   setInterval(() => { if (state.view === 'today' && !document.querySelector(':focus')) render(); }, 60000);
   Native.finishSignIn(); // the Android app, back from Microsoft's sign-in
